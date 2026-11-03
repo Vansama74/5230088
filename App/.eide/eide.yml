@@ -1,0 +1,142 @@
+version: "4.1"
+name: 5230088_app
+type: RISC-V
+deviceName: null
+packDir: null
+srcDirs: []
+virtualFolder:
+  name: <virtual_root>
+  files: []
+  folders:
+    - name: Compiler
+      files:
+        - path: Compiler/startup_ch32v407.c
+      folders: []
+    - name: Core
+      files:
+        - path: Core/Src/system_ch32v407.c
+      folders: []
+    - name: Kernel
+      files:
+        - path: Kernel/Src/initcall.c
+        - path: Kernel/Src/crc_utils.c
+      folders: []
+    - name: Platform
+      files:
+        - path: Platform/Src/pl_sys.c
+        - path: Platform/Src/pl_tick.c
+        - path: Platform/Src/pl_gpio.c
+        - path: Platform/Src/pl_irq.c
+        - path: Platform/Src/pl_uart.c
+        - path: Platform/Src/pl_flash.c
+        - path: Platform/Src/pl_crc.c
+        - path: Platform/Src/pl_assert.c
+        - path: Platform/Src/pl_log.c
+        - path: Platform/Src/pl_eth.c
+        - path: Platform/Src/pl_eth_phy.c
+        - path: Platform/Src/pl_net.c
+        - path: Platform/Src/pl_net_adapt.c
+      folders: []
+    - name: Application
+      files:
+        - path: Application/Src/app_main.c
+      folders: []
+    - name: Device
+      files:
+        - path: Device/Src/dev_eth.c
+      folders: []
+    - name: ThirdParty
+      files: []
+      folders:
+        - name: LwIP
+          files:
+            - path: ThirdParty/LwIP/core/def.c
+            - path: ThirdParty/LwIP/core/inet_chksum.c
+            - path: ThirdParty/LwIP/core/init.c
+            - path: ThirdParty/LwIP/core/ip.c
+            - path: ThirdParty/LwIP/core/ipv4/etharp.c
+            - path: ThirdParty/LwIP/core/ipv4/icmp.c
+            - path: ThirdParty/LwIP/core/ipv4/ip4_addr.c
+            - path: ThirdParty/LwIP/core/ipv4/ip4.c
+            - path: ThirdParty/LwIP/core/ipv4/ip4_frag.c
+            - path: ThirdParty/LwIP/core/mem.c
+            - path: ThirdParty/LwIP/core/memp.c
+            - path: ThirdParty/LwIP/core/netif.c
+            - path: ThirdParty/LwIP/core/pbuf.c
+            - path: ThirdParty/LwIP/core/stats.c
+            - path: ThirdParty/LwIP/core/sys.c
+            - path: ThirdParty/LwIP/core/timeouts.c
+            - path: ThirdParty/LwIP/netif/ethernet.c
+          folders: []
+dependenceList: []
+outDir: ..\build
+miscInfo:
+  uid: ddc7f97d64185ecb99dd9c1fcf0a800a
+targets:
+  app:
+    cppPreprocessAttrs:
+      defineList:
+        - BUILD_APP=1
+      incList:
+        - Config
+        - Compiler
+        - Core/Inc
+        - Kernel/Inc
+        - Platform/Inc
+        - Device/Inc
+        - Application/Inc
+        - ThirdParty/CH32V407_EVT
+        - ThirdParty/LwIP
+        - ThirdParty/LwIP/arch
+        - ThirdParty/LwIP/include
+      libList: []
+    excludeList: []
+    settings:
+      debugger: cortex-debug
+    toolchain: RISCV_GCC
+    toolchainConfigMap:
+      RISCV_GCC:
+        linkerScriptPath: Compiler/app_test.ld
+        options:
+          version: 2
+          afterBuildTasks:
+            - name: ""
+              abortAfterFailed: false
+              command: ""
+            - name: size
+              abortAfterFailed: false
+              command: ${ToolchainRoot}/bin/riscv-wch-elf-size -A ${OutDir}/${ProjectName}.elf
+          asm-compiler: {}
+          beforeBuildTasks: []
+          c/cpp-compiler:
+            C_FLAGS: -Wextra -Wshadow -Wconversion -Wpointer-arith -Wstrict-prototypes -Wmissing-prototypes -fno-common -g3 -isystem ThirdParty/CH32V407_EVT
+            language-c: gnu17
+            language-cpp: gnu++17
+            one-elf-section-per-data: true
+            one-elf-section-per-function: true
+            optimization: level-0
+            turn-warning-into-errors: true
+            warnings: all-warnings
+          global:
+            abi: ilp32
+            arch: rv32imac
+            code-model: medlow
+            misc-control: -msmall-data-limit=8 -mno-save-restore
+            output-debug-info: dwarf-5
+          linker:
+            $outputTaskExcludes: []
+            $toolName: gcc
+            LD_FLAGS: -nostartfiles --specs=nano.specs -Wl,--no-relax
+            output-format: elf
+            remove-unused-input-sections: true
+    uploadConfigMap:
+      Custom:
+        bin: ""
+        commandLine: '"/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/openocd" -f "/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/wch-riscv.cfg" -c "adapter speed 1000" -c "program \"${OutDir}/${ProjectName}.elf\" verify reset exit"'
+        eraseChipCommand: ""
+      OpenOCD:
+        baseAddr: "0x00034000"
+        bin: ""
+        interface: ""
+        target: ""
+    uploader: Custom

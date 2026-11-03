@@ -1,0 +1,1674 @@
+# 02 HAL / BSP 接口设计
+
+> **路径约定（2026-10-23 三子工程拆分后）**：文中 `Config/`、`Platform/`、`Kernel/` 等路径均**相对于所在子工程根**。
+> `App/`、`Bootloader/`、`Recovery/` 三个工程各持一份完整的公共七层实体拷贝，不再有仓库级 `Common/` 目录；
+> 三份副本当前逐字节一致，此后各自独立演进（同步规则见 `docs/04` §5.6）。
+
+## 0. 通用约定
+
+### 0.1 返回值与错误码
+
+- 统一返回 `int32_t`：`0` 成功，负数为错误码，正数只用于「字节数/条目数」类返回值。
+- 不使用正数表示错误。错误码定义在 `Kernel/Inc/err_code.h`；三个子工程各持一份副本，内容必须一致（`docs/04` §5.6 的 A 类）。
+
+```c
+typedef enum {
+    ERR_OK          = 0,
+    ERR_PARAM       = -1,
+    ERR_TIMEOUT     = -2,
+    ERR_BUSY        = -3,
+    ERR_IO          = -4,
+    ERR_NOMEM       = -5,
+    ERR_CRC         = -6,
+    ERR_NOT_FOUND   = -7,
+    ERR_UNSUPPORTED = -8,
+    ERR_STATE       = -9,
+    ERR_FLASH       = -10,
+    ERR_VERIFY      = -11,
+} err_t;
+```
+
+### 0.2 句柄与类型
+
+- Platform 句柄一律 `typedef void *pl_xxx_handle_t`；`sizeof` 不可知，不得解引用。
+- 芯片寄存器结构体、外设库类型、中断号不出现在 `Platform/Inc/*.h`。
+- 所有缓冲区由调用方提供，长度由调用方保证；库内不做动态分配。
+
+### 0.3 上下文
+
+| 上下文 | 允许调用 |
+|---|---|
+| 复位后、RTOS 前 | `pl_sys`、`pl_gpio`、`pl_tick`、`pl_irq`、`pl_flash`、`pl_crc`、`pl_iwdg`、`pl_rtc_bkp`、`pl_uart` 的初始化与轮询式 API |
+| 任务 | 全部 API |
+| ISR | 仅各模块标注「ISR 可调用」的 API；禁止 Flash 擦写、`pl_delay_*`、`pl_log`（`pl_log_isr` 除外）、任何等待 |
+
+### 0.4 时间与长度
+
+- 所有超时参数为毫秒 `uint32_t`，`0` 表示不等待。
+- 所有长度参数为字节 `uint32_t`，除非函数名标注 `words`。
+- 所有地址为 32 位物理地址，Flash 区 `0x0000_0000` 起（Code Flash 主映射；`0x0800_0000` 系为 alias region，禁止使用）。
+
+### 0.5 初始化注册
+
+| 段 | 层级 | 本工程注册内容 |
+|---|---|---|
+| `.hw_initcall.0` | hw_pre | `pl_sys_init`、`pl_gpio_init`、`pl_irq_init` |
+| `.hw_initcall.1` | hw_pl | `pl_tick_init`、`pl_dma_init`、`pl_uart_init`、`pl_log_init`、`pl_rtt_init`、`pl_crc_init`、`pl_flash_init`、`pl_rtc_bkp_init`、`pl_iwdg_init`、`pl_spi_init`、`pl_adc_init`、`pl_dac_init`、`pl_pwm_init`、`pl_eth_init` |
+| `.hw_initcall.2` | hw_dev | `dev_led_init`、`dev_dip_init`、`dev_key_init`、`dev_do_init`、`dev_di_init`、`dev_uart_port_init`、`dev_spi_bus_init`、`dev_param_init`、`dev_bootmeta_init`、`dev_wdg_init`、`dev_eth_init`、`dev_adc_init`、`dev_dac_init`、`dev_pwm_init` |
+| `.hw_initcall.3` | hw_post | `pl_net_init` |
+| `.sw_initcall.3` | sw_app | 仅 app：`app_ota_init` 等上层模块 |
+
+表中网络、模拟、SPI 模块仅在该目标编入时注册；boot 目标不注册 `pl_eth_init`、`pl_net_init` 及模拟/SPI 模块。
+
+初始化函数必须幂等：重复调用返回 `ERR_OK` 且不重复配置硬件。被依赖模块在依赖者内部按需先初始化，不依赖链接顺序。
+
+注册到 initcall 的函数签名固定为 `void fn(void)`。需要参数或需要返回错误的初始化另设 `err_t fn_setup(...)`，由 `fn` 内部以默认参数调用，或由上层显式调用；`fn` 内部记录失败状态，后续 API 返回 `ERR_STATE`。
+
+## 1. 系统
+
+### 1.0 启动序列
+
+三个目标共用复位入口 `Compiler/startup_ch32v407.c` → `SystemInit()` → `main()`；`main()` 由各自顶层代码实现。
+
+| 阶段 | boot | recovery | app |
+|---|---|---|---|
+| 1 | `pl_sys_init()`、`pl_gpio_init()` | 同 boot | 同 boot |
+| 2 | `initcall_run(.hw_initcall)` | 同 boot | 同 boot |
+| 3 | `pl_iwdg_start()` | `pl_iwdg_start()` | `pl_iwdg_start()` |
+| 4 | `boot_decide()` | `dev_eth_start()`（`pl_eth_start` + `pl_net_up`）、`rec_iap_init()` | `osKernelInitialize()` → `osKernelStart()` |
+| 5 | `boot_install_from_staging()` / `boot_restore_golden()` | `for(;;)`：`rec_iap_poll()`、`pl_net_poll()`、`dev_eth_poll_link()`（`pl_iwdg_feed()` 待 IWDG 落地后加入） | `init_task`：`dev_eth_start()`、`sw_board_init()`、`app_ota_init()`、`dev_wdg_init()`、自检 |
+| 6 | `boot_jump_to_app()` | 不返回 | `osThreadExit()` |
+
+阶段 4–6 的判定条件与状态迁移见 `docs/05_Flash分区与Bootloader.md`；IAP 收发见 `docs/06_远程升级协议.md`。
+
+> recovery 的网口板级（`pl_eth`/`pl_net`/`dev_eth` 与 `ThirdParty/LwIP`）与 app 逐字节一致
+> （2026-11-03 第二阶段同步）；boot 不编入网口（`docs/05` §6.1）。recovery 主循环当前为
+> 骨架：`rec_iap_poll()` 为空桩（UDP 10011/USART1 帧协议待 `iap_core` 落地，`docs/06` §2.1）。
+
+### 1.1 pl_sys — 时钟、复位、唯一 ID、跳转
+
+| 项 | 内容 |
+|---|---|
+| 职责 | 建立 25MHz HSE → 200MHz SYSCLK；提供复位、复位原因、唯一 ID、跳转原语 |
+| 头文件 | `Platform/Inc/pl_sys.h` |
+| 初始化 | `void pl_sys_init(void)`，注册于 `.hw_initcall.0`；调试构建（`BOARD_SDI_PRINTF_ENABLE=1`）时顺带使能 SDI printf（等价 EVT `SDI_Printf_Enable`，需 WCH-LinkE 固件 ≥2.10） |
+| 中断/DMA | 不使用 |
+
+```c
+typedef struct {
+    uint32_t raw;   /* 复位状态寄存器原值 */
+    bool por;       /* 上电/掉电复位 */
+    bool pin;       /* NRST 引脚复位 */
+    bool iwdg;      /* 独立看门狗复位 */
+    bool soft;      /* 软件复位 */
+    bool lowpower;  /* 低功耗复位 */
+} pl_reset_cause_t;
+
+void            pl_sys_init(void);
+void            pl_sys_clk_service(void);     /* 主循环 1ms 级调用：停振自适应 + HSE 重试恢复 */
+uint32_t        pl_sys_clk_events_take(void); /* 取走并清零 PL_SYS_EV_* 事件位 */
+uint32_t        pl_sys_clk_hz(void);          /* 返回 HCLK 实际值，Hz（按寄存器解码，非宏） */
+uint32_t        pl_sys_pclk_hz(uint8_t bus);  /* bus: 0=APB1, 1=APB2；返回外设时钟 Hz */
+err_t           pl_sys_last_error(void);      /* 最近一次时钟配置结果；HSE 失败或停振期间为 ERR_IO */
+bool            pl_sys_hse_lost(void);        /* 当前是否处于 HSE 失效态（首次检出即置位，恢复后清零） */
+pl_reset_cause_t pl_sys_reset_cause(void);    /* 纯读，不清标志 */
+void            pl_sys_uid(uint8_t out[12]);  /* 96 位唯一 ID，小端字节序 */
+void            pl_sys_reset(void);           /* 软件复位，不返回 */
+void            pl_sys_jump(uint32_t entry);  /* 关中断、停外设后跳转，不返回 */
+void            pl_sys_deinit(void);          /* 关闭本工程使能的外设时钟与中断 */
+```
+
+事件位（`pl_sys_clk_events_take()` 返回，可组合）：`PL_SYS_EV_HSE_LOST`（进入失效态）、
+`PL_SYS_EV_HSE_RECOVERED`（恢复 200MHz）、`PL_SYS_EV_CLK_CHANGED`（实际频率变化）。
+应用取到事件后必须**先**按新 PCLK 重配 UART 波特率、再打日志；恢复事件还要重建网口。
+
+**时钟树**
+
+| 节点 | 取值 | 状态 |
+|---|---|---|
+| X1 | 25MHz 无源晶振，±20ppm（`X49SD25MSD2SC`，HC-49US），**CL = 20pF**，两端 C15/C4 = **33pF C0G** | 硬件确定（2026-10-29 变更：C15/C4 由 15pF NP0 改 33pF C0G；实际 CL = 33/2 + Cstray(3~5pF) = 19.5~21.5pF。旧值 15pF 对应 CL≈11pF，估算频偏 150~190ppm） |
+| HSE | 25MHz | 硬件确定（2026-10-28 修复后连续观测 60s 未再停振；停振表现为硬件自动兜底到 PLL-from-HSI，见下行） |
+| SYSPLL | HSE×16 = 400MHz，输出经 SYSPLLDIV1 | 已实现（`pl_sys.c`），2026-10-28 上板寄存器级验证建立成功 |
+| SYSCLK | 200MHz（= SYSPLL / HPRE_DIV2） | 数据手册上限 |
+| AHB | 200MHz（HPRE_DIV2） | 已实现 |
+| APB1 / APB2 | 200MHz（PPRE1/2_DIV1） | 已实现 |
+| Flash 等待周期 | SCKMOD = SYSPLL/2 | 已实现（配后立即上锁） |
+| ETH PLL | OSC_IN(HSE) → ETH PLL → /5 → ETH PHY | 已实现（`pl_eth.c`：`eth_clocks_on()` 先关再置 `ETHPLLON`、等 `ETHPLLRDY`；只由 HSE 驱动，HSE 停振则 PHY 无时钟） |
+| 运行中停振 | 检测：TIM6 1ms 回调、100ms 节流；处理：主循环 `pl_sys_clk_service()` | 已实现（2026-10-28 改版）：**接受硬件实际频率自适应 + 周期重试 HSE + 恢复后重建 ETHPLL/PHY**，不再与硬件兜底抢写 |
+
+`pl_sys_init()` 顺序（2026-10-28 起按 EVT 顺序重写，解决烧录残留下 CFGR0 写保护造成的"假成功"）：使能 HSE → **SW=HSI 等 SWS=HSI**（无论上电默认还是残留 SW=PLL 都先落回 HSI）→ **PLLON=0 等 PLLRDY=0**（解除 CFGR0.PLLSRC/PLLMULL 写保护；PLLON=1 期间写这两组位静默失败，PLLRDY 来自旧 PLL 会误判为配置成功）→ 配置 CFGR0（PLLSRC=HSE、PLLMULL16）与 CFGR2（SYSPLLSRC=PLL 档、SYSPLLDIV1）→ 等 HSERDY → PLLON=1 等 PLLRDY → Flash SCKMOD=SYSPLL/2（先于 HCLK 提升）→ **HPRE=2**（先于 SW=PLL 恢复 2 分频，避免瞬态 400MHz HCLK）→ SYSPLL_GATE=1 → SW=PLL 等 **SWS==RCC_SWS_PLL**（状态位值 0x8，不是写入值 RCC_SW_PLL=0x2）→ 更新 `SystemCoreClock`。任一环节失败走兜底：SYSCLK 直连 HSI（SW=HSI）、关 PLL、把 SYSPLL 输入 mux 修回 **HSI 派生档**（SYSPLLSRC=PLL 档 + CFGR0.PLLSRC=HSI）并恢复 AHB/APB 1 分频，保证 HCLK=SYSCLK=HSI、时基一致；`pl_sys_last_error()` 返回 `ERR_IO`，`pl_sys_clk_hz()` 返回实际频率。
+
+**运行中停振检测、自适应与恢复**（2026-10-28 改版，替代原「ISR 内强压 HSI」实现）：旧实现在检出后每 100ms 把 CFGR0 压回 20MHz，与芯片自身的 HSE 失效兜底抢写——实测 CFGR0 在 `0x2020000A`（硬件 180MHz）与 `0x20200000`（固件 20MHz）之间来回切换，串口与定时全错。新实现分三层：
+
+1. **检测（TIM6 1ms 回调，100ms 节流，ISR）**：只读寄存器、只置标志，不改任何时钟寄存器、不打日志。正常态（`s_state==SYS_CLK_HSE_PLL`）判据为「HSE 路径不健康 或 `SWS!=PLL`」，HSE 路径健康 = `HSEON==1 && HSERDY==1 && CFGR0.PLLSRC==HSE && CFGR2.SYSPLLSRC==PLL 档`（实测停振时硬件会同时清 `HSEON`、清 `HSERDY` 并把 PLL 输入切到 HSI）。自适应态判据为「时钟状态非法」或「时钟树签名（CFGR0 时钟字段 + CFGR2 SYSPLL 字段 + CTLR HSE/PLL 就绪位）与已采纳值不一致」。首次命中**立即**锁存 `s_hse_lost`、记录 `s_lost_ms` 并置 `s_service_req`（现场实测：CPU 恢复运行后 9ms 内锁存，落在同一个 100ms 周期内）。
+2. **自适应（主循环 `pl_sys_clk_service()`）**：检出后先给硬件 150ms 落定宽限（实测兜底在数个周期内完成），随后**读取实际状态并按寄存器解码频率**：由 `CFGR0.PLLSRC/PLLMULL/HPRE/PPRE1/PPRE2` 与 `CFGR2.SYSPLLSRC/SYSPLLDIV` 计算 `HCLK/PCLK1/PCLK2`（PLLMULL 为半档编码：编码 12=×16、16=×18，见 `k_pll_mull_x2`），更新 `s_sysclk_hz`/`s_pclk*_hz`/`SystemCoreClock` 并立即 `pl_tick_reconfig()`，**不写 CFGR0/CTLR**。现场兜底态为 `CTLR=0x03006083`、`CFGR0=0x2020000A`（PLLSRC=HSI、PLLMULL=×18、HPRE=÷1）、`CFGR2=0xD100`（SYSPLLDIV=÷2）→ **180MHz**；固件报 180MHz 并保持该状态（20 次连续采样 `CFGR0` 恒为 `0x2020000A`，无来回抢写）。只有状态非法/不确定时才执行一次安全切换：`SW=HSI` 等 `SWS=HSI` → 关 `PLLON` → 修 PLL 输入 mux → 按 20MHz 重配。
+3. **恢复（主循环，1s→2s 退避）**：失效期间每 1~2s 置 `HSEON`、用 5ms 窗等 `HSERDY`（实测 `HSEON=1` 后 <5ms 起振；失败则清 `HSEON`，等待下次重试，不频繁扰动）。成功则先 `SW=HSI` 离开 PLL，再走与 `pl_sys_init` 共用的 `clock_enter_hse_pll()`（PLL 关断解除 CFGR0 写保护 → 配 CFGR0/CFGR2 → 等 HSERDY → PLLON/PLLRDY → Flash SCKMOD=SYSPLL/2 → HPRE=÷2 → SYSPLL_GATE → `SW=PLL` 等 `SWS=PLL`），回到 200MHz，更新频率状态、重配 TIM6，清 `s_hse_lost`，置 `PL_SYS_EV_HSE_RECOVERED`。恢复失败则保持/落回 HSI 直连，按 2s 上限继续退避，不死循环阻塞。
+
+应用侧（`app_main.c`）取到事件后**先**按新 PCLK 重算 USART1 BRR（发送忙最多等 20ms，仍忙则 stop+重建，避免波特率停在旧 PCLK 上），**再**打日志；收到恢复事件调用 `dev_eth_restart()` 重建网口（§6.1），失败则每 5s 非阻塞重试。HSE 失效期间 ETHPLL 失锁、PHY 无时钟，`pl_eth` 保留 `s_setup_done`（收发 API 返回 `ERR_STATE` 而不崩），链路轮询读回 `0xFFFF` 判 DOWN；恢复后 `pl_eth_restart()` 执行 stop → setup（重新等 ETHPLL、MAC 软复位、PHY 重新上电/软复位/自协商、描述符环重建）→ 直接启动 DMA，不等待链路。**注意**：若 HSE 停振导致 SYSPLL 输出瞬间停振、内核完全失钟，ISR 无从执行，软件监测救不了（2026-10-28 以 HSEBYP 注入实测：内核挂死、SWD 失联）；该场景的硬件级兜底（`CTLR.CSSON` 时钟安全系统）语义待查 RM 后评估。
+
+**跳转原语**：`pl_sys_jump()` 执行顺序为 `pl_irq_disable()` → `pl_sys_deinit()` → 设置栈指针与入口 → 跳转。是否需要在跳转前写 `mtvec` 由启动文件模型决定，见 `docs/04_构建与环境.md` §4。
+
+**使用约束**
+
+1. `pl_sys_init()` 必须在任何依赖 PCLK 的初始化之前完成。
+2. `pl_sys_clk_hz()` 返回实测配置值，不返回宏常量；波特率、定时器换算一律用它。
+3. `pl_sys_jump()` 调用前必须关闭 IWDG 以外的全部中断源并停止 DMA；调用后不返回。
+4. `pl_sys_reset_cause()` 必须在任何清复位标志的代码之前调用。
+5. 运行中 HSE 停振由 `pl_sys` 自注册的 TIM6 1ms 回调检测（只置标志），由主循环 `pl_sys_clk_service()` 做自适应/重试/恢复；应用主循环必须 1ms 级调用它并及时取走事件（先重配 UART 波特率、再打日志、恢复时重建网口）。其它模块不得直接操作 RCC 的 SW/PLL 位。
+6. `pl_sys_hse_lost()` 为锁存标志（复位前不复位）；消费方（app 主循环）按它重配 UART 波特率后打一次性日志。
+
+### 1.2 pl_tick — 节拍、时间戳、延时
+
+| 项 | 内容 |
+|---|---|
+| 职责 | 1kHz 硬件节拍、毫秒/微秒时间戳、忙等与让出式延时 |
+| 头文件 | `Platform/Inc/pl_tick.h` |
+| 初始化 | `void pl_tick_init(void)`，注册于 `.hw_initcall.1` |
+| 中断/DMA | 基本定时器更新中断（1kHz）；不使用 DMA |
+
+```c
+typedef void (*pl_tick_cb_t)(void);
+
+void     pl_tick_init(void);
+uint32_t pl_tick_ms(void);        /* 32 位毫秒，49.7 天回绕 */
+uint64_t pl_tick_ms64(void);      /* 软件扩展的 64 位毫秒 */
+uint32_t pl_tick_us(void);        /* 32 位微秒，200MHz 下约 21.5s 回绕 */
+void     pl_delay_us(uint32_t us);/* us < 1000 忙等；>= 1000 转 pl_delay_ms */
+void     pl_delay_ms(uint32_t ms);/* RTOS 运行中让出 CPU，否则忙等 */
+err_t    pl_tick_register_1ms(pl_tick_cb_t cb); /* 仅一个消费者；重复注册返回 ERR_BUSY */
+void     pl_tick_reconfig(void);      /* 时钟树变更后按 pl_sys_pclk_hz(0) 重配 TIM6 分频；s_ms 不重置 */
+```
+
+**回绕比较**：所有超时判断写 `(int32_t)(pl_tick_ms() - start) >= (int32_t)timeout`，禁止直接比较大小。
+
+**节拍源**：基本定时器（TIM6 或 TIM7，实例在 `Config/board_pins.h` 固定）产生 1kHz 更新中断。FreeRTOS 的 SysTick 独立，二者不共用计数器。定时器实例与时钟频率待确认。
+
+**中断处理**：ISR 只做 `pl_tick_ms` 软件高位累加、调用已注册的 1ms 回调、清更新标志。回调内禁止阻塞与日志；`pl_sys` 的停振监测回调同样只读寄存器并置标志（不切换时钟、不重配 UART），实际自适应与恢复在主循环完成。
+
+**使用约束**
+
+1. `pl_delay_us()` 只在 `us < 1000` 时保证微秒级精度；更长延时用 `pl_delay_ms()`。
+2. ISR 内禁止调用 `pl_delay_*`。
+3. `pl_tick_register_1ms()` 的回调运行在 ISR 上下文，执行时间 ≤ 50µs。
+4. 微秒计数源（`mcycle` 或定时器差值）待 P0-4 确认；不可读时回退为定时器差值，接口不变。
+
+### 1.3 pl_irq — 临界区与中断优先级
+
+| 项 | 内容 |
+|---|---|
+| 职责 | 全局中断保存/恢复、逻辑优先级到 PFIC 的映射 |
+| 头文件 | `Platform/Inc/pl_irq.h` |
+| 初始化 | `void pl_irq_init(void)`，注册于 `.hw_initcall.0` |
+| 中断/DMA | 管理全部外设中断的优先级 |
+
+```c
+typedef enum {
+    PL_IRQ_PRIO_ETH     = 0,  /* 最高 */
+    PL_IRQ_PRIO_UART_RX = 1,
+    PL_IRQ_PRIO_TICK    = 2,
+    PL_IRQ_PRIO_DMA     = 3,
+    PL_IRQ_PRIO_SLOW    = 4,  /* SPI/ADC/DAC/其它 */
+    PL_IRQ_PRIO_COUNT
+} pl_irq_prio_t;
+
+void     pl_irq_init(void);
+uint32_t pl_irq_save(void);                  /* 关全局中断，返回先前状态 */
+void     pl_irq_restore(uint32_t state);     /* 恢复 pl_irq_save 的状态 */
+void     pl_irq_disable(void);
+void     pl_irq_enable(void);
+err_t    pl_irq_set_priority(uint16_t irq, pl_irq_prio_t level);
+err_t    pl_irq_enable_irq(uint16_t irq);
+err_t    pl_irq_disable_irq(uint16_t irq);
+```
+
+**中断向量**：向量表由 `Compiler/startup_ch32v407.c` 放置在镜像起始地址，`mtvec` 由启动文件设置。三个目标各自链接到自己的基址，向量表随镜像独立，不做运行期重定位。
+
+**优先级分组**：本设计只使用 5 个逻辑优先级，不使用子优先级。PFIC 的优先级寄存器位宽、抢占/子优先级分组方式待确认；数值映射集中在 `pl_irq_set_priority()` 一处，其它模块只传 `pl_irq_prio_t`。
+
+**使用约束**
+
+1. 临界区只用 `pl_irq_save/pl_irq_restore` 成对出现；禁止嵌套 `pl_irq_disable/enable` 代替保存恢复。
+2. 临界区内禁止 `pl_log`、`pl_delay_*`、Flash 擦写、任何可能等待的调用。
+3. 可调用 FreeRTOS API 的中断优先级阈值以 WCH 移植层 `configMAX_SYSCALL_INTERRUPT_PRIORITY` 为准，待 P0-4 实测。
+4. `pl_irq_set_priority()` 只在初始化阶段调用；运行期改优先级需先关对应中断。
+
+### 1.4 pl_iwdg — 独立看门狗
+
+| 项 | 内容 |
+|---|---|
+| 职责 | 启动/喂狗/查询内部独立看门狗 |
+| 头文件 | `Platform/Inc/pl_iwdg.h` |
+| 初始化 | `void pl_iwdg_init(void)`，注册于 `.hw_initcall.1`；内部以 `BOARD_IWDG_TIMEOUT_MS` 调用 `pl_iwdg_config()` |
+| 中断/DMA | 不使用 |
+
+```c
+err_t pl_iwdg_config(uint32_t timeout_ms); /* 按 LSI 标称频率换算预分频与重装值 */
+void  pl_iwdg_init(void);                  /* initcall 入口，使用默认超时 */
+err_t pl_iwdg_start(void);                 /* 启动后不可关闭，只能复位 */
+void  pl_iwdg_feed(void);
+bool  pl_iwdg_is_running(void);
+```
+
+**使用约束**
+
+1. LSI 标称约 40kHz（数据手册 P.1），实际偏差以 LSI 电气参数为准；`timeout_ms` 为标称值，选型时留 ≥2 倍余量。
+2. 喂狗只在主循环或最低优先级任务中执行；禁止在 ISR、定时器回调、DMA 回调中喂狗。
+3. app 目标采用「任务签到齐全才喂狗」，见 `dev_wdg` 约定（`Device/Inc/dev_wdg.h`）。
+4. 启动后不可关闭；调试断点会触发复位，调试时用 `DBGMCU` 冻结位（若芯片支持，待确认）。
+
+### 1.5 pl_dma — 固定通道绑定
+
+| 项 | 内容 |
+|---|---|
+| 职责 | 按固定请求表绑定/启停 DMA 通道，不做运行期分配 |
+| 头文件 | `Platform/Inc/pl_dma.h` |
+| 初始化 | `void pl_dma_init(void)`，注册于 `.hw_initcall.1` |
+| 中断/DMA | 提供通道中断的注册与清标志；具体搬运由各外设模块使用 |
+
+```c
+typedef enum {
+    PL_DMA_UART1_RX = 0,
+    PL_DMA_UART3_RX,
+    PL_DMA_UART7_RX,
+    PL_DMA_UART8_RX,
+    PL_DMA_SPI2_TX, PL_DMA_SPI2_RX,
+    PL_DMA_SPI3_TX, PL_DMA_SPI3_RX,
+    PL_DMA_ADC_SCAN,
+    PL_DMA_ETH_RX, PL_DMA_ETH_TX,
+    PL_DMA_REQ_MAX
+} pl_dma_req_t;
+
+typedef enum { PL_DMA_DIR_M2P = 0, PL_DMA_DIR_P2M } pl_dma_dir_t;
+
+err_t    pl_dma_bind(pl_dma_req_t req, void *buf, uint32_t len, pl_dma_dir_t dir);
+err_t    pl_dma_start(pl_dma_req_t req);
+err_t    pl_dma_stop(pl_dma_req_t req);
+uint32_t pl_dma_remaining(pl_dma_req_t req);  /* 剩余未搬运字节数 */
+err_t    pl_dma_set_irq(pl_dma_req_t req, void (*cb)(void *ctx), void *ctx);
+```
+
+**使用约束**
+
+1. 通道与请求的对应关系固定在 `Config/board_pins.h`，运行期不得改绑。
+2. 缓冲区必须在 SRAM（`.bss` 或静态数组），4 字节对齐；不得位于 Flash、不得是栈上临时变量。
+3. DMA 占用期间调用方不得复用缓冲区；`pl_dma_stop()` 返回后所有权才归还。
+4. 中断回调内只清标志、置信号量或计数，不做数据解析。
+5. 具体通道号与请求编号映射待 RM 确认。
+
+### 1.6 dev_wdg — 任务签到式喂狗
+
+| 项 | 内容 |
+|---|---|
+| 职责 | 多任务存活签到；全部签到到齐才喂 IWDG |
+| 头文件 | `Device/Inc/dev_wdg.h` |
+| 初始化 | `void dev_wdg_init(void)`，注册于 `.hw_initcall.2`；内部以 `BOARD_IWDG_TIMEOUT_MS` 调用 `dev_wdg_config()` |
+| 中断/DMA | 不使用 |
+
+```c
+#define DEV_WDG_MAX_TASKS (8U)
+
+err_t dev_wdg_config(uint32_t timeout_ms);
+void  dev_wdg_init(void);                              /* initcall 入口，使用默认超时 */
+err_t dev_wdg_register(uint8_t id, uint32_t period_ms); /* id 0..7，period 100..10000 */
+void  dev_wdg_checkin(uint8_t id);                     /* 任务每轮调用一次 */
+void  dev_wdg_poll(void);                              /* 最低优先级任务周期调用 */
+bool  dev_wdg_all_alive(void);
+uint32_t dev_wdg_missed_mask(void);
+```
+
+**使用约束**
+
+1. `dev_wdg_poll()` 只在最低优先级任务中调用；任一任务超过 `2 × period_ms` 未签到，则不喂狗。
+2. `dev_wdg_checkin()` 必须由对应任务自身调用，不得由其它任务代签。
+3. boot/recovery 目标不注册签到，直接在主循环调用 `pl_iwdg_feed()`。
+4. 超时时间必须大于所有任务周期与最长 Flash 擦除时间之和；一次 4KB 扇区擦除最长 50ms。
+
+### 1.7 pl_rtc_bkp — RTC 备份寄存器读写
+
+| 项 | 内容 |
+|---|---|
+| 职责 | 读写 RTC 备份域寄存器 `DRx`；为 0x06「进入恢复模式」提供复位保持的强制标志，为未确认启动提供日志镜像 |
+| 头文件 | `Platform/Inc/pl_rtc_bkp.h` |
+| 初始化 | `void pl_rtc_bkp_init(void)`，注册于 `.hw_initcall.1`；使能 PWR/备份域时钟并解开备份域写保护。幂等 |
+| 中断/DMA | 不使用 |
+
+```c
+/* 本设计占用的寄存器窗口，不是芯片上限；见「寄存器分配」 */
+#define PL_RTC_BKP_REG_COUNT (3U)
+
+void  pl_rtc_bkp_init(void);                              /* initcall 入口；幂等 */
+bool  pl_rtc_bkp_ready(void);                             /* false = 备份域不可写 */
+err_t pl_rtc_bkp_write(uint8_t idx, uint32_t val);        /* idx 0..PL_RTC_BKP_REG_COUNT-1 */
+err_t pl_rtc_bkp_read(uint8_t idx, uint32_t *val);
+```
+
+**寄存器分配**
+
+| 索引 | 寄存器 | 用途 | 写入方 | 清零方 |
+|---|---|---|---|---|
+| `0` | `DR0` | 强制进入 Recovery：`0x0000DEAD` | App / Recovery 的 0x06 处理 | Bootloader 读到后清 `0` |
+| `1` | `DR1` | 未确认启动镜像：`0x0000C0DE`（**仅日志**，不参与回滚判定） | Bootloader 跳转 App 前 | App 的 `app_ota_confirm()`；Bootloader 读到后清 `0` |
+| `2` | `DR2` | `fail_count` 会话快照（**仅日志**） | Bootloader 递增计数后 | 每次启动覆写 |
+
+**参数与返回**
+
+| 函数 | 参数约束 | 返回 |
+|---|---|---|
+| `pl_rtc_bkp_init` | 无 | 无返回值；失败时 `pl_rtc_bkp_ready()` 为 `false` |
+| `pl_rtc_bkp_write` | `idx` ∈ `[0, PL_RTC_BKP_REG_COUNT)`；`val` 任意 32 位 | `ERR_OK`；索引越界 `ERR_PARAM`；备份域不可写 `ERR_STATE` |
+| `pl_rtc_bkp_read` | `idx` 同上；`val != NULL` | `ERR_OK`；`val == NULL` 或索引越界 `ERR_PARAM`；备份域不可读 `ERR_STATE` |
+
+**可用寄存器范围**
+
+索引 `0..PL_RTC_BKP_REG_COUNT-1`，与 `DR0` 起连续映射。本设计只使用 `DR0`~`DR2`，因此 `PL_RTC_BKP_REG_COUNT` 固定为 `3`；芯片实际提供的 `DRx` 数量可能更多，扩用必须同时修改本常量与 `Config/board_config.h`，并重新确认复位保持行为（05 §13 #6）。索引越界返回 `ERR_PARAM`，不静默回绕。
+
+**与 BOOTMETA 的配合（为什么不能只靠 BKP）**
+
+1. 本板 VBAT 直接接 VCC，**没有独立备电，掉电即丢失**。`DR0`~`DR2` 只能跨复位（NRST、软件复位、IWDG），不能跨电源周期。
+2. 0x06 必须同时写 `DR0=0x0000DEAD` 与 `BOOTMETA.update_sta=RECOVERY_REQ`：前者免擦写、可立即回应答；后者在 `BOOTMETA` 双份记录里掉电保持，是唯一能跨掉电的强制恢复依据。
+3. 只写 BKP 的后果：设备在「应答后 50ms 复位」窗口内掉电，下次上电 `DR0` 已归零，Bootloader 直接启动旧 App，升级静默中断。
+4. 只写 BOOTMETA 的后果：每次 0x06 都要擦写一个 BOOTMETA 扇区（典型 2ms、最大 50ms），推迟应答并消耗擦写寿命。
+5. `flags.APP_UNCONFIRMED` 与 `fail_count` 同样只能放 `BOOTMETA`：回滚判定必须跨掉电，BKP 掉电归零会让「连续 3 次启动未确认」永远凑不满（05 §9）。
+
+**使用约束**
+
+1. `pl_rtc_bkp_init()` 必须在任何读写之前完成；未初始化时读写返回 `ERR_STATE`，不静默丢弃。
+2. 备份域写保护只在初始化时解开一次；运行期不再反复加解锁。
+3. 写操作不加临界区；需要「读-改-写」原子性的调用方自行用 `pl_irq_save/restore` 包裹。
+4. 写后不自动回读；0x06 路径应 `pl_rtc_bkp_read(0, &v)` 读回确认 `DR0` 后再回应答。
+5. 禁止在 ISR 中调用；可在 `pl_sys_init()` 之后、RTOS 之前使用。
+6. 备份域初始化失败不阻塞升级：0x06 仍写 `BOOTMETA`，仅跳过 `DR0`。
+7. 不得把需要跨电源周期保存的数据放进 `BKP`；跨电源状态一律用 `BOOTMETA`。
+
+## 2. 存储
+
+### 2.1 pl_flash — 内部 Flash 读/擦/写
+
+| 项 | 内容 |
+|---|---|
+| 职责 | 4KB 扇区擦除、256B 页编程、内存映射读、空白判定、回读校验 |
+| 头文件 | `Platform/Inc/pl_flash.h` |
+| 初始化 | `void pl_flash_init(void)`，注册于 `.hw_initcall.1`；只做参数与解锁状态检查 |
+| 中断/DMA | 不使用；擦写期间必须关全局中断 |
+
+```c
+#define PL_FLASH_SECTOR_SIZE   (4096U)
+#define PL_FLASH_PAGE_SIZE     (256U)
+#define PL_FLASH_BASE          (0x00000000U)   /* 主映射 */
+#define PL_FLASH_END           (0x000F8000U)   /* 992KB，不含 */
+
+uint32_t pl_flash_sector_size(void);                 /* 固定 4096 */
+uint32_t pl_flash_sector_base(uint32_t addr);        /* 向下对齐到 4KB */
+err_t    pl_flash_read(uint32_t addr, void *buf, uint32_t len);
+err_t    pl_flash_erase_sector(uint32_t addr);       /* addr 4KB 对齐 */
+err_t    pl_flash_erase(uint32_t addr, uint32_t len);/* len 为 4KB 整数倍 */
+err_t    pl_flash_write(uint32_t addr, const void *buf, uint32_t len);
+bool     pl_flash_is_blank(uint32_t addr, uint32_t len);
+```
+
+**参数与返回**
+
+| 函数 | 参数约束 | 返回 |
+|---|---|---|
+| `pl_flash_read` | `addr` 在 `[PL_FLASH_BASE, PL_FLASH_END)`；`len` 任意 | `ERR_OK`；越界 `ERR_PARAM` |
+| `pl_flash_erase_sector` | `addr` 4KB 对齐且在用户区；不得指向自身镜像与 GOLDEN | `ERR_OK` / `ERR_PARAM` / `ERR_FLASH` |
+| `pl_flash_erase` | `addr` 4KB 对齐；`len` 为 4KB 整数倍且不跨出用户区 | 同上 |
+| `pl_flash_write` | `addr` 与 `len` 均 4 字节对齐；目标区域已擦除 | `ERR_OK` / `ERR_PARAM` / `ERR_FLASH` / `ERR_VERIFY` |
+| `pl_flash_is_blank` | 同 read | `true` = 全 `0xFF` |
+
+**擦写行为**
+
+- `pl_flash_erase*` 内部：解锁 → 逐扇区擦除 → 等待完成 → 加锁 → 回读抽样校验。
+- `pl_flash_write` 内部：解锁 → 按 256B 页拆分，跨页边界时先等上一页完成 → 每页写完后回读比对 → 加锁。任一步失败返回 `ERR_FLASH`；回读不一致返回 `ERR_VERIFY`。
+- 单次扇区擦除的典型/最大时间按数据手册表 3-18（2ms / 50ms）；页编程 1ms / 15ms。
+
+**中断与 DMA**
+
+不使用 DMA。擦写全程由调用方用 `pl_irq_save/restore` 包裹；擦写期间 CPU 取指停顿，禁止在中断上下文中调用。
+
+**使用约束**
+
+1. 只用 4KB 扇区擦除。禁止 32KB 块擦除：App 基址不是 32KB 对齐，块擦除会越过分区边界。
+2. 地址一律落在 `0x0000_0000 ~ 0x000F_7FFF`。禁止访问 `0x1FFF_F000` 系统 Bootloader 与 `0x1FFF_F800` 用户信息区。
+3. 禁止在 ISR 中调用任何擦写函数。
+4. 禁止对未擦除区域调用 `pl_flash_write`；本层不做读-改-写。
+5. 擦写期间不得运行依赖 Flash 取指的实时任务；以太网收包可丢，由上层重传。
+6. 擦写寿命 50K 次/扇区；同一扇区的连续写入由上层做同值跳过与双份轮换。
+7. 镜像长度不是 4 字节整数倍时，调用方补齐 `0xFF` 到 4 字节边界后再写；CRC 只覆盖原始长度。末页允许 1..256 字节的部分页写入，但起始地址与长度均按 4 字节对齐。
+8. 写保护：boot 目标不得擦写 `BOOT_BASE` 所在扇区；app 目标不得擦写 `APP_BASE`、`BOOT_BASE`、`RECOVERY_BASE`、`STAGING_BASE`、`GOLDEN_BASE` 所在扇区。分区地址见 `docs/05_Flash分区与Bootloader.md`。
+
+### 2.2 pl_crc — CRC32
+
+| 项 | 内容 |
+|---|---|
+| 职责 | 一次性与流式 CRC32（**字节流语义**），用于任意字节缓冲的校验；0E 帧、镜像、BOOTMETA/PARAM 记录的校验不在这里，见 §10.2 |
+| 头文件 | `Platform/Inc/pl_crc.h` |
+| 初始化 | `void pl_crc_init(void)`，注册于 `.hw_initcall.1` |
+| 中断/DMA | 不使用 |
+
+```c
+void     pl_crc_init(void);
+uint32_t pl_crc32(const void *data, uint32_t len);
+void     pl_crc32_begin(void);
+void     pl_crc32_feed(const void *data, uint32_t len);
+uint32_t pl_crc32_end(void);
+```
+
+**算法参数（固定，不得按调用点修改）**
+
+| 参数 | 值 |
+|---|---|
+| 多项式 | `0x04C11DB7`（MPEG-2 / Ethernet，非反射） |
+| 初值 | `0xFFFFFFFF` |
+| 输入反射 | 否 |
+| 输出反射 | 否 |
+| 结果异或 | `0x00000000` |
+
+**与 `crc32_words_be()` 的分工（必读）**
+
+两者多项式、初值、反射、xorout 完全相同，**只有喂数顺序不同**，因此同一段 4 字节对齐数据的结果一般不同。
+
+| 场景 | 使用函数 | 喂数顺序 | 定义位置 |
+|---|---|---|---|
+| 0E 帧 CRC（覆盖 word `0`~`3+len`） | `crc32_words_be()` | 每 word `bit31:24` → `bit7:0` | §10.2（Kernel） |
+| 镜像整片 CRC（`app_size`/`stg_size` 字节） | `crc32_words_be()` | 同上，`count = size/4` | §10.2 |
+| BOOTMETA / PARAM 记录 CRC | `crc32_words_be()` | 同上 | §10.2；记录格式见 05 §5 |
+| 任意字节流：非 4 字节对齐缓冲、上位机按字节序约定的数据、`.ota` 包头自检 | `pl_crc32()` / `pl_crc32_*()` | 内存字节顺序 | 本节 |
+
+**禁止**用 `pl_crc32()` 计算 0E 帧、镜像或记录 CRC，也禁止用 `crc32_words_be()` 计算非 4 字节对齐的字节流。测试向量与参考实现见 §10.2。
+
+**使用约束**
+
+1. `pl_crc32_begin/feed/end` 不可重入；同一时刻只允许一个 CRC 流。
+2. 硬件 CRC 单元是否与上述参数同型待 P0-4 交叉验证；不一致时切换为软件实现，接口与参数不变，调用方不改。
+3. 与上位机的 CRC 必须用固定测试向量交叉验证：`"123456789"` → `0x0376E6E7`（字节流口径）。
+4. `pl_crc32()` 对 `data == NULL && len == 0` 返回初值，不返回错误。
+5. 本节函数只处理字节流；帧/镜像/记录一律走 §10.2，两个口径不得互相替代。
+
+### 2.3 dev_param — 用户参数双份记录
+
+| 项 | 内容 |
+|---|---|
+| 职责 | 参数区 A/B 双份读写、选主、默认值、掉电自愈 |
+| 头文件 | `Device/Inc/dev_param.h` |
+| 初始化 | `void dev_param_init(void)`，注册于 `.hw_initcall.2`；内部调用 `dev_param_load()` |
+| 中断/DMA | 不使用；写操作内部关中断 |
+
+```c
+typedef struct __attribute__((packed)) {
+    uint32_t magic;
+    uint32_t seq;
+    uint8_t  ip[4];
+    uint8_t  mask[4];
+    uint8_t  gw[4];
+    uint16_t tcp_port;
+    uint16_t udp_port;      /* IAP 口，出厂默认 10011 */
+    uint32_t baud[3];       /* USART3 / USART7 / USART8 */
+    uint16_t do_safe_mask;  /* 上电安全态，默认 0 */
+    uint16_t di_debounce_ms;/* 10..20，默认 10 */
+    uint16_t adc_zero[4];
+    uint16_t adc_gain[4];
+    uint8_t  mac[6];        /* 全 0 = 由 UID 派生 */
+    uint8_t  pad[2];        /* 0x3E，对齐填充，纳入 CRC 覆盖 */
+    uint32_t crc32;         /* 0x40；覆盖 0x00..0x3F（64B） */
+} dev_param_t;              /* sizeof = 68 */
+
+void                 dev_param_init(void);      /* initcall 入口 */
+err_t                dev_param_load(void);      /* 读双份、选主、无效则装载默认值 */
+const dev_param_t   *dev_param_get(void);       /* 返回只读指针，生命周期到下次 set/save */
+err_t                dev_param_set(const dev_param_t *p); /* 只改内存副本 */
+err_t                dev_param_save(void);      /* 写非活动份 → 回读校验 → seq+1 */
+err_t                dev_param_reset_default(void);
+uint32_t             dev_param_seq(void);
+bool                 dev_param_is_default(void);
+```
+
+**双份机制**
+
+1. `PARAM` 区两个 4KB 扇区，各存一份记录，记录位于扇区首 256B 页。
+2. 读取时选「magic 正确、CRC 正确、seq 最大」的一份；两份都无效时装载默认值并标记 `is_default`。
+3. 保存时擦除非活动份 → 写 256B → 回读 CRC → 成功后内存副本与原活动份同时失效，新份生效。
+4. 同值保存直接返回 `ERR_OK`，不擦写。
+
+**使用约束**
+
+1. `dev_param_get()` 返回的指针不得跨 `dev_param_set/save` 使用。
+2. `dev_param_save()` 必须在任务上下文调用，耗时约 50ms（一次扇区擦除）。
+3. 参数区与启动元数据分区独立，不得互换地址。
+4. 记录布局（偏移、对齐、CRC 覆盖范围）以 `docs/05_Flash分区与Bootloader.md` 为准；记录 CRC 使用 `crc32_words_be()`（§10.2），覆盖 `0x00..0x3F`，不得用 `pl_crc32()`。
+5. `dev_param_load()` 幂等：已加载且记录 seq 未变时直接返回 `ERR_OK`，不重复擦写。
+6. 出厂默认值（IP/掩码/网关/端口/USART1）见 06 §11；本层只负责装载与保存，不定义默认值的来源。
+
+### 2.4 dev_bootmeta — 启动元数据
+
+| 项 | 内容 |
+|---|---|
+| 职责 | 启动状态机记录的双份读写、App 镜像校验、状态迁移 |
+| 头文件 | `Device/Inc/dev_bootmeta.h` |
+| 初始化 | `void dev_bootmeta_init(void)`，注册于 `.hw_initcall.2`；内部调用 `dev_bootmeta_load()` |
+| 中断/DMA | 不使用 |
+
+```c
+typedef enum {
+    BOOT_STATE_IDLE = 0,
+    BOOT_STATE_RECOVERY_REQ = 1,
+    BOOT_STATE_DOWNLOADING = 2,
+    BOOT_STATE_STAGED = 3,
+    BOOT_STATE_INSTALLING = 4,
+    BOOT_STATE_FAILED = 5,
+    BOOT_STATE_ROLLBACK = 6,
+} boot_state_t;
+
+void                   dev_bootmeta_init(void);   /* initcall 入口 */
+err_t                  dev_bootmeta_load(void);   /* 读双份、选主、无效则写默认 */
+const dev_bootmeta_t  *dev_bootmeta_get(void);
+err_t                  dev_bootmeta_set(const dev_bootmeta_t *m); /* 写非活动份，write-ahead */
+err_t                  dev_bootmeta_verify_app(void);             /* 按 size 对 App 区整片 CRC */
+err_t                  dev_bootmeta_verify_staging(void);
+err_t                  dev_bootmeta_commit_app_from_staging(void);/* 供 boot 目标使用 */
+bool                   dev_bootmeta_golden_valid(void);
+```
+
+**使用约束**
+
+1. 状态迁移遵守「先写 meta 再动作」：进入 `INSTALLING` 后才可擦 App。
+2. `dev_bootmeta_set()` 每次写非活动份并 `seq+1`，当前份在写完前始终有效。
+3. 两份都无效时视为出厂态：写默认记录（`state=IDLE`、`app_size=0`）。
+4. 记录字段、偏移、状态机语义以 `docs/05_Flash分区与Bootloader.md` 为准；本层只保证读写原子性与校验。
+5. `dev_bootmeta_verify_app()` 对 App 区做整片 CRC，256KB 约 20ms（待实测），调用期间关中断。
+6. 记录 CRC 使用 `crc32_words_be()`（§10.2），覆盖 `crc32` 字段之前的字节，按 32 位 word 的 MSB-first 喂数；不得改用 `pl_crc32()`（§2.2），否则与 05 §5.1 及上位机不一致。
+7. `fail_count` 与 `flags.APP_UNCONFIRMED` 的**策略**（何时递增、何时清零、达到几次回滚）属于 Bootloader/App，本层只做字段读写与原子提交；语义见 05 §6.2、§9。
+
+## 3. GPIO 与板级
+
+### 3.1 pl_gpio — 引脚配置与读写
+
+| 项 | 内容 |
+|---|---|
+| 职责 | 引脚模式/上下拉/复用配置、单脚与整端口读写、AFIO 重映射 |
+| 头文件 | `Platform/Inc/pl_gpio.h` |
+| 初始化 | `void pl_gpio_init(void)`，注册于 `.hw_initcall.0`；全部引脚置复位默认 |
+| 中断/DMA | 不使用（本工程不使用 EXTI） |
+
+```c
+typedef enum { PL_PORT_A = 0, PL_PORT_B, PL_PORT_C, PL_PORT_D, PL_PORT_E, PL_PORT_MAX } pl_port_t;
+typedef enum {
+    PL_GPIO_IN_FLOAT = 0, PL_GPIO_IN_PULL, PL_GPIO_OUT_PP, PL_GPIO_OUT_OD,
+    PL_GPIO_AF_PP, PL_GPIO_AF_OD, PL_GPIO_ANALOG
+} pl_gpio_mode_t;
+typedef enum { PL_PULL_NONE = 0, PL_PULL_UP, PL_PULL_DOWN } pl_gpio_pull_t;
+typedef enum { PL_REMAP_USART7 = 0, PL_REMAP_MAX } pl_remap_t;
+
+void     pl_gpio_init(void);
+err_t    pl_gpio_config(pl_port_t port, uint8_t pin, pl_gpio_mode_t mode, pl_gpio_pull_t pull);
+err_t    pl_gpio_config_af(pl_port_t port, uint8_t pin, uint8_t af);
+err_t    pl_gpio_set_remap(pl_remap_t id, uint8_t value); /* USART7 必须为 1（AFIO 位=01b） */
+void     pl_gpio_write(pl_port_t port, uint8_t pin, bool high);
+bool     pl_gpio_read(pl_port_t port, uint8_t pin);
+void     pl_gpio_write_mask(pl_port_t port, uint16_t value, uint16_t mask);
+uint16_t pl_gpio_read_port(pl_port_t port);
+void     pl_gpio_toggle(pl_port_t port, uint8_t pin);
+```
+
+**使用约束**
+
+1. `pin` 取值 0..15；越界返回 `ERR_PARAM`，不动作。
+2. `pl_gpio_init()` 只把引脚置复位默认（输入浮空），不驱动任何输出。
+3. 输出引脚必须先写目标电平再切输出模式；顺序错误会在切换瞬间产生毛刺。
+4. `pl_gpio_write_mask()` 对同一端口一次总线写完成，读-改-写由硬件位带语义保证；跨端口不保证原子。
+5. 未使用引脚（PC13–PC15、PB0/PB1、PD8、PA11/PA12、PE10/PE11、PB7）保持复位默认，不配置为输出。[2026-11-03 网表同步：PE1（U2.98）接 LED_RUN、PE0（U2.97）接 LED_STAT，均已接指示灯，不再属未使用脚。]
+6. `PL_GPIO_ANALOG` 只用于 PC0–PC3；配置为模拟后数字输入功能关闭。
+7. PA13/PA14 复位后为 SWD 调试功能；本工程不使用其 GPIO 功能，不做重配。
+
+### 3.2 dev_led — 运行灯与以太网灯
+
+| 项 | 内容 |
+|---|---|
+| 职责 | RUN 灯（PE1）、STAT 灯（PE0）与两个 RJ45 LED（PE8/PE9）控制 |
+| 头文件 | `Device/Inc/dev_led.h` |
+| 初始化 | `void dev_led_init(void)`，注册于 `.hw_initcall.2` |
+| 中断/DMA | 不使用 |
+
+```c
+void dev_led_init(void);
+void dev_led_run(bool on);            /* PE1，高电平点亮 */
+void dev_led_run_toggle(void);
+err_t dev_led_eth(uint8_t idx, bool on); /* idx 0=PE8, 1=PE9；demo7 硬件高电平点亮 */
+err_t dev_led_eth_bind_af(void);      /* 把 PE8/PE9 切为 ETH_LED0/1 复用 */
+```
+
+**使用约束**
+
+1. RUN 灯高有效：PE1 输出高 = 亮（2026-11-03 网表：RUN=红 SURC，经 R44 470Ω；STAT=蓝 UBC，经 R43 47Ω，固件尚未驱动 [待实现]）。
+2. 以太网灯极性：**demo7 硬件高有效**（`PE8/PE9 → 470Ω → 阳极`，阴极 → GND，见 `00` §4.3），`dev_led_eth()` 的 `on` 语义按高电平点亮实现。AF 模式下还需 PHY page7 `led_enable`（`0x13` bit9）使能——固件已在 `pl_eth.c` 的 `phy_init()` 写入（`0x15 |= 0x60`、`0x13` 清 bit5 置 bit9，与官方 `PHY_LEDCfg` 一致）。
+3. `BOARD_ETH_LED_AF = 1` 时 PE8/PE9 由 ETH 外设自动驱动，`dev_led_eth()` 返回 `ERR_UNSUPPORTED`。
+4. `BOARD_ETH_LED_AF = 0` 时两脚为普通 GPIO，固件自行控制。
+5. 编译期开关定义在 `Config/board_config.h`，默认 `1`（硬件默认 AF 即 ETH_LED0/1）。
+
+### 3.3 dev_dip — 4 位拨码
+
+| 项 | 内容 |
+|---|---|
+| 职责 | PE5/PE4/PE3/PE2 四位拨码的原始值与去抖值读取 |
+| 头文件 | `Device/Inc/dev_dip.h` |
+| 初始化 | `void dev_dip_init(void)`，注册于 `.hw_initcall.2` |
+| 中断/DMA | 不使用；1ms 轮询 |
+
+```c
+void    dev_dip_init(void);
+uint8_t dev_dip_read_raw(void);    /* bit0=SWITCH1 … bit3=SWITCH4；1=OFF，0=ON */
+uint8_t dev_dip_read_stable(void); /* 去抖后，同上 */
+void    dev_dip_poll_1ms(void);    /* 1ms 周期调用 */
+bool    dev_dip_take_event(uint8_t *changed_mask);
+```
+
+**位映射**
+
+| 逻辑位 | 网络 | 端口 | 引脚 | ON 时读到 |
+|---|---|---|---|---|
+| bit0 | SWITCH1 | PE | 5 | 0 |
+| bit1 | SWITCH2 | PE | 4 | 0 |
+| bit2 | SWITCH3 | PE | 3 | 0 |
+| bit3 | SWITCH4 | PE | 2 | 0 |
+
+**使用约束**
+
+1. PE2..PE5 与 SWITCH4..SWITCH1 反序；实现内逐位读取后重排，禁止用 `(端口 >> 2) & 0xF` 直接返回。
+2. 本层只返回原始 4bit 与稳定值，不定义任何一位的业务含义。
+3. 去抖窗口 10..20ms（默认 10ms），与 `dev_di` 共用同一算法。
+4. 板上无锁存；运行中拨动会在去抖窗口后反映到稳定值。
+
+### 3.4 dev_key — 三个测试键
+
+| 项 | 内容 |
+|---|---|
+| 职责 | TESTKEY1/2/3（PE6/PB9/PB8）按下检测与去抖（2026-11-03 网表） |
+| 头文件 | `Device/Inc/dev_key.h` |
+| 初始化 | `void dev_key_init(void)`，注册于 `.hw_initcall.2` |
+| 中断/DMA | 不使用；1ms 轮询，不占用 EXTI |
+
+```c
+#define DEV_KEY_COUNT (3U)
+
+void    dev_key_init(void);
+bool    dev_key_is_down(uint8_t id);   /* id 0..2 = TESTKEY1..3 */
+uint8_t dev_key_read_raw(void);        /* bit0..2，1=按下（已按低有效取反） */
+void    dev_key_poll_1ms(void);
+bool    dev_key_take_event(uint8_t *pressed_mask, uint8_t *released_mask);
+```
+
+**使用约束**
+
+1. 按下 = 低电平；`dev_key_read_raw()` 返回的是「按下位图」，不是引脚电平。
+2. 去抖窗口 10..20ms，默认 10ms。
+3. `dev_key_take_event()` 每次只返回一次边沿事件，读后清零。
+4. RESET 键直接接 NRST，不由固件读取。
+
+## 4. 串口
+
+### 4.1 pl_uart — 四路串口统一收发
+
+| 项 | 内容 |
+|---|---|
+| 职责 | USART1/3/7/8 初始化、非阻塞发送、DMA 环形接收、半双工方向控制 |
+| 头文件 | `Platform/Inc/pl_uart.h` |
+| 初始化 | `void pl_uart_init(void)`，注册于 `.hw_initcall.1`；按 `Config/board_config.h` 的默认波特率配置四路；单路重配调用 `pl_uart_setup()` |
+| 中断/DMA | TX 中断驱动；RX DMA circular + HT/TC/IDLE；USART8 DE 由发送中断在 TC 时拉低 |
+
+```c
+typedef enum { PL_UART1 = 0, PL_UART3, PL_UART7, PL_UART8, PL_UART_MAX } pl_uart_id_t;
+typedef enum { PL_UART_PARITY_NONE = 0, PL_UART_PARITY_EVEN, PL_UART_PARITY_ODD } pl_uart_parity_t;
+typedef void *pl_uart_handle_t;
+typedef void (*pl_uart_dir_fn_t)(bool tx);       /* ISR 上下文；只允许写 GPIO */
+typedef void (*pl_uart_rx_notify_t)(void *ctx);  /* ISR 上下文；只允许置标志/释放信号量 */
+
+typedef struct {
+    uint32_t         baud;
+    uint8_t          data_bits;   /* 固定 8 */
+    pl_uart_parity_t parity;
+    uint8_t          stop_bits;   /* 1 或 2 */
+    bool             remap;       /* USART7 必须 true；其余 false */
+    bool             half_duplex; /* USART8 true */
+} pl_uart_cfg_t;
+
+pl_uart_handle_t pl_uart_get(pl_uart_id_t id);
+void  pl_uart_init(void);
+err_t pl_uart_setup(pl_uart_id_t id, const pl_uart_cfg_t *cfg);
+err_t pl_uart_set_dir_cb(pl_uart_handle_t h, pl_uart_dir_fn_t cb);
+err_t pl_uart_set_rx_notify(pl_uart_handle_t h, pl_uart_rx_notify_t cb, void *ctx);
+
+err_t    pl_uart_write(pl_uart_handle_t h, const void *buf, uint32_t len);        /* 非阻塞 */
+err_t    pl_uart_write_wait(pl_uart_handle_t h, const void *buf, uint32_t len,
+                            uint32_t timeout_ms);                                 /* 等缓冲空间 */
+uint32_t pl_uart_tx_free(pl_uart_handle_t h);
+err_t    pl_uart_flush(pl_uart_handle_t h, uint32_t timeout_ms);
+
+int32_t  pl_uart_read(pl_uart_handle_t h, void *buf, uint32_t len);               /* 返回字节数 */
+uint32_t pl_uart_rx_available(pl_uart_handle_t h);
+err_t    pl_uart_rx_flush(pl_uart_handle_t h);
+
+err_t    pl_uart_set_baud(pl_uart_handle_t h, uint32_t baud);
+uint32_t pl_uart_get_baud(pl_uart_handle_t h);
+err_t    pl_uart_stop(pl_uart_handle_t h);
+```
+
+**发送路径（非阻塞）**
+
+1. `pl_uart_write()` 把整段数据拷入 TX 环形缓冲，立即返回；空间不足返回 `ERR_BUSY`，不部分入队。
+2. TX 空中断取下一字节写数据寄存器；最后一字节写入后等 TC 中断。
+3. TC 中断内：调用 `dir_cb(false)`（若已注册）→ 置空闲标志 → 唤醒可能等待 `pl_uart_flush()` 的任务。
+4. 首字节发送前调用 `dir_cb(true)`。`dir_cb` 只在 ISR 内执行，内容为一次 GPIO 写。
+5. 任何发送 API 都不允许忙等数据寄存器；`pl_uart_flush()` 是唯一等待点，且只能在任务上下文调用。
+
+**接收路径**
+
+1. DMA circular 缓冲 2×512B（每路独立，大小在 `Config/board_config.h` 定义）。
+2. HT/TC 中断把已完成的半块拷入 RX 环形缓冲；IDLE 中断把当前块内残余字节拷入。
+3. 拷贝完成后调用 `rx_notify`，通知上层任务读取。
+4. RX 环形缓冲溢出时丢弃新字节并累加 `overrun` 计数；`pl_uart_read()` 仍返回已有数据。
+
+**DE 时序（USART8）**
+
+| 时刻 | PE7 电平 | 动作 |
+|---|---|---|
+| 复位/上电 | 低 | R43 10k 下拉，默认接收 |
+| 首字节写入前 | 高 | `dir_cb(true)`，驱动器使能 |
+| 末字节 TC | 低 | `dir_cb(false)`，释放总线 |
+
+**使用约束**
+
+1. USART7 必须 `remap = true`：PA6/PA7 是 `USART7_TX_1/RX_1`，AFIO 对应位写 `01b`；不重映射无波形。
+2. USART8 必须 `half_duplex = true` 并注册 `dir_cb`；DE 是普通 GPIO（PE7），不是硬件流控。
+3. USART1 固定 115200 8N1 作为日志口；运行期不改波特率。
+4. `pl_uart_write()` 不可在 ISR 中调用（内部使用临界区与环形缓冲）。
+5. `dir_cb` 与 `rx_notify` 内禁止调用 `pl_log`、`pl_delay_*`、任何可能阻塞的 API。
+6. 波特率误差超过 ±2% 时 `pl_uart_setup/set_baud` 返回 `ERR_PARAM`；换算使用 `pl_sys_pclk_hz()`。
+7. `pl_uart_set_baud()` 要求 TX 已 flush；内部停止 RX DMA、重配外设、重挂 DMA，期间收到的字节丢弃。
+8. 运行时时钟回退（PCLK 变化）后，即使波特率参数不变，`pl_uart_set_baud()`/`pl_uart_setup()` 也会因记录在案的 `brr_pclk` 与当前 PCLK 不一致而强制重算 BRR（2026-10-28 加）。
+8. 缓冲区全部静态分配，禁止动态申请；TX/RX 环形缓冲大小在编译期固定。
+9. 本模块不调用 `pl_log`，避免日志递归。
+10. 业务回帧一律用 `pl_uart_write()`；`pl_uart_write_wait()` 只允许在初始化、复位前、波特率切换等非实时路径使用。
+
+### 4.2 dev_uart_port — 逻辑串口
+
+| 项 | 内容 |
+|---|---|
+| 职责 | 逻辑口 0..3 到 `pl_uart` 的映射、USART7 重映射、USART8 DE 绑定 |
+| 头文件 | `Device/Inc/dev_uart_port.h` |
+| 初始化 | `void dev_uart_port_init(void)`，注册于 `.hw_initcall.2`；内部完成 USART7 重映射与 USART8 DE 绑定 |
+| 中断/DMA | 继承 `pl_uart` |
+
+```c
+enum { DEV_UART_DEBUG = 0, DEV_UART_3, DEV_UART_7, DEV_UART_8, DEV_UART_COUNT };
+
+void     dev_uart_port_init(void);
+err_t    dev_uart_port_write(uint8_t port, const void *buf, uint32_t len);
+err_t    dev_uart_port_write_wait(uint8_t port, const void *buf, uint32_t len, uint32_t timeout_ms);
+int32_t  dev_uart_port_read(uint8_t port, void *buf, uint32_t len);
+uint32_t dev_uart_port_rx_available(uint8_t port);
+err_t    dev_uart_port_set_baud(uint8_t port, uint32_t baud);
+```
+
+**口映射**
+
+| 逻辑口 | 实例 | TX | RX | 重映射 | 方向控制 |
+|---|---|---|---|---|---|
+| 0 | USART1 | PA9 / P2.1 | PA10 / P2.3 | 否 | 无 |
+| 1 | USART3 | PB10 / CN4.8 | PB11 / CN4.10 | 否 | 无 |
+| 2 | USART7 | PA6 / CN4.11 | PA7 / CN4.9 | **是（01b）** | 无 |
+| 3 | USART8 | PC4 / CN4.5 | PC5 / CN4.3 | 否 | PE7 / CN4.6，高发低收 |
+
+**使用约束**
+
+1. 逻辑口编号是上层唯一可见的编号；上层不得直接使用 `pl_uart_id_t`。
+2. USART8 的 DE 回调固定为 `dev_uart_port` 内部的 GPIO 写，不允许上层替换。
+3. 三路业务串口默认波特率来自 `dev_param`；参数未就绪时用 `Config/board_config.h` 的默认值。
+
+## 5. SPI
+
+### 5.1 pl_spi — 主机模式
+
+| 项 | 内容 |
+|---|---|
+| 职责 | SPI2/SPI3 主机初始化与全双工传输 |
+| 头文件 | `Platform/Inc/pl_spi.h` |
+| 初始化 | `void pl_spi_init(void)`，注册于 `.hw_initcall.1`；单路配置调用 `pl_spi_setup()` |
+| 中断/DMA | ≤16B 轮询；>16B DMA（TX/RX 固定通道） |
+
+```c
+typedef enum { PL_SPI2 = 0, PL_SPI3, PL_SPI_MAX } pl_spi_id_t;
+typedef void *pl_spi_handle_t;
+
+typedef struct {
+    uint32_t hz;         /* SCK 频率，≤ PCLK/2 */
+    uint8_t  mode;       /* 0..3：CPOL/CPHA */
+    bool     lsb_first;  /* false = MSB first */
+    uint8_t  data_bits;  /* 固定 8 */
+} pl_spi_cfg_t;
+
+pl_spi_handle_t pl_spi_get(pl_spi_id_t id);
+void  pl_spi_init(void);
+err_t pl_spi_setup(pl_spi_id_t id, const pl_spi_cfg_t *cfg);
+err_t pl_spi_transfer(pl_spi_handle_t h, const void *tx, void *rx,
+                      uint32_t len, uint32_t timeout_ms);
+err_t pl_spi_set_hz(pl_spi_handle_t h, uint32_t hz);
+```
+
+**参数与返回**
+
+| 参数 | 含义 |
+|---|---|
+| `tx` | 发送缓冲；为 `NULL` 时发送 `0xFF` 哑字节 |
+| `rx` | 接收缓冲；为 `NULL` 时丢弃接收数据 |
+| `len` | 字节数；0 返回 `ERR_PARAM` |
+| `timeout_ms` | 传输超时；0 表示只轮询不等待 |
+
+返回 `ERR_OK` / `ERR_PARAM` / `ERR_TIMEOUT` / `ERR_BUSY` / `ERR_IO`。
+
+**中断与 DMA**
+
+- `len ≤ 16`：轮询发送/接收，全程不关中断。
+- `len > 16`：DMA 双向，完成后中断置信号量；调用方在 `timeout_ms` 内等待。
+- 传输期间片选由调用方维持，`pl_spi_transfer()` 不操作 CS。
+
+**使用约束**
+
+1. 缓冲区必须在 SRAM，DMA 期间不得复用。
+2. SCK 频率不得超过对应 APB 时钟的 1/2；超限返回 `ERR_PARAM`。
+3. 本层不管理片选、不管理从机复位、不做重试。
+4. SPI3 的 PB6 不是 FT 脚，只能接 3.3V 逻辑。
+
+### 5.2 dev_spi_bus — 双 SPI 总线与 GPIO 片选
+
+| 项 | 内容 |
+|---|---|
+| 职责 | 两路 SPI 的逻辑总线号、GPIO 片选、空闲电平 |
+| 头文件 | `Device/Inc/dev_spi_bus.h` |
+| 初始化 | `void dev_spi_bus_init(void)`，注册于 `.hw_initcall.2` |
+| 中断/DMA | 继承 `pl_spi` |
+
+```c
+enum { DEV_SPI2 = 0, DEV_SPI3, DEV_SPI_COUNT };
+
+void  dev_spi_bus_init(void);
+err_t dev_spi_cs(uint8_t bus, bool select);   /* select=true 拉低选中 */
+err_t dev_spi_transfer(uint8_t bus, const void *tx, void *rx,
+                       uint16_t len, uint32_t timeout_ms);
+err_t dev_spi_set_hz(uint8_t bus, uint32_t hz);
+```
+
+**引脚**
+
+| 总线 | SCK | MISO | MOSI | CS | 备注 |
+|---|---|---|---|---|---|
+| SPI2 | PB13 / CN2.12 | PB14 / CN2.14 | PB15 / CN2.16 | PB12 / CN2.10 | CS 用 GPIO，不用硬件 NSS |
+| SPI3 | PB3 / CN2.2 | PB4 / CN2.4 | PB5 / CN2.6 | PB6 / CN2.8 | PB6 无 SPI3_NSS 复用，只能 GPIO |
+
+**使用约束**
+
+1. 两路 CS 空闲为高；`dev_spi_bus_init()` 先写高再切输出。
+2. 片选建立到首个 SCK 之间由调用方保证；本层不插入延时。
+3. 板上无 SPI 从器件，接口只供 CN2 外接模块使用。
+4. 同一总线不支持多主/多从并发；调用方负责串行化。
+
+## 6. 以太网
+
+> 网口板级（`pl_eth`/`pl_net`/`pl_net_adapt`/`dev_eth` 与 `ThirdParty/LwIP`，含 2026-11-03
+> 第一阶段 3 处缺陷修复）在 **app 与 recovery 两工程逐字节一致**（2026-11-03 第二阶段同步，
+> 由 `tool/check_sync.py` 白名单保证）；**boot 不编入网口**（`docs/05` §6.1）。当前编入的
+> LwIP 协议集为 **IPv4 + ARP + ICMP**（`lwipopts.h`：TCP/UDP/DHCP/DNS/IGMP 全关），
+> IAP 的 UDP 10011 传输层待 `iap_core` 落地后再开启 UDP 并补源文件（`docs/06` §2.1）。
+
+### 6.1 pl_eth — MAC 与内置 PHY
+
+| 项 | 内容 |
+|---|---|
+| 职责 | 内置 MAC + 10M/100M PHY 初始化、DMA 描述符环、收发、链路状态 |
+| 头文件 | `Platform/Inc/pl_eth.h` |
+| 初始化 | `void pl_eth_init(void)`，注册于 `.hw_initcall.1`（仅 recovery / app）；MAC 地址由 `pl_eth_setup()` 配置，描述符数量取 `board_config.h` 的 `BOARD_ETH_RX_DESC_COUNT`/`BOARD_ETH_TX_DESC_COUNT`（固定 8/4，`pl_eth_cfg_t` 不含描述符字段） |
+| 中断/DMA | RX/TX DMA 描述符环 + ETH 全局中断；ISR 仅清 DMA 标志，帧由主循环 `pl_eth_receive()` 轮询取走（NO_SYS 轮询模式，无信号量） |
+
+```c
+typedef enum {
+    PL_ETH_LINK_DOWN = 0,
+    PL_ETH_LINK_10M_HD, PL_ETH_LINK_10M_FD,
+    PL_ETH_LINK_100M_HD, PL_ETH_LINK_100M_FD,
+} pl_eth_link_t;
+
+typedef struct {
+    uint8_t mac[6];          /* MAC 地址，先导字节在前 */
+} pl_eth_cfg_t;              /* 描述符数量由 board_config.h 固定（BOARD_ETH_RX_DESC_COUNT=8 / TX=4） */
+
+typedef void (*pl_eth_link_cb_t)(pl_eth_link_t link);
+typedef void (*pl_eth_rx_cb_t)(void *ctx);
+
+void   pl_eth_init(void);
+err_t  pl_eth_setup(const pl_eth_cfg_t *cfg);
+err_t  pl_eth_start(void);
+err_t  pl_eth_stop(void);
+err_t  pl_eth_restart(void);   /* HSE 恢复后重建 MAC/PHY（stop→setup→dma_start，不等链路） */
+err_t  pl_eth_get_mac(uint8_t mac[6]);
+
+pl_eth_link_t pl_eth_link_state(void);
+uint32_t      pl_eth_link_mbps(void);
+bool          pl_eth_link_full_duplex(void);
+err_t         pl_eth_set_link_cb(pl_eth_link_cb_t cb);
+
+err_t    pl_eth_transmit(const void *buf, uint16_t len);          /* 非阻塞 */
+int32_t  pl_eth_receive(void *buf, uint16_t *len);                /* 返回帧长或负错误 */
+uint32_t pl_eth_rx_pending(void);
+err_t    pl_eth_set_rx_cb(pl_eth_rx_cb_t cb, void *ctx);
+void     pl_eth_poll_link(void);                                  /* 轮询链路状态，变化时更新缓存并回调 */
+```
+
+**MAC 初始化顺序**（步骤 1–5 由 `pl_eth_setup()` 执行，步骤 6–7 由 `pl_eth_start()` 执行）
+
+1. 使能时钟：确认 HSE 就绪 → **先清 `RCC_CTLR.ETHPLLON` 等 `ETHPLLRDY` 落 0，再置 `ETHPLLON` 等 `ETHPLLRDY`**（HSE 失效期间 ETHPLL 会失锁，重建时必须先关一次；首次初始化时是空操作；超时返回 `ERR_IO`）→ 开 `HBPCENR` 的 ETH MAC 时钟。**内置 PHY 的工作时钟来自 ETH PLL（`OSC_IN → ETH PLL → /5 → ETH PHY`），不止是 MAC 时钟**。
+2. MAC 软复位（`DMABMR.SR`，等待自清），写 MAC 地址（`cfg->mac`，来源 `dev_param` 或 UID 派生），
+   **MACCR 初值写 0x00000000**（与官方 `ETH_RegInit` 逐项一致：看门狗/jabber 使能、IFG=96bit、
+   APCS=0 不剥离 pad/CRC、无校验和卸载、无回环；速率/双工位等 link up 后再按 PHY 结果置 DM/FES）。
+   过滤（`MACFFR=0x40` 广播通过/单组播完美过滤/控制帧全滤）、`MACHTHR/HTLR/FCR/VLANTR=0`、
+   **MMC 计数中断屏蔽 `MMCTIMR=0x00200000`（TGFM）、`MMCRIMR=0x00020020`（RGUFM|RFCEM）**、
+   SMI 时钟 `MACMIIAR=Div102`——全部与官方 `ETH_RegInit` 寄存器初值一致。
+3. 内置 PHY 上电与复位：`PHY_CR`（只写、读回恒 0）**两相整字写入**——先 `0x00000000`
+   （bit30=Powerdown 清 0 上电 + bit31=Rstn 清 0 复位保持）、延时、再 `0x80000000`（释放复位，
+   bit30 保持 0），与官方 7 份 EVT 驱动一致。
+4. 配置内置 PHY：软复位（BCR=0x8000）后与官方一致**盲等 50ms**（不轮询复位位——实测 200MHz
+   下复位位读回长期为 1 的假象），以 **PHY ID 0x7371/0x9011 可读**作为复位完成判据；软复位后 BCR
+   保持复位默认 `0x3100`（ANEN+速率+双工位），不再写 BCR/ANRESTART（对齐官方）；补 page7 LED/中断配置
+   （0x15 `|= 0x60`、0x13 清 bit5 置 bit9）→ 写 page0 → 读 0x1E 清 PHY 中断状态 → 最多等 **2200ms**
+   `BSR.ANCOMPLETE`（按 200ms 节流步进轮询，见下）；**自协商未完成不算 setup 失败**（无网线时正常），链路交给后续轮询。
+5. 建立 RX/TX 描述符环，描述符与缓冲全部位于 SRAM（`.bss` 4 字节对齐）。
+6. 使能 MAC 收发与中断（RX、链路变化）。**DMA 启动顺序与官方 `ETH_Start` 一致**：MAC `TE` →
+   冲 TX FIFO（`DMAOMR.FTF`，须在 `ST` 置位前写并等自清，冲掉重启前残留帧）→ MAC `RE` →
+   DMA `ST`/`SR`。
+7. 等待链路建立；超时 3s 由 `pl_eth_start()` 返回 `ERR_TIMEOUT`，MAC 保持运行以便后续插线恢复。
+
+**HSE 停振恢复后的重建**（`pl_eth_restart()`，2026-10-28 新增）：HSE 失效期间 ETHPLL 失锁、PHY 无时钟，
+但 MAC/DMA 寄存器与描述符环状态不可信，故按「`pl_eth_stop()` 停 DMA/关中断 → 清 `s_setup_done` 并以
+`PL_ETH_LINK_DOWN` 回调上层 → `pl_eth_setup()` 重新等 ETHPLL、MAC 软复位、PHY 重新上电/软复位/自协商、
+描述符环重建 → `dma_start()` 直接启动，不等链路」重建；`s_mac` 沿用首次 setup 保存值，上层无需再给配置。
+成功后链路由 `pl_eth_poll_link()` 周期发现；失败时 `s_setup_done=0`（收发返回 `ERR_STATE`），由应用每 5s 重试。
+
+链路灯：`BOARD_ETH_LED_AF=1` 时清 `AFIO_PCFR1.ETHPHY_LED_REMAP`（数据手册表 2-3-13：RM=0 → PE8/PE9，
+本板走线所在；RM=1 → PD14/PD15），并把 PE8/PE9 配为复用推挽（`CFGHR` nibble=0xB）；不配则
+`CFGHR=0x44444444`（浮空输入），PHY 的 LED 输出到不了管脚。
+
+**网口 LED（demo7 高有效）** 三点：
+
+1. **极性**：CH32V407 的 ETH LED AF 为**推挽高有效**（官方 EVT 无外部上拉 + 官方 `eth_driver.c` 的 `LED_ON → GPIO_SetBits` 反推）。demo7 硬件为高有效接法（PE8→R8 470Ω→J1.9 阳极、J1.10 阴极→GND；PE9 同），见 `00` §4.3；AF 正常后 link up 灯亮。
+2. **PHY 侧使能**：仅配 AF 引脚不够，还必须写 PHY page7 `0x15 |= 0x0060`、`0x13 |= 1<<9`（`led_enable`，复位值 0）再回 page0——固件 `pl_eth.c` 的 `phy_init()` **已写入**，与官方 `ETH_Init()` 调 `PHY_LEDCfg()` 一致。
+3. **兜底**：`BOARD_ETH_LED_AF=0` 时 PE8/PE9 作普通推挽 GPIO；当前代码只有 `AF=1` 分支，需补 GPIO 分支（建议放 `dev_eth_poll_link()` 轮询里；demo7 高电平点亮）。
+
+**DMA 描述符**
+
+| 项 | 取值 | 说明 |
+|---|---|---|
+| RX 描述符数 | 8（默认） | 每个指向 1536B 缓冲 |
+| TX 描述符数 | 4（默认） | 每个指向 1536B 缓冲 |
+| 描述符位置 | `.bss`，4 字节对齐 | 不得放 Flash；本芯片无 CCM |
+| 缓冲位置 | `.bss`，4 字节对齐 | 同上 |
+| 所有权切换 | 描述符 `own` 位 = `Status[31]`：**1 = DMA 所有，0 = CPU 所有**；RX 归还写 `Status = OWN`，TX 提交置 `FS|LS` 后置 `OWN`，随后清 `DMASR.TBUS` 并写 `DMATPDR=0` 唤醒发送轮询（官方 `ETH_TxPktChainMode` 惯例，已按 WCH EVT `ch32v4x7_eth.h` 确认） |
+| 帧长 | 64..1518B（线上） | 超短帧丢弃，超长帧截断并计数。**APCS=0（对齐官方）时 DMA 交付帧长含 4 字节 FCS**，`pl_eth_receive()` 统一减 4 后交上层；RX 环耗尽（RBUS）时按官方 `ETH_RxPkt_ChainMode` 惯例清 `DMASR.RBUS` 并写 `DMARPDR=0` 恢复接收 |
+
+**中断**
+
+- RX 中断：ISR 仅清 `DMASR.R` 标志；帧由主循环 `pl_net_poll()` → `pl_eth_receive()` 取走
+  （NO_SYS 轮询模式下 `rx_cb` 机制暂不启用，`pl_eth_set_rx_cb` 返回 `ERR_UNSUPPORTED`）。
+- 链路变化：由 `pl_eth_poll_link()`（dev_eth 1s 周期调用）轮询 PHY 状态寄存器，变化时更新
+  `pl_eth_link_state()` 并调用 `link_cb`。
+- **PHY 状态轮询节流到 5Hz**（200ms 间隔，phy_init 的 AN 等待与运行期轮询共用）：实测
+  1kHz 连续 SMI 读 BSR/清中断会阻断内置 PHY 自协商推进（BSR 停在 0x7849），5Hz 实测 AN 正常完成
+  （官方 WCHNET 的 `ETH_PHYLink` 轮询约 1Hz）。
+- 每次轮询按官方 `ETH_PHYLink` 惯例「写 page0 → 读 0x1E」清 PHY 中断状态（挂起中断同样会阻塞 AN）。
+- ISR 内不做 `pbuf` 分配、不调用 LwIP、不打印日志。
+
+**使用约束**
+
+1. MDI 引脚 U2.42–U2.45 是 PHY 专用模拟脚，不是 GPIO，固件不做引脚配置，也不耐受 5V。
+2. 板上无外部 PHY，无 PHY 地址配置、无复位脚。**内置 PHY 通过 MAC SMI（`MACMIIAR`/`MACMIIDR`）访问，PHY 地址 0x01；MDC = HCLK/102**（200MHz 下约 1.96MHz），已按 WCH EVT 确认并实现。
+   写 PHY 寄存器必须**先写 `MACMIIDR` 装数据、再写 `MACMIIAR`（含 `MB`）启动**；反序会让 PHY 收到上一次的残值（实测写无效）。SMI 读超时返回 `0xFFFF`，链路判定按 **DOWN** 处理，不得当成 link+AN 完成。
+3. PHY 无工作时钟时的现象：`ETHPLLRDY=0`、SMI 读回全 0/0xFFFF、`BCR` 停在 `0xB100`（复位位=1）。正常上电后 `PHY ID=0x7371/0x9011`；无网线时 `BCR≈0x1000`（ANEN=1，速率/双工位因未 link 读 0）、`BSR` 的 link/AN 位为 0。
+4. `pl_eth_transmit()` 不阻塞：无空闲描述符时返回 `ERR_BUSY`，由 LwIP 丢弃或重试。
+5. `pl_eth_receive()` 一次只取一帧；`buf` 至少 1536B。
+6. 描述符与缓冲不得跨 4GB 边界（32 位地址天然满足）。
+7. 链路断开时 `pl_eth_transmit()` 返回 `ERR_STATE`，不排队。
+8. 以太网要求 VDD 3.15–3.45V；demo7 板 VCC=3.300V（TPS560430X3FDBVR 固定版，见 `00` §2）满足。
+
+### 6.2 pl_net — LwIP 适配边界
+
+| 项 | 内容 |
+|---|---|
+| 职责 | netif 注册/启停、IP 配置、`NO_SYS=1` 轮询、LwIP 与 `pl_eth` 的唯一边界 |
+| 头文件 | `Platform/Inc/pl_net.h` |
+| 初始化 | `void pl_net_init(void)`，注册于 `.hw_initcall.3`（仅 recovery / app）；netif 启动由 `pl_net_up()` 完成 |
+| 中断/DMA | 通过 `pl_eth` 的 RX 回调驱动；本模块不直接操作 DMA |
+
+```c
+void   pl_net_init(void);
+err_t  pl_net_up(void);
+err_t  pl_net_down(void);
+void   pl_net_poll(void);                 /* 仅 NO_SYS=1：主循环调用 */
+err_t  pl_net_set_ip(const uint8_t ip[4], const uint8_t mask[4], const uint8_t gw[4]);
+err_t  pl_net_get_ip(uint8_t ip[4], uint8_t mask[4], uint8_t gw[4]);
+bool   pl_net_link_up(void);
+void   pl_net_set_link(bool up);          /* 链路状态通知入口：netif up/down 切换，由 dev_eth 链路回调调用 */
+```
+
+**边界划分**
+
+| 位置 | 职责 | 允许包含 LwIP 头文件 |
+|---|---|---|
+| `Platform/Inc/pl_eth.h` | MAC/PHY/描述符，纯芯片语义 | 否 |
+| `Platform/Inc/pl_net.h` | netif、IP、轮询接口声明（不暴露 LwIP 类型） | 否 |
+| `Platform/Src/pl_net_adapt.c` | `ethernetif_init`、收包提交、`linkoutput` 实现 | **是（全工程唯一）** |
+| `Device/Src/dev_eth.c` | MAC 地址来源、链路策略、参数应用 | 否 |
+
+**协议栈版本**：LwIP **2.2.1**（`STABLE-2_2_1_RELEASE`，2026-11-03 由 2.1.2 整体替换；
+源与 RT-Thread master `components/net/lwip/lwip-2.2.1` 逐字节一致，移植层为本工程自研
+`arch/` + `lwipopts.h`，NO_SYS=1 零 RTOS 耦合）。`netif_add` 的 input 参数传 **`ethernet_input`**
+（按以太网类型分流 ARP/IPv4），**不得传 NULL**——NO_SYS=1 下 NULL 会被原样写入 `netif->input`，
+收包即空指针跳 0x0 复位（旧固件 25ms 重启循环的直接原因之一）；FreeRTOS 落地（NO_SYS=0）后改传
+`tcpip_input`。
+
+**数据流**
+
+```
+RX: 主循环 pl_net_poll() → pl_net_adapt_input → pl_eth_receive（描述符取帧）→
+    pbuf_alloc + pbuf_take → netif->input(= ethernet_input，分流 ARP/IPv4)
+TX: LwIP → netif->linkoutput → low_level_output（pbuf 链拼整帧）→ pl_eth_transmit → TX 描述符 → MAC
+```
+
+**使用约束**
+
+1. 只有 `pl_net_adapt.c` 可以 `#include "lwip/*.h"`；`pl_eth.h`、`pl_net.h` 与 Device 层不得出现 LwIP 类型。
+2. app 目标 `NO_SYS=1`（当前）：主循环调用 `pl_net_poll()`，不得阻塞；FreeRTOS 落地后改 `NO_SYS=0`
+   （`netif->input` 同步改 `tcpip_input`）。
+3. recovery 目标 `NO_SYS=1`：主循环调用 `pl_net_poll()`，不得阻塞。
+4. Flash 擦写期间不调用 `pl_net_poll()`；丢包由上层重传。
+5. `pl_net_set_ip()` 运行期生效，不重启；调用前必须已 `pl_net_up()`。
+6. MAC 地址在 `pl_net_init()` 之前由 `dev_eth_init()` 确定；`pl_net_init()` 之后不可改。
+
+### 6.3 dev_eth — 板级以太网策略
+
+| 项 | 内容 |
+|---|---|
+| 职责 | MAC 地址来源、链路事件到应用的转发、链路指示灯策略 |
+| 头文件 | `Device/Inc/dev_eth.h` |
+| 初始化 | `void dev_eth_init(void)`，注册于 `.hw_initcall.2`；确定 MAC 并调用 `pl_eth_setup()` |
+| 中断/DMA | 继承 `pl_eth` |
+
+```c
+void  dev_eth_init(void);
+err_t dev_eth_start(void);                        /* 应用 MAC、启动 netif */
+err_t dev_eth_restart(void);                      /* 时钟恢复后重建网口（pl_eth_restart 封装） */
+err_t dev_eth_get_mac(uint8_t mac[6]);
+bool  dev_eth_link_up(void);
+void  dev_eth_poll_link(void);                     /* 任务上下文，1s 周期 */
+/* dev_eth_apply_param：dev_param 落地后新增（应用 IP/端口后重启 netif），当前未实现 */
+```
+
+**使用约束**
+
+1. MAC 地址优先级：`dev_param.mac` 非全 0 → 使用之；否则 UID 派生。
+2. 派生规则：`mac[0] = (uid[0] & 0xFC) | 0x02`，`mac[1..5] = uid[1..5]`，保证本地管理位为 1、组播位为 0。
+3. `dev_eth_poll_link()` 只在任务上下文调用；链路变化时更新 netif 状态并记录日志。
+4. `dev_param` **尚未落地**：当前 `dev_eth_init()` 一律用 UID 派生（代码内 `TODO(next)` 标注）；dev_param 落地后需先 `dev_param_load()`，`mac` 非全 0 才用，参数无效时回退 UID 派生。
+
+## 7. 模拟与 PWM
+
+### 7.1 pl_adc / dev_adc — 4 路 ADC
+
+| 项 | 内容 |
+|---|---|
+| 职责 | PC0–PC3（ADC_IN10–IN13）扫描采样、原始码与毫伏换算 |
+| 头文件 | `Platform/Inc/pl_adc.h`、`Device/Inc/dev_adc.h` |
+| 初始化 | `void pl_adc_init(void)` / `void dev_adc_init(void)`，分别注册于 `.hw_initcall.1` / `.2` |
+| 中断/DMA | 4 通道扫描 + DMA circular；半完成/完成中断更新快照 |
+
+```c
+/* Platform */
+void     pl_adc_init(void);
+err_t    pl_adc_calibrate(void);
+err_t    pl_adc_read(uint8_t ch, uint16_t *code);              /* ch 0..3 */
+err_t    pl_adc_read_avg(uint8_t ch, uint8_t n, uint16_t *code);/* n 1..16 */
+uint32_t pl_adc_vref_mv(void);                                 /* 返回 VDDA 标称值，mV */
+
+/* Device */
+void    dev_adc_init(void);
+err_t   dev_adc_read_raw(uint8_t ch, uint16_t *code);
+err_t   dev_adc_read_mv(uint8_t ch, uint16_t *mv);
+err_t   dev_adc_set_cal(uint8_t ch, uint16_t zero, uint16_t gain);
+```
+
+**通道映射**
+
+| 逻辑通道 | 端口 | 引脚 | ADC 通道 | 连接器 |
+|---|---|---|---|---|
+| ADC1 | PC | 0 | ADC_IN10 | CN5.2 |
+| ADC2 | PC | 1 | ADC_IN11 | CN5.4 |
+| ADC3 | PC | 2 | ADC_IN12 | CN5.6 |
+| ADC4 | PC | 3 | ADC_IN13 | CN5.8 |
+
+**使用约束**
+
+1. PC0–PC3 不是 FT 脚，绝对最大 `VDD+0.3V`；不得接入 5V 或负压。
+2. 参考电压为 VDDA，与 VCC 同轨（demo7 = 3.300V，TPS560430X3FDBVR 固定版），无独立基准；`pl_adc_vref_mv()` 返回 `BOARD_VDDA_MV`（2026-11-03 第一阶段审计已改 3300U）。
+3. 外部源阻抗应 < 10kΩ；采样前做多次平均，默认 8 次。
+4. 初始化后必须执行一次校准；校准失败返回 `ERR_IO`，仍可用但精度不保证。
+5. ADC 实例归属（ADC1/ADC2）待 RM 确认；本设计只固定通道号。
+6. DMA 缓冲为 4×`uint16_t`，循环覆盖；`pl_adc_read()` 返回最近一次完成序列的值。
+
+### 7.2 pl_dac / dev_dac — 2 路 DAC
+
+| 项 | 内容 |
+|---|---|
+| 职责 | PA4=DAC1、PA5=DAC2 的 12 位输出 |
+| 头文件 | `Platform/Inc/pl_dac.h`、`Device/Inc/dev_dac.h` |
+| 初始化 | `void pl_dac_init(void)` / `void dev_dac_init(void)`，分别注册于 `.hw_initcall.1` / `.2` |
+| 中断/DMA | 不使用 |
+
+```c
+/* Platform */
+void  pl_dac_init(void);
+err_t pl_dac_set(uint8_t ch, uint16_t code);   /* ch 0=PA4/DAC1, 1=PA5/DAC2；code 0..4095 */
+err_t pl_dac_set_mv(uint8_t ch, uint16_t mv);
+
+/* Device */
+void    dev_dac_init(void);
+err_t   dev_dac_set_mv(uint8_t ch, uint16_t mv);
+err_t   dev_dac_get_mv(uint8_t ch, uint16_t *mv);
+```
+
+**使用约束**
+
+1. 通道编号与引脚顺序相反：CN5.15 = PA4 = DAC1，CN5.13 = PA5 = DAC2。
+2. 输出直出无缓冲，带载能力弱；外接负载需运放。
+3. 输出范围 0 ~ VDDA（3.300V），12 位分辨率对应约 0.806mV/LSB。
+4. 上电默认输出 0；初始化前引脚为模拟高阻。
+5. 不使用 DMA，不产生中断。
+
+### 7.3 pl_pwm / dev_pwm — TIM2 四通道
+
+| 项 | 内容 |
+|---|---|
+| 职责 | PA0–PA3（TIM2_CH1–CH4）PWM 输出，频率与占空比设置 |
+| 头文件 | `Platform/Inc/pl_pwm.h`、`Device/Inc/dev_pwm.h` |
+| 初始化 | `void pl_pwm_init(void)` / `void dev_pwm_init(void)`，分别注册于 `.hw_initcall.1` / `.2` |
+| 中断/DMA | 不使用；纯硬件输出 |
+
+```c
+/* Platform */
+void  pl_pwm_init(void);
+err_t pl_pwm_set(uint8_t ch, uint32_t freq_hz, uint16_t duty_permille);
+err_t pl_pwm_set_duty(uint8_t ch, uint16_t duty_permille);
+err_t pl_pwm_set_freq(uint32_t freq_hz);         /* 影响全部 4 通道 */
+err_t pl_pwm_start(uint8_t ch);
+err_t pl_pwm_stop(uint8_t ch);
+uint32_t pl_pwm_min_freq_hz(void);
+
+/* Device */
+void    dev_pwm_init(void);
+err_t   dev_pwm_set(uint8_t ch, uint32_t freq_hz, uint16_t duty_permille);
+err_t   dev_pwm_set_duty(uint8_t ch, uint16_t duty_permille);
+```
+
+**通道映射**
+
+| 逻辑通道 | 端口 | 引脚 | 定时器通道 | 连接器 | 备选 |
+|---|---|---|---|---|---|
+| PWM1 | PA | 0 | TIM2_CH1 | CN5.10 | TIM5_CH1 |
+| PWM2 | PA | 1 | TIM2_CH2 | CN5.12 | TIM5_CH2 |
+| PWM3 | PA | 2 | TIM2_CH3 | CN5.14 | TIM5_CH3 |
+| PWM4 | PA | 3 | TIM2_CH4 | CN5.16 | TIM5_CH4 |
+
+**使用约束**
+
+1. 四通道共用 TIM2 时基，频率只能统一设置；`pl_pwm_set_freq()` 改变全部通道。分通道设置频率返回 `ERR_UNSUPPORTED`。
+2. 占空比单位千分比 `0..1000`；`0` 输出常低，`1000` 输出常高。
+3. 频率分辨率 = 定时器时钟 / (预分频 × 1000)；低于 `pl_pwm_min_freq_hz()` 返回 `ERR_PARAM`。
+4. TIM2 计数器位宽待确认；若为 16 位，200MHz 下最低频率约 3.05kHz，需要预分频时由驱动自动选择。
+5. 输出直出无缓冲，负载能力见数据手册 GPIO 电气参数。
+6. 停止通道后引脚保持当前电平；需要确定电平时先 `pl_pwm_set_duty()` 再 `pl_pwm_stop()`。
+
+## 8. DI / DO
+
+### 8.1 dev_di — 12 路数字输入
+
+| 项 | 内容 |
+|---|---|
+| 职责 | 12 路 DI 的原始电平、有效判定、去抖、变化事件 |
+| 头文件 | `Device/Inc/dev_di.h` |
+| 初始化 | `void dev_di_init(void)`，注册于 `.hw_initcall.2` |
+| 中断/DMA | 不使用；1ms 采样 |
+
+```c
+/* dev_di.h */
+#define DI_CHANNEL_COUNT (12U)
+/* Config/board_config.h：唯一出处（三个子工程各一份，须同内容）；0 = 高有效 */
+#define DI_ACTIVE_LOW    (1)
+
+void     dev_di_init(void);
+uint16_t DI_ReadRaw(void);          /* bit0=DI1 … bit11=DI12；1=引脚高 */
+bool     DI_ReadActive(uint8_t ch); /* ch 0..11；按 DI_ACTIVE_LOW 判定 */
+void     dev_di_poll_1ms(void);
+uint16_t dev_di_get_stable(void);   /* 去抖后的有效位图，1=有效 */
+bool     dev_di_take_event(uint16_t *changed_mask);
+```
+
+**通道映射**
+
+| 通道 | 端口 | 引脚 | 连接器 | 通道 | 端口 | 引脚 | 连接器 |
+|---|---|---|---|---|---|---|---|
+| DI1 | PA | 15 | CN1.13 | DI7 | PD | 2 | CN1.4 |
+| DI2 | PC | 10 | CN1.11 | DI8 | PD | 3 | CN1.6 |
+| DI3 | PC | 11 | CN1.9 | DI9 | PD | 4 | CN1.8 |
+| DI4 | PC | 12 | CN1.7 | DI10 | PD | 5 | CN1.10 |
+| DI5 | PD | 0 | CN1.5 | DI11 | PD | 6 | CN1.12 |
+| DI6 | PD | 1 | CN1.3 | DI12 | PD | 7 | CN1.14 |
+
+**极性**
+
+- `DI_ACTIVE_LOW = 1`（默认）：引脚读到 `0` → 有效；读到 `1` → 无效。
+- `DI_ACTIVE_LOW = 0`：引脚读到 `1` → 有效。
+- 该宏只在 `Config/board_config.h` 定义一次；`DI_ReadActive()` 是唯一套用点，上层不得直接比较引脚电平。
+
+**去抖**
+
+| 项 | 取值 |
+|---|---|
+| 采样周期 | 1ms |
+| 稳定判据 | 连续 `BOARD_DI_DEBOUNCE_MS` 次采样一致（取值 10..20，默认 10） |
+| 状态更新 | 仅在稳定值变化时更新缓存并置事件 |
+| 事件读取 | `dev_di_take_event()` 每次返回一次变化位图，读后清零 |
+
+`docs/00_主控板硬件详情.md` §7 建议 5–20ms；本固件取 10–20ms，默认 10ms，由 `BOARD_DI_DEBOUNCE_MS` 约束。
+
+**使用约束**
+
+1. DI1–DI12 全部为 FT 脚，可接 5V；绝对最大 5.5V。
+2. 板上 10k 上拉 + 1nF，RC≈10µs，不提供毫秒级去抖；去抖必须由软件完成。
+3. 悬空读高；按默认低有效，悬空/断线判为「无效」。
+4. 业务层只调用 `DI_ReadActive()` 与 `dev_di_get_stable()`，不直接读端口。
+5. `dev_di_poll_1ms()` 必须在 1ms 节拍中调用，执行时间 ≤ 20µs。
+
+### 8.2 dev_do — 12 路数字输出
+
+| 项 | 内容 |
+|---|---|
+| 职责 | 12 路 DO 的影子寄存器、单路/整组写、上电安全态 |
+| 头文件 | `Device/Inc/dev_do.h` |
+| 初始化 | `void dev_do_init(void)`，注册于 `.hw_initcall.2` |
+| 中断/DMA | 不使用 |
+
+```c
+#define DO_CHANNEL_COUNT (12U)
+
+void     dev_do_init(void);
+void     dev_do_write(uint8_t ch, bool on);    /* ch 0..11 = DO1..DO12 */
+void     dev_do_write_mask(uint16_t mask);     /* bit0=DO1；1=输出高 */
+uint16_t dev_do_read_shadow(void);
+void     dev_do_safe_state(void);              /* 全部输出低 */
+```
+
+**通道映射**
+
+| 通道 | 端口 | 引脚 | 连接器 | 通道 | 端口 | 引脚 | 连接器 |
+|---|---|---|---|---|---|---|---|
+| DO1 | PD | 9 | CN3.13 | DO7 | PD | 15 | CN3.4 |
+| DO2 | PD | 10 | CN3.11 | DO8 | PC | 6 | CN3.6 |
+| DO3 | PD | 11 | CN3.9 | DO9 | PC | 7 | CN3.8 |
+| DO4 | PD | 12 | CN3.7 | DO10 | PC | 8 | CN3.10 |
+| DO5 | PD | 13 | CN3.5 | DO11 | PC | 9 | CN3.12 |
+| DO6 | PD | 14 | CN3.3 | DO12 | PA | 8 | CN3.14 |
+
+**上电顺序**
+
+1. `dev_do_init()` 先把 12 个引脚写 `0`（此时仍为输入，不驱动）。
+2. 再逐脚切推挽输出。
+3. 影子寄存器初始化为 `0x0000`。
+4. 任何时刻 `dev_do_safe_state()` 可把影子与引脚全部清零。
+
+**使用约束**
+
+1. 上电/复位默认全低：板上每路 10k 下拉，复位期间高阻。
+2. 单脚驱动能力按 ≤8mA 设计（VOL≤0.4V / VOH≥VDD−0.4V）；单脚绝对最大 ±25mA，全芯片合计 250mA。
+3. 板上无缓冲、无驱动管、无继电器；不得直接驱动感性负载或大电流负载。
+4. `dev_do_write_mask()` 先更新影子，再按端口分组写；同一端口内一次写完成，跨端口存在指令级偏斜，不用于严格同步场合。
+5. 外部不得向 DO 引脚倒灌电流。
+6. PA8 同时是 TIM1_CH1，本工程只作 GPIO 使用。
+
+## 9. 支撑设施
+
+### 9.1 pl_log — 分级日志
+
+| 项 | 内容 |
+|---|---|
+| 职责 | 分级日志，编译期裁剪，非阻塞；输出通道按 `PL_LOG_SINK` 编译期切换（UART / RTT / BOTH） |
+| 头文件 | `Platform/Inc/pl_log.h` |
+| 初始化 | `void pl_log_init(void)`，注册于 `.hw_initcall.1`；按 sink 内部确保 `pl_uart`/`pl_rtt` 已初始化；UART 通道固定 USART1 115200 |
+| 中断/DMA | 复用 `pl_uart` 的 TX 中断；不占用 DMA |
+
+```c
+typedef enum {
+    PL_LOG_NONE = 0, PL_LOG_ERR = 1, PL_LOG_WARN = 2, PL_LOG_INFO = 3, PL_LOG_DBG = 4
+} pl_log_level_t;
+
+void pl_log_init(void);
+void pl_log(pl_log_level_t lvl, const char *tag, const char *fmt, ...);
+void pl_log_hex(pl_log_level_t lvl, const char *tag, const void *buf, uint32_t len);
+void pl_log_isr(uint8_t tag_id, uint32_t v1, uint32_t v2); /* ISR 专用，无 printf 格式化 */
+void pl_log_poll(void);                                    /* 主循环调用：出环输出 ISR 事件 */
+void pl_log_set_level(pl_log_level_t lvl);
+pl_log_level_t pl_log_get_level(void);
+uint32_t pl_log_dropped(void);
+```
+
+**通道策略（sink）**
+
+| `PL_LOG_SINK` | 通道 | 用途 |
+|---|---|---|
+| 0 | UART | 量产构建默认：USART1 115200 |
+| 1 | RTT | 调试构建默认：OpenOCD `rtt start` 读取 |
+| 2 | BOTH | 联调双通道 |
+
+`PL_LOG_SINK` 在 `Config/board_config.h` 定义，缺省值由 `APP_DEBUG_BUILD` 派生（调试 1 / 量产 0）；
+`APP_DEBUG_BUILD` 由 eide.yml 的 target `defineList` 提供（当前 app target 为调试口径，量产构建移除该宏）。
+ISR 事件（`pl_log_isr`）：sink 含 RTT 时直写 RTT（`pl_rtt_write` ISR 可写），含 UART 时入 ISR 环
+由主循环 `pl_log_poll()` 输出（sink=2 时 RTT 直写、UART 出环，不双发）。
+
+**级别与编译期裁剪**
+
+| 级别 | 用途 | Release 默认 |
+|---|---|---|
+| `PL_LOG_NONE` | 关闭 | — |
+| `PL_LOG_ERR` | 硬件错误、校验失败、状态机非法 | 开 |
+| `PL_LOG_WARN` | 可恢复异常、重试、降级 | 开 |
+| `PL_LOG_INFO` | 启动、版本、链路、升级阶段 | 关 |
+| `PL_LOG_DBG` | 调试细节 | 关 |
+
+`PL_LOG_LEVEL` 在 `Config/board_config.h` 定义；低于该级别的调用在预处理期被 `#if` 删除，不产生字符串常量。
+
+**格式**
+
+- 输出形如 `E[flash] erase 0x00034000 failed`。
+- 只支持 `%d` `%u` `%x` `%s` `%c`；不支持浮点、宽度、精度修饰。
+- 单条日志 ≤ 96 字节；超长截断。
+
+**使用约束**
+
+1. 非阻塞：格式化到栈上临时缓冲后按 sink 输出；通道无空间时丢弃整条并累加 `dropped`。
+2. ISR 内只能调用 `pl_log_isr()`：sink 含 RTT 直写 RTT，含 UART 入环由主循环 `pl_log_poll()` 输出（裸机阶段主循环即任务上下文）。
+3. `pl_uart`、`pl_dma`、`pl_irq`、`pl_rtt` 内部不得调用 `pl_log`，避免递归与死锁。
+4. Flash 擦写临界区内不得调用 `pl_log`。
+5. boot/recovery/app 共用同一后端与格式；`pl_log_init()` 失败不阻塞启动。
+
+### 9.2 pl_assert — 断言
+
+| 项 | 内容 |
+|---|---|
+| 职责 | 编程错误检测：记录位置、输出 ERR 日志、现场写 RTT 环、按配置复位或停机 |
+| 头文件 | `Platform/Inc/pl_assert.h` |
+| 初始化 | 无；依赖 `pl_log` 与 `pl_sys` |
+| 中断/DMA | 不使用 |
+
+```c
+typedef struct {
+    const char *file;
+    uint16_t    line;
+    uint32_t    count;
+} pl_assert_info_t;
+
+void pl_assert_fail(const char *file, uint16_t line);   /* 任务上下文：记录 + 日志 + 复位 */
+void pl_assert_record(const char *file, uint16_t line); /* ISR 上下文：只记录计数与标志 */
+
+#define PL_ASSERT(expr) \
+    do { if (!(expr)) pl_assert_fail(__FILE__, __LINE__); } while (0)
+
+#define PL_ASSERT_ISR(expr) \
+    do { if (!(expr)) pl_assert_record(__FILE__, __LINE__); } while (0)
+
+#define PL_ASSERT_MSG(expr, msg) \
+    do { if (!(expr)) { pl_log(PL_LOG_ERR, "assert", "%s", (msg)); \
+                        pl_assert_fail(__FILE__, __LINE__); } } while (0)
+
+const pl_assert_info_t *pl_assert_last(void);
+uint32_t pl_assert_count(void);
+```
+
+**使用约束**
+
+1. `PL_ASSERT_ENABLE = 1` 时生效；为 `0` 时宏展开为空，不产生代码与字符串。
+2. 断言只用于「程序员错误」（空指针、越界、状态机非法），不用于运行期输入校验；输入校验返回 `ERR_PARAM`。
+3. ISR 内只能使用 `PL_ASSERT_ISR`：只记录计数与标志，不打印、不复位。
+4. `pl_assert_fail()` 默认行为：记录 → 现场写 RTT 环（文件名/行号/计数/时间戳，`BOARD_RTT_ENABLE` 时）→ `PL_LOG_ERR` → `pl_delay_ms(10)` → `pl_sys_reset()`；boot/recovery 目标改为死循环等 IWDG。
+5. 禁止在断言表达式中写有副作用的代码。
+
+### 9.3 pl_rtt — SEGGER-RTT 兼容调试通道
+
+| 项 | 内容 |
+|---|---|
+| 职责 | 自写最小 SEGGER-RTT 控制块（上行环形缓冲、下行关闭），主机经 OpenOCD `rtt` 命令读取；控制块与缓冲常驻 `.noinit`，软件复位不丢 |
+| 头文件 | `Platform/Inc/pl_rtt.h` |
+| 初始化 | `void pl_rtt_init(void)`，注册于 `.hw_initcall.1`，幂等；内部不调用 pl_log |
+| 中断/DMA | 不使用；写路径关中断保护，ISR 可调用 |
+
+```c
+void     pl_rtt_init(void);
+uint32_t pl_rtt_write(const void *buf, uint32_t len);  /* 非阻塞；返回实际写入字节数 */
+uint32_t pl_rtt_dropped(void);   /* 环满丢弃字节累计 */
+uint32_t pl_rtt_free(void);      /* 当前空闲字节 */
+```
+
+**控制块布局与主机配合**
+
+1. 控制块 48 字节：`id[16]` = "SEGGER RTT"、`num_up` = 1、`num_down` = 0、1 个上行描述
+   （name/p_buffer/size_of_buffer/wr_off/rd_off/flags），布局与主机 RTT 解析逐字节一致。
+2. 控制块与上行缓冲放 `.noinit`（NOLOAD，位于 `.bss` 之后，startup 清零不覆盖），
+   链接脚本 `PROVIDE(_pl_rtt_cb)` 导出固定符号并 `EXTERN` 保符号；软件复位不清零，
+   `pl_assert_fail` 的崩溃现场（文件名/行号/计数/时间戳）复位后仍可读；掉电丢失。
+3. 上行环恒留 1 字节空位；写满截断，丢弃字节计入 `pl_rtt_dropped()`；
+   `rd_off` 由主机写、目标只读，目标写 `wr_off` 前用 `fence` 保证数据可见。
+4. 上电（非软件复位）RAM 内容不确定：`pl_rtt_init` 以 ID 是否匹配决定重建，避免复位后误清现场。
+5. `BOARD_RTT_ENABLE` / `BOARD_RTT_UP_SIZE`（1024）/ `BOARD_RTT_DOWN_SIZE`（0）在
+   `Config/board_config.h`；调试构建使能。
+
+**主机步骤**（需带 `rtt` 命令的 OpenOCD，见本节末注释）：
+
+1. 从 `build/app/5230088_app.map` 取 `_pl_rtt_cb` 的地址 A（不写死：随 `.bss` 大小变化）。
+2. `rtt setup A 48 "SEGGER RTT"` → `rtt start`，此后固件日志实时输出。
+3. 崩溃后软件复位：控制块与环内容保留，重新 `rtt setup`/`rtt start` 即可读到
+   `assert <file>:<line> count=<n> t=<ms>` 现场行。
+
+> 本项目捆绑的 WCH OpenOCD（`App/tools/wch_openocd`）不含 `rtt` 命令（MRS 官方分发，
+> 二进制内无 `rtt setup`/`rtt start` 字符串，且为 Linux 版无法在本机运行）；
+> 需使用自带 `rtt` 命令的 OpenOCD 构建，经 wch-riscv.cfg 连接 WCH-LinkE 后使用。
+
+### 9.4 错误码统一表
+
+| 码 | 名称 | 语义 | 典型来源 | 调用方处置 |
+|---|---|---|---|---|
+| 0 | `ERR_OK` | 成功 | 全部 | — |
+| -1 | `ERR_PARAM` | 参数非法：空指针、越界、未对齐、超范围 | 全部 | 修正调用，不重试 |
+| -2 | `ERR_TIMEOUT` | 超时 | `pl_spi_transfer`、`pl_uart_flush`、`pl_eth_start` | 重试或降级 |
+| -3 | `ERR_BUSY` | 忙：重复初始化、缓冲满、无空闲描述符 | `pl_uart_write`、`pl_eth_transmit`、`pl_spi_transfer` | 稍后重试或丢帧 |
+| -4 | `ERR_IO` | 外设硬件错误 | `pl_uart`、`pl_spi`、`pl_adc`、`pl_eth` | 记录并复位外设 |
+| -5 | `ERR_NOMEM` | 缓冲区不足 | `pl_net`、上层 | 丢弃或扩大缓冲 |
+| -6 | `ERR_CRC` | 校验失败 | `dev_param`、`dev_bootmeta` | 回退另一份或重下 |
+| -7 | `ERR_NOT_FOUND` | 记录/帧/设备不存在 | `pl_eth_receive`、`dev_param` | 继续等待 |
+| -8 | `ERR_UNSUPPORTED` | 不支持的模式 | `pl_pwm_set_freq`、`dev_led_eth` | 改用支持的配置 |
+| -9 | `ERR_STATE` | 状态机不允许 | `pl_eth_transmit`、`pl_net` | 等待状态恢复 |
+| -10 | `ERR_FLASH` | 擦除/编程失败 | `pl_flash` | 重试一次，仍失败转 Recovery |
+| -11 | `ERR_VERIFY` | 回读/镜像校验失败 | `pl_flash`、`dev_bootmeta` | 标记损坏，重下 |
+
+**统一规则**
+
+1. 底层只返回错误码，不打印、不重试、不重启；重试与降级由调用方决定。
+2. 参数检查集中在函数入口；越界直接返回 `ERR_PARAM`，不静默截断。
+3. 返回字节数的函数用「≥0 = 字节数，<0 = 错误码」。
+4. 错误码不得跨层重新编号；上层不得把两个错误码合并为一个。
+
+## 10. OTA 客户端接口
+
+| 项 | 内容 |
+|---|---|
+| 职责 | App 在线时的升级请求、状态上报、启动确认；不实现帧协议 |
+| 头文件 | `App/Inc/app_ota.h` |
+| 初始化 | `void app_ota_init(void)`，注册于 `.sw_initcall.3` |
+| 中断/DMA | 不使用 |
+
+```c
+typedef struct {
+    uint32_t app_size;
+    uint32_t app_crc32;
+    uint32_t staging_size;
+    uint32_t staging_crc32;
+    uint8_t  version[32];
+    uint8_t  state;         /* boot_state_t */
+    bool     golden_valid;
+} app_ota_status_t;
+
+void    app_ota_init(void);
+int32_t app_ota_request(uint32_t size, uint32_t crc32, const char *version);
+int32_t app_ota_status(app_ota_status_t *out);
+int32_t app_ota_confirm(void);      /* 启动 3s 后调用：清启动计数、state→IDLE */
+int32_t app_ota_abort(void);        /* state→FAILED，保留旧 App */
+bool    app_ota_is_pending(void);
+```
+
+**`app_ota_request()` 行为**
+
+1. 校验 `size ≤ APP_SIZE`、`crc32 != 0`、`version` 长度 ≤ 31。
+2. 写 `dev_bootmeta`：`state = RECOVERY_REQ`、`stg_size = size`、`stg_crc32 = crc32`、`seq+1`。
+3. 调用 `pl_sys_reset()`，不返回。
+4. 参数非法返回 `ERR_PARAM`；写元数据失败返回 `ERR_FLASH`，不复位。
+
+**职责边界**
+
+| 内容 | 归属 | 文档 |
+|---|---|---|
+| 分区基址/尺寸、Bootloader 决策、安装、回滚、启动计数 | `docs/05_Flash分区与Bootloader.md` | 05 |
+| IAP 帧格式、命令表、bitmap、缺帧重传、0x01–0x07 语义 | `docs/06_远程升级协议.md` | 06 |
+| IAP 帧解析/组帧/命令分派/bitmap（传输无关、不碰 Flash） | `Kernel/iap_core`（本文档 §10.1） | 02、06 |
+| Flash 擦/写/读、CRC32、复位、跳转原语 | HAL（本文档 §2.1、§2.2、§1.1） | 02 |
+| 状态记录读写与校验 | `dev_bootmeta`（本文档 §2.4） | 02 |
+| App 在线时的 0x03/0x06 应答与状态上报 | `app_ota`（本节） | 02 |
+
+**约束**
+
+1. HAL 只提供 Flash 写入与跳转原语，不解析 IAP 帧、不维护 bitmap、不做重传。
+2. `app_ota` 不直接调用 `pl_flash_*`；所有持久化经 `dev_bootmeta`。
+3. `app_ota_confirm()` 必须在 App 启动 3s 后、所有自检通过时调用一次。
+4. 升级期间不得写 `GOLDEN`；`STAGING` 只写不执行。
+5. 版本字符串 `version[32]` 由 0x04 命令携带；缺省时保留原值。
+
+### 10.1 iap_core — 传输无关的 IAP 帧核心
+
+| 项 | 内容 |
+|---|---|
+| 职责 | 帧探测、组帧、命令分派、bitmap 与缺帧计算；不碰硬件、不碰 Flash |
+| 头文件 | `Kernel/Inc/iap_core.h` |
+| 初始化 | 无；纯函数 + 调用方提供的上下文 |
+| 中断/DMA | 不使用 |
+
+```c
+typedef struct {
+    int32_t (*send)(void *ctx, const void *buf, uint32_t len); /* 返回 0 或错误码 */
+    uint32_t (*now_ms)(void *ctx);
+} iap_transport_ops_t;
+
+typedef enum { IAP_PROBE_FAKE = 0, IAP_PROBE_WAIT, IAP_PROBE_READY } iap_probe_t;
+
+/* iap_frame_t 定义见 Kernel/Inc/iap_core.h；字段语义见 docs/06 */
+iap_probe_t iap_probe(const uint8_t *buf, uint32_t avail,
+                      uint32_t *frame_len, uint8_t *cmd);
+int32_t     iap_dispatch(const iap_frame_t *f, const iap_transport_ops_t *ops, void *ctx);
+int32_t     iap_send(const iap_transport_ops_t *ops, void *ctx,
+                     uint32_t seq, uint32_t cmd, const void *data, uint32_t words);
+```
+
+**约束**
+
+1. 帧格式、命令号、`len` 的字数语义与 CRC 覆盖范围以 `docs/06_远程升级协议.md` 为准；帧 CRC 的 word 序实现见 §10.2，本模块不重复定义协议常量。
+2. 传输由 `iap_transport_ops_t` 注入：app 用 UDP，recovery 用 UDP + USART1；本模块不包含 socket 或串口调用。
+3. 本模块不擦写 Flash；写 Staging 的动作由调用方在命令处理中完成。
+4. 可被 app 与 recovery 同时链接；不得引用 Device 及以上层。
+
+### 10.2 crc_utils — 32 位 word、MSB-first 的 CRC32
+
+| 项 | 内容 |
+|---|---|
+| 职责 | 按 32 位 word、每 word 从 `bit31:24` 到 `bit7:0` 喂数的 CRC32-MPEG2；0E 帧、镜像整片、BOOTMETA/PARAM 记录的**唯一**实现 |
+| 头文件 | `Kernel/Inc/crc_utils.h` |
+| 初始化 | 无；纯函数、无状态 |
+| 中断/DMA | 不使用；ISR 可调用（纯计算、无阻塞、无内存分配） |
+
+```c
+uint32_t crc32_words_be(const uint32_t *words, uint32_t count);
+```
+
+**参数与返回**
+
+| 参数 | 约束 | 说明 |
+|---|---|---|
+| `words` | `count > 0` 时非 `NULL` 且 4 字节对齐 | 待校验的 word 数组；可在 Flash 或 SRAM |
+| `count` | `0..65536` | word 个数；`0` 返回初值 `0xFFFFFFFF` |
+
+返回值为 CRC 结果，**不返回错误码**：CRC 值占满 32 位，没有可用的错误分支；这与 `pl_tick_ms()` 等取值类函数同一处理方式，§0.1 的 `int32_t` 约定只约束「需要报告错误」的接口。`count > 0 && words == NULL` 属编程错误，Debug 构建触发 `PL_ASSERT`；Release 构建返回 `0xFFFFFFFF`，由调用方按 CRC 不符处理。
+
+**算法参数**
+
+| 参数 | 值 |
+|---|---|
+| 多项式 | `0x04C11DB7` |
+| 初值 | `0xFFFFFFFF` |
+| 输入/输出反射 | 否 / 否 |
+| 结果异或 | `0x00000000` |
+| 喂数单位 | 32 位 word，MSB-first |
+| 参考实现 | `docs/06_远程升级协议.md` §7.3 |
+
+**与 `pl_crc32()` 的区别**
+
+| 项 | `crc32_words_be()`（本节） | `pl_crc32()`（§2.2） |
+|---|---|---|
+| 层 | Kernel | Platform |
+| 喂数单位 | 32 位 word | 字节 |
+| 喂数顺序 | 每 word `bit31:24` → `bit7:0` | 内存字节顺序（LE 数据即低字节先） |
+| 同一 word `0x12345678` 的实际喂入序列 | `12 34 56 78` | `78 56 34 12` |
+| 适用场景 | 0E 帧、镜像、BOOTMETA/PARAM 记录 | 任意字节流、非对齐缓冲、上位机按字节序约定 |
+| 状态 | 纯函数，可重入，ISR 可调用 | `begin/feed/end` 流式接口不可重入 |
+
+**测试向量（两者对同一段数据的自洽结果）**
+
+| # | 输入 | `crc32_words_be()` | `pl_crc32(data, len)` | 说明 |
+|---|---|---|---|---|
+| 1 | 1 word：`0x12345678` | `0xDF8A8A2B` | `0xAD37D056` | 同一块 4B 内存，线上字节为 `78 56 34 12`；后者按 `78 56 34 12` 喂入 |
+| 2 | 4 word：`5A5A5A5A 00000000 00004B06 00000000`（0x06 请求帧头，16B） | `0x7FABA863` | `0x02B56637` | 前者等于 06 §3.4 示例 6 的帧 CRC |
+| 3 | 空输入（`count=0` / `len=0`） | `0xFFFFFFFF` | `0xFFFFFFFF` | 初值 |
+
+自洽性：对同一 4 字节内存，`crc32_words_be(&w,1)` 喂入的是 `12 34 56 78`，`pl_crc32(&w,4)` 喂入的是 `78 56 34 12`；两者不同是预期行为，不是缺陷。
+
+**约束**
+
+1. 只接受 4 字节对齐的 word 数组；镜像 `size` 必须是 4 的倍数，不足补 `0xFF`（05 §2 硬约束 4）。
+2. 不修改输入、不分配内存、可重入；可在 ISR 中调用。
+3. 0E 帧 CRC 覆盖 word `0`~`3+len`（不含 CRC 自身）：调用方传 `count = 4 + len`，CRC 字段单独追加。
+4. 记录 CRC 覆盖 `crc32` 字段之前的全部字节：调用方传 `count = 覆盖字节数 / 4`。
+5. 若硬件 CRC 单元与算法一致，可在函数内部替换为硬件实现，接口与结果不变（06 §7.6）；不一致时保持软件实现。
+6. 禁止用本函数计算非 4 字节对齐的字节流；此类数据用 §2.2 的 `pl_crc32()`。
+
+## 11. 待确认项
+
+| # | 项 | 影响 | 关闭方式 |
+|---|---|---|---|
+| 1 | PLL 倍频/分频系数、AHB/APB 分频、Flash 等待周期 | 时钟与波特率换算 | 取得 RM 后按寄存器表配置，P0-4 实测 |
+| 2 | PFIC 优先级位宽与分组方式 | 中断优先级映射 | P0-4 用最小工程验证 |
+| 3 | 1ms 节拍使用的定时器实例与时钟 | 节拍精度 | 选定 TIM6/TIM7 后固定到 `Config/board_pins.h` |
+| 4 | `mcycle` 是否可读 | 微秒计时实现 | P0-4 读 CSR 验证；不可读则回退定时器差值 |
+| 5 | DMA 通道与请求编号映射 | 全部 DMA 模块 | 取得 RM 后填表 |
+| 6 | ADC 实例归属（ADC1/ADC2） | ADC 初始化 | 取得 RM 后确认 |
+| 7 | TIM2 计数器位宽 | PWM 最低频率 | 取得 RM 后确认 |
+| 8 | 内置 PHY 寄存器访问方式与描述符 `own` 位定义 | 以太网驱动 | **已关闭（2026-10-27，App 工程；2026-11-03 审计复核）**：内置 PHY 走 MAC SMI（`MACMIIAR`/`MACMIIDR`），PHY 地址 0x01，MDC=HCLK/102；描述符 `own` 位 = `Status[31]`（1=DMA 所有、0=CPU 所有），RX 归还写 `Status=OWN`，TX 提交置 `FS|LS` 后置 `OWN`。出处：WCH EVT `ch32v4x7_eth.c/h` V1.0.1 与 `EVT/EXAM/ETH/NetLib/eth_driver.c`，实现见 `App/Platform/Src/pl_eth.c`。**现场补充**：① PHY 工作时钟来自 ETH PLL（`OSC_IN→ETHPLL→/5`），须置 `RCC_CTLR.ETHPLLON` 并等 `ETHPLLRDY=1`，否则 PHY 无时钟；② `PHY_CR` 只写（读回恒 0），上电须**两相整字写**：先 `0x00000000`（bit30=Powerdown 清 0 上电、bit31=Rstn 清 0 复位保持）、延时、再 `0x80000000`（释放复位，bit30 保持 0）；③ SMI 写必须先写 `MACMIIDR` 再写 `MACMIIAR`（含 `MB`）。 |
+| 9 | 硬件 CRC 单元是否与 MPEG-2 参数同型 | 与上位机 CRC 兼容 | P0-4 固定向量交叉验证 |
+| 10 | IWDG 的 LSI 实际频率与偏差 | 看门狗窗口 | 数据手册 LSI 电气参数 |
+| 11 | RTC 备份寄存器实际数量与复位保持范围 | `pl_rtc_bkp` 的 `PL_RTC_BKP_REG_COUNT`（当前 3） | 读 EVT 头文件；复位/掉电各测一次；本板 VBAT 接 VCC，掉电必丢 |

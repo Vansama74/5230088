@@ -1,0 +1,16 @@
+##########################################################################################
+#                        Append Compiler Options For Source Files
+##########################################################################################
+# 本工程不给单个文件追加选项；ThirdParty/ 由 -isystem 引入，不参与告警统计。
+# 语法见 docs/04_构建与环境.md §1.6。
+# LwIP 源码（ThirdParty/LwIP/**）按工程规范（docs/03 §11）以 -w 单独编译，
+# 不参与工程告警统计；工程自研代码保持 -Wall -Wextra -Werror 零告警。
+# 注意：virtualPathFiles 的 key 必须带 <virtual_root>/ 前缀（EIDE 3.27 的
+# 虚拟路径匹配规则），否则规则不会命中；不带 -w 时 LwIP 会在
+# -Werror=unused-parameter 处失败（如 core/netif.c:442）。
+version: "2.1"
+options:
+    app:
+        files: {}
+        virtualPathFiles:
+            "<virtual_root>/ThirdParty/LwIP/**": "-w"

@@ -1,0 +1,16 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "cwd": "${workspaceRoot}",
+            "type": "cortex-debug",
+            "request": "launch",
+            "name": "OpenOCD",
+            "servertype": "openocd",
+            "executable": "../build/app/5230088_app.elf",
+            "runToEntryPoint": "main",
+            "configFiles": [],
+            "toolchainPrefix": "riscv-wch-elf"
+        }
+    ]
+}

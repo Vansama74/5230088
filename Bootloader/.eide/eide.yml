@@ -1,0 +1,107 @@
+version: "4.1"
+name: 5230088_boot
+type: RISC-V
+deviceName: null
+packDir: null
+srcDirs: []
+virtualFolder:
+  name: <virtual_root>
+  files: []
+  folders:
+    - name: Compiler
+      files:
+        - path: Compiler/startup_ch32v407.c
+      folders: []
+    - name: Core
+      files:
+        - path: Core/Src/system_ch32v407.c
+      folders: []
+    - name: Kernel
+      files:
+        - path: Kernel/Src/initcall.c
+        - path: Kernel/Src/crc_utils.c
+      folders: []
+    - name: Platform
+      files:
+        - path: Platform/Src/pl_sys.c
+        - path: Platform/Src/pl_tick.c
+        - path: Platform/Src/pl_gpio.c
+        - path: Platform/Src/pl_uart.c
+        - path: Platform/Src/pl_flash.c
+        - path: Platform/Src/pl_log.c
+      folders: []
+    - name: Bootloader
+      files:
+        - path: Bootloader/Src/boot_main.c
+      folders: []
+dependenceList: []
+outDir: ..\build
+miscInfo:
+  uid: 5411dbb3f6af08fb0236984d399fe765
+targets:
+  boot:
+    cppPreprocessAttrs:
+      defineList:
+        - BUILD_BOOT=1
+      incList:
+        - Config
+        - Compiler
+        - Core/Inc
+        - Kernel/Inc
+        - Platform/Inc
+        - Device/Inc
+        - Bootloader/Inc
+        - ThirdParty/CH32V407_EVT
+      libList: []
+    excludeList: []
+    settings:
+      debugger: cortex-debug
+    toolchain: RISCV_GCC
+    toolchainConfigMap:
+      RISCV_GCC:
+        linkerScriptPath: Compiler/boot.ld
+        options:
+          version: 2
+          afterBuildTasks:
+            - name: delivery-name
+              abortAfterFailed: false
+              command: test -s ${OutDir}/${ProjectName}.elf && test -s ${OutDir}/${ProjectName}.bin && test -s ${OutDir}/${ProjectName}.hex && ls -l ${OutDir}/${ProjectName}.elf ${OutDir}/${ProjectName}.hex ${OutDir}/${ProjectName}.bin
+            - name: size
+              abortAfterFailed: false
+              command: ${ToolchainRoot}/bin/riscv-wch-elf-size -A ${OutDir}/${ProjectName}.elf
+          asm-compiler:
+            ASM_FLAGS: ""
+          beforeBuildTasks: []
+          c/cpp-compiler:
+            C_FLAGS: -Wextra -Wshadow -Wconversion -Wpointer-arith -Wstrict-prototypes -Wmissing-prototypes -fno-common -g3 -isystem ThirdParty/CH32V407_EVT
+            language-c: gnu11
+            one-elf-section-per-data: true
+            one-elf-section-per-function: true
+            optimization: level-2
+            turn-warning-into-errors: true
+            warnings: all-warnings
+          global:
+            abi: ilp32
+            arch: rv32imac
+            code-model: medlow
+            misc-control: -msmall-data-limit=8 -mno-save-restore
+            output-debug-info: dwarf-5
+          linker:
+            $outputTaskExcludes: []
+            $toolName: auto
+            LD_FLAGS: -nostartfiles --specs=nano.specs -Wl,--no-relax
+            LIB_FLAGS: ""
+            not-print-mem-usage: false
+            output-format: elf
+            remove-unused-input-sections: true
+    uploadConfigMap:
+      Custom:
+        bin: ""
+        commandLine: '"/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/openocd" -f "/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/wch-riscv.cfg" -c "adapter speed 1000" -c "program \"${OutDir}/${ProjectName}.elf\" verify reset exit"'
+        eraseChipCommand: ""
+      OpenOCD:
+        baseAddr: "0x08000000"
+        bin: ""
+        interface: ""
+        target: ""
+    uploader: Custom

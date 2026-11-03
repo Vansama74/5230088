@@ -1,0 +1,150 @@
+# 多功能主控板 5230088 固件
+
+CH32V407VET6（青稞 RISC-V3V，200MHz，992KB CodeFlash / 200KB SRAM）的底层固件工程：HAL/BSP 驱动、三固件启动（boot / recovery / app）与 OTA 客户端，不含业务协议。
+
+## 文档索引
+
+| 文档 | 职责 |
+|---|---|
+| [`docs/00_主控板硬件详情.md`](docs/00_主控板硬件详情.md) | **硬件事实源（demo7，网表 2026-11-02）**：主控与核心系统、电源树与地、89 个已用 MCU 脚、8 个连接器逐脚线序、板级资源、电气约束、上电默认电平、固件硬约束。`01`–`06` 涉及硬件时引用本文，不重复描述 |
+| [`docs/01_架构总览.md`](docs/01_架构总览.md) | 分层定义、依赖方向、目录树、编译单元划分、三个子工程的差异 |
+| [`docs/02_HAL_BSP接口设计.md`](docs/02_HAL_BSP接口设计.md) | 各模块的职责、头文件、初始化函数、API 原型、中断与 DMA、错误码、使用约束 |
+| [`docs/03_编码与注释规范.md`](docs/03_编码与注释规范.md) | 命名、文件头/函数头/字段注释模板、禁止事项、错误处理、日志分级、长度上限、告警要求 |
+| [`docs/04_构建与环境.md`](docs/04_构建与环境.md) | EIDE 单一构建入口、三个自包含子工程的组织、`outDir` 与产物落点、工具链填法、链接选项、链接脚本分区、烧录调试、跨分区同步策略 |
+| [`docs/05_Flash分区与Bootloader.md`](docs/05_Flash分区与Bootloader.md) | Flash 分区表、配置区记录格式、Bootloader 决策与安装/回滚、Golden、IWDG、版本兼容 |
+| [`docs/06_远程升级协议.md`](docs/06_远程升级协议.md) | 0E 协议帧格式、命令表、升级时序、分片补发、校验、错误码、上位机对接 |
+
+## 工程组织：三个自包含子工程 + 一个工作区
+
+`App`、`Bootloader`、`Recovery` 是**三个平级的 EIDE 工程**，互不包含。每个工程都自带**完整的公共七层**（`Compiler/ Config/ Core/ Kernel/ Platform/ Device/ ThirdParty/`）和**自己的角色层**；三份公共代码是**实体拷贝**，不是符号链接、也没有共享的 `Common/` 目录：
+
+```
+5230088/                   ← 纯容器目录，本身不是任何工程
+├── App/                   ← EIDE 工程 5230088_app（target = app）
+│   ├── Application/       ← 角色层：Inc/ + Src/app_main.c
+│   ├── Compiler/  Config/  Core/  Kernel/  Platform/  Device/  ThirdParty/
+│   ├── App.code-workspace
+│   └── .eide/eide.yml
+├── Bootloader/            ← EIDE 工程 5230088_boot（target = boot），角色层目录名 Bootloader/
+├── Recovery/              ← EIDE 工程 5230088_recovery（target = recovery），角色层目录名 Recovery/
+├── build/                 ← app/ boot/ recovery/：三个工程的产物全部在这里
+├── docs/
+├── tool/                  ← check_sync.py（公共层漂移检查，不是构建入口）
+└── 5230088.code-workspace
+```
+
+**为什么拷贝三份**：目标是"哪个分区出问题就只调试、只修改哪个分区"。三个工程都可以单独打开、单独构建、单独烧录；代价是同一处公共代码的修改需要人工同步三份（见下节"公共层同步"）。
+
+> ⚠️ **从 2026-10-23 拆分起，三份公共代码各自独立演进。** 改 `App/Platform/Src/pl_uart.c` 不会影响另外两个工程里的同名文件。
+> 哪些改动**必须三处一起改**（`Config/flash_map.h`、`Compiler/flash_map.ld.in` 与三份 `.ld`、`Config/boot_record.h`、`Config/iap_proto.h`、`Config/fw_version.h`、`Kernel/Inc/err_code.h`、`Kernel/Inc/initcall.h` + `Kernel/Src/initcall.c`、`ThirdParty/CH32V407_EVT/`），
+> 哪些允许短期漂移、哪些本来就该不同，见 [`docs/04` §5.6](docs/04_构建与环境.md)。
+
+## 构建：打开工作区 → 选工程 → 构建
+
+1. 双击仓库根的 `5230088.code-workspace`（或用 Cursor / VS Code 打开该文件，再点 `Open Workspace`）。也可以单独打开 `App/App.code-workspace`、`Bootloader/Bootloader.code-workspace`、`Recovery/Recovery.code-workspace` 之一，只面对一个分区。
+2. 左侧 `EIDE 项目` 视图里会并列出现三个工程节点：`5230088_boot`、`5230088_recovery`、`5230088_app`。
+3. 点中要构建的工程节点（单击即可切换当前工程），点 `构建` / `重新构建`。
+4. 产物（三个工程的 `outDir` 都是 `../build`，EIDE 直接写到仓库根，子工程目录内不留任何产物）：
+
+   ```
+   build/boot/5230088_boot.{elf,map,hex,bin}
+   build/recovery/5230088_recovery.{elf,map,hex,bin}
+   build/app/5230088_app.{elf,map,hex,bin}
+   ```
+
+   同目录还有 `.obj/`（逐文件 `.o` / `.d`）、`builder.params`、`compile_commands.json`、`compiler.log`、`.lnp`、`.objlist`。要清理就直接删 `build/`，工程目录不受影响。
+
+没有 `切换目标` 这一步：每个工程只有一个构建配置，构建哪个固件就是构建哪个工程。仓库不提供 `Makefile`，也没有以 make 为入口的脚本。
+
+工具链设置落在每个 `.code-workspace` 的 `settings` 里（三个子工程的 workspace 只保留这三项，保证单独打开也能构建烧录）：
+
+| 设置项 | 值 |
+|---|---|
+| `EIDE.RISCV.InstallDirectory` | `/opt/wch-gcc12`（指向真实工具链目录的无空格软链） |
+| `EIDE.RISCV.ToolPrefix` | `riscv-wch-elf-` |
+| `EIDE.OpenOCD.ExePath` | `.../WCH/OpenOCD/OpenOCD/bin/openocd` |
+
+## 公共层同步
+
+三个工程的 `Compiler/ Config/ Core/ Kernel/ Platform/ Device/ ThirdParty/` 是同一份代码的三个副本。检查它们是否漂移：
+
+```bash
+python3 tool/check_sync.py            # 七层全量比对；一致退出码 0，有漂移退出码 1
+python3 tool/check_sync.py --diff     # 漂移文件附 unified diff
+```
+
+只读脚本，不是构建入口。三个角色层（`Application/`、`Bootloader/`、`Recovery/`）本来就不同，不在比对范围内。
+
+## 当前阶段
+
+**可编译的工程骨架已落地**：三个自包含子工程各自配置完成，并用 EIDE 的 builder 实跑验证——三个 ELF 均通过 `-Wall -Wextra -Werror`（零告警），`.text` 起始地址分别为 `0x00000000` / `0x0000C000` / `0x00034000`（2026-10-27 起为 0x0000_0000 系主映射，此前 0x0800_0000 系为 alias region 属架构错误，已修复）。
+
+已实现（仅骨架所需的最小子集）：
+
+- 启动链：`Compiler/startup_ch32v407.c`（C 向量表 + 复位入口）、`Core/Src/system_ch32v407.c`、`Platform/Src/pl_sys.c`（25MHz HSE → 200MHz）。
+- Kernel：`err_code.h`、`initcall`（`hw_*` 自注册）、`crc_utils`（word / 字节两种口径 + 固定向量自检）。
+- Platform：`pl_sys`、`pl_tick`（TIM6 1kHz + 微秒延时）、`pl_gpio`、`pl_uart`（USART1，发送中断环形缓冲）、`pl_flash`（4KB 扇区擦 / 逐字写 / 回读校验）、`pl_log`。
+- 配置：分区表、引脚、板级默认值、版本号；`docs/05`、`docs/06` 的常量已落成 `Config/boot_record.h`、`Config/iap_proto.h`。
+- 链接：`Compiler/{boot,recovery,app}.ld` 由 `Config/flash_map.h` + `Compiler/flash_map.ld.in` 预处理生成。
+
+尚未实现（后续阶段）：App 业务、FreeRTOS、完整 IAP 协议、boot 的决策/安装/回滚/跳转、recovery 的收包与 Staging 写入。`Application/Inc`、`tool/` 里的打包脚本目前只有占位。
+
+**App 工程已落地网口最小闭环（2026-10-27；2026-11-03 lwIP 2.2.1 重构并上板验证 ping 通；同日完成第一阶段深度审计与修复）**：内置 MAC+PHY 驱动
+（`Platform/Src/pl_eth.c`，逐项对齐官方 EVT `eth_driver.c`；审计修正 MMC 中断掩码值、
+TX FIFO 冲洗、TBUS 唤醒发送轮询 3 处偏离官方基线的缺陷，删除描述符数量死配置字段）、
+LwIP 2.2.1 NO_SYS=1 轮询适配（`Platform/Src/pl_net.c` / `pl_net_adapt.c`）、板级策略
+（`Device/Src/dev_eth.c`），静态 IP 192.168.114.200/24（网关 192.168.114.1），可响应 ping
+（2026-11-03 实测 56B/32B/1472B 及 100 包加压全通 0% 丢包，动态 ARP 任意对端可达，
+HSE 扰动→网口自动重建→链路恢复路径上板验证通过）。
+**2026-11-03 第二阶段**：网口板级已同步到 **Recovery**（与 App 逐字节一致并上板 ping
+验证 0% 丢包；`rec_iap_poll` 仍为空桩，UDP 10011 帧协议待 iap_core 落地）；
+**Bootloader 按设计不编入网口**（docs/05 §6.1，boot 只走 USART1）。两工程网口缺位差异
+由 `tool/check_sync.py` 白名单豁免（docs/04 §5.6）。
+（docs/02 §6.3 的 `dev_param` MAC 优先逻辑待 dev_param 落地，当前 MAC 一律由 MCU UID 派生。）
+
+设备头使用 WCH 官方 EVT（三个工程各自的 `ThirdParty/CH32V407_EVT/`，`ch32v4x7.h` V1.0.3），来源与待验证项见 `docs/04` §14。
+
+## 硬件关键信息
+
+完整硬件事实（89 个已用 MCU 脚、8 个连接器逐脚线序、电源树、上电默认电平、固件硬约束）见 [`docs/00_主控板硬件详情.md`](docs/00_主控板硬件详情.md)，下表只是摘要。
+
+| 项 | 值 |
+|---|---|
+| MCU | CH32V407VET6，LQFP-100，RV32IMABCV-X，最高 200MHz |
+| Flash | 992KB = 512KB 零等待 + 480KB 非零等待；扇区 4KB、页 256B |
+| SRAM | 200KB，零等待，无 CCM |
+| 主时钟 | X1 25MHz 无源晶振 → PLL → 200MHz；无 32.768kHz 晶振 |
+| 以太网 | 内置 MAC + 10M/100M PHY，MDI 走 U2.42–U2.45，无外部 PHY |
+| 调试 | 2 线 SWD（PA13/PA14）；P2 调试口无 NRST（SWD 软件复位可用，见 00 §6.1） |
+| 启动 | BOOT0=PE12、BOOT1=PB2，板上 10k 下拉、无跳线 |
+
+## 工具链
+
+| 项 | 值 |
+|---|---|
+| 编译器（经软链） | `/opt/wch-gcc12/bin/riscv-wch-elf-gcc` |
+| 编译器真实位置 | `/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/Toolchain/RISC-V Embedded GCC12` |
+| 版本行 | `riscv-wch-elf-gcc (xPack GNU RISC-V Embedded GCC x86_64) 12.2.0` |
+| 备选编译器 | `.../Toolchain/RISC-V Embedded GCC15/bin/riscv32-wch-elf-gcc`，`15.2.0`（目录名同样含空格，需另建软链） |
+| 调试器 | `/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/openocd`，`0.11.0+dev-snapshot (2026-06-17-10:33)` |
+| 目标架构 | `-march=rv32imafc -mabi=ilp32f` |
+
+**工具链目录名含空格，必须走无空格软链**：
+
+```bash
+sudo ln -sfn "/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/Toolchain/RISC-V Embedded GCC12" /opt/wch-gcc12
+```
+
+EIDE 3.27.2 把 post-build / 输出任务的命令交给 `bash -c` 时会丢掉引号并把命令行按空白拆成多段，路径里只要有空格就报 `.../RISC-V: 没有那个文件或目录`（exit 127），`objcopy` 生成 hex/bin、`size` 等任务全部失败。实测证据与原理见 `docs/04` §1.7。系统自带 `/usr/local/bin/openocd` 0.12.0 无 `wlink` adapter，不用于本板烧录。
+
+## 烧录
+
+三个固件分别烧到各自的基址，互不覆盖：
+
+| 固件 | 烧录文件 | 基址 |
+|---|---|---|
+| Bootloader | `build/boot/5230088_boot.elf`（或 `.hex`） | `0x00000000` |
+| Recovery | `build/recovery/5230088_recovery.elf` | `0x0000C000` |
+| App | `build/app/5230088_app.elf` | `0x00034000` |
+
+在 EIDE 里对当前工程点 `烧录`（`eide.project.uploadToDevice`），走工程 `uploader = Custom` 里的 OpenOCD 命令行；OpenOCD 的路径与参数见 `docs/04` §6。

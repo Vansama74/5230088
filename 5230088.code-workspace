@@ -1,0 +1,51 @@
+{
+    "folders": [
+        {
+            "name": "App",
+            "path": "App"
+        },
+        {
+            "name": "Recovery",
+            "path": "Recovery"
+        },
+        {
+            "name": "Bootloader",
+            "path": "Bootloader"
+        },
+        {
+            "path": "docs"
+        }
+    ],
+    "settings": {
+        "terminal.integrated.shellIntegration.enabled": false,
+        "files.autoGuessEncoding": true,
+        "C_Cpp.default.configurationProvider": "cl.eide",
+        "C_Cpp.errorSquiggles": "disabled",
+        "EIDE.RISCV.InstallDirectory": "/opt/wch-gcc12",
+        "EIDE.RISCV.ToolPrefix": "riscv-wch-elf-",
+        "EIDE.OpenOCD.ExePath": "/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/openocd",
+        "files.associations": {
+            "*.c": "c",
+            "*.h": "c",
+            "*.ld": "linker-script",
+            "*.lds": "linker-script",
+            "*.ld.in": "c"
+        },
+        "search.exclude": {
+            "**/build/**": true
+        },
+        "files.watcherExclude": {
+            "**/build/**": true
+        },
+        "[yaml]": {
+            "editor.insertSpaces": true,
+            "editor.tabSize": 4,
+            "editor.autoIndent": "advanced"
+        }
+    },
+    "extensions": {
+        "recommendations": [
+            "cl.eide"
+        ]
+    }
+}

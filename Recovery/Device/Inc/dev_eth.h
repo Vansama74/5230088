@@ -1,0 +1,40 @@
+/**
+ * @file    dev_eth.h
+ * @brief   板级以太网策略：MAC 地址来源、启动网口、链路事件与日志
+ *
+ * 契约（改错静默致现场故障）：① MAC 优先 dev_param.mac，非全 0 才用；
+ * 否则由 MCU UID 派生；② 派生规则 mac[0]=(uid[0]&0xFC)|0x02、
+ * mac[1..5]=uid[1..5]；③ dev_eth_poll_link() 只允许任务/主循环上下文调用。
+ * 详见 docs/02_HAL_BSP接口设计.md §6.3
+ */
+
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "err_code.h"
+#include "pl_eth.h"
+
+/** @brief 注册 hw_dev initcall：确定 MAC 并调用 pl_eth_setup()。 */
+void dev_eth_init(void);
+
+/** @brief 启动 pl_eth 收发并建立 netif（主循环前调用一次）。 */
+err_t dev_eth_start(void);
+
+/**
+ * @brief  时钟恢复后重建网口（pl_eth_restart 的板级封装）。
+ * @return ERR_OK；失败返回 pl_eth 的错误码（已打日志）。
+ * @note   任务/主循环上下文；会先把链路缓存与 netif 置 down，链路由
+ *         dev_eth_poll_link() 周期性重新发现，无需重入 dev_eth_start。
+ */
+err_t dev_eth_restart(void);
+
+/** @brief 读回当前 MAC 地址。 */
+err_t dev_eth_get_mac(uint8_t mac[6]);
+
+/** @brief 当前链路是否 up（缓存值）。 */
+bool dev_eth_link_up(void);
+
+/** @brief 主循环 1s 周期调用：pl_eth_poll_link + 链路灯维护。 */
+void dev_eth_poll_link(void);

@@ -1,0 +1,42 @@
+# ===== 统一产物目录（三个子工程共用）=====
+build/
+**/build/
+
+# ===== 编译中间产物 / 目标文件（拦截误配置到源码树的情况）=====
+*.o
+*.d
+*.map
+*.elf
+*.hex
+*.bin
+*.lnp
+*.objlist
+*.su
+*.crf
+*.dep
+*.axf
+
+# ===== EIDE 工程缓存（注意：.eide/eide.yml 与 .eide/files.options.yml 是工程配置，必须入库）=====
+.eide/obj/
+.eide/temp/
+.eide/cache/
+.eide/*.db
+.eide/*.log
+.eide/*.tmp
+.eide/*.bak
+
+# ===== Python 缓存 =====
+__pycache__/
+*.py[cod]
+
+# ===== 日志与临时文件 =====
+*.log
+*.tmp
+*~
+.DS_Store
+Thumbs.db
+
+# ===== 编辑器/调试器缓存（.vscode 下的 settings.json、launch.json 保留入库）=====
+.vscode/ipch/
+.vscode/.browse.*
+.vscode/.cache/

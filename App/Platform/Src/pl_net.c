@@ -1,0 +1,83 @@
+/**
+ * @file    pl_net.c
+ * @brief   LwIP 适配层薄壳：init/up/poll/IP 配置；不含任何 LwIP 头文件
+ *
+ * 唯一允许包含 lwip 头文件的文件是 pl_net_adapt.c（docs/02 §6.2）；
+ * 本文件只做状态机与转发。
+ * 详见 docs/02_HAL_BSP接口设计.md §6.2
+ */
+
+#include "pl_net.h"
+
+#include <stddef.h>
+
+#include "board_config.h"
+#include "initcall.h"
+#include "pl_eth.h"
+#include "pl_net_internal.h"
+
+static const uint8_t s_default_ip[4] = {BOARD_ETH_IP_ADDR0, BOARD_ETH_IP_ADDR1,
+                                        BOARD_ETH_IP_ADDR2, BOARD_ETH_IP_ADDR3};
+static const uint8_t s_default_mask[4] = {BOARD_ETH_MASK0, BOARD_ETH_MASK1,
+                                          BOARD_ETH_MASK2, BOARD_ETH_MASK3};
+static const uint8_t s_default_gw[4] = {BOARD_ETH_GW0, BOARD_ETH_GW1,
+                                        BOARD_ETH_GW2, BOARD_ETH_GW3};
+
+void pl_net_init(void)
+{
+    /* initcall 占位：netif 创建由 pl_net_up() 完成（需要 dev_eth 先给出 MAC） */
+}
+
+err_t pl_net_up(void)
+{
+    uint8_t mac[6] = {0};
+
+    /* MAC 由 dev_eth_init() 在 hw_dev 层写入 pl_eth；这里取回并交给 netif */
+    if (pl_eth_get_mac(mac) != ERR_OK) {
+        return ERR_STATE;
+    }
+
+    return pl_net_adapt_create(mac, s_default_ip, s_default_mask, s_default_gw);
+}
+
+err_t pl_net_down(void)
+{
+    pl_net_adapt_set_link(false);
+    return ERR_OK;
+}
+
+void pl_net_poll(void)
+{
+    pl_net_adapt_input();
+    pl_net_adapt_periodic();
+}
+
+err_t pl_net_set_ip(const uint8_t ip[4], const uint8_t mask[4], const uint8_t gw[4])
+{
+    if ((ip == NULL) || (mask == NULL) || (gw == NULL)) {
+        return ERR_PARAM;
+    }
+
+    return pl_net_adapt_set_ip(ip, mask, gw);
+}
+
+err_t pl_net_get_ip(uint8_t ip[4], uint8_t mask[4], uint8_t gw[4])
+{
+    if ((ip == NULL) || (mask == NULL) || (gw == NULL)) {
+        return ERR_PARAM;
+    }
+
+    return pl_net_adapt_get_ip(ip, mask, gw);
+}
+
+bool pl_net_link_up(void)
+{
+    return pl_net_adapt_link_up();
+}
+
+void pl_net_set_link(bool up)
+{
+    pl_net_adapt_set_link(up);
+}
+
+hw_post_initcall(pl_net_init);

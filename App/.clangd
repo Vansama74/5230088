@@ -1,0 +1,11 @@
+CompileFlags:
+  CompilationDatabase: ./../build/app
+  Compiler: null\bin\riscv-wch-elf-gcc.exe
+  Add:
+    - --target=riscv32-unknown-elf
+    - -isystem
+    - /opt/wch-gcc12/riscv-wch-elf/include
+    - -Wno-unknown-attributes
+    - -Wno-unknown-warning-option
+    - -Wno-ignored-attributes
+  Remove: []

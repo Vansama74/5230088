@@ -1,0 +1,138 @@
+/*
+ * 链接脚本模板：由 Config/flash_map.h 预处理生成 boot/recovery/app.ld。
+ * 生成命令见 docs/04_构建与环境.md §1.5；生成结果入库，构建链不重跑本步骤。
+ */
+
+#include "flash_map.h"
+
+#if defined(BUILD_BOOT) && (BUILD_BOOT)
+#define IMAGE_MEM   BOOT
+#define STACK_SIZE  (4 * 1024)
+#elif defined(BUILD_RECOVERY) && (BUILD_RECOVERY)
+#define IMAGE_MEM   RECOVERY
+#define STACK_SIZE  (8 * 1024)
+#elif defined(BUILD_APP) && (BUILD_APP)
+#define IMAGE_MEM   APP
+#define STACK_SIZE  (4 * 1024)
+#else
+#error "one of BUILD_BOOT / BUILD_RECOVERY / BUILD_APP must be 1"
+#endif
+
+ENTRY(_start)
+
+MEMORY
+{
+    BOOT     (rx)  : ORIGIN = BOOT_BASE,     LENGTH = BOOT_SIZE
+    BOOTMETA (r)   : ORIGIN = BOOTMETA_BASE, LENGTH = BOOTMETA_SIZE
+    PARAM    (r)   : ORIGIN = PARAM_BASE,    LENGTH = PARAM_SIZE
+    RECOVERY (rx)  : ORIGIN = RECOVERY_BASE, LENGTH = RECOVERY_SIZE
+    APP      (rx)  : ORIGIN = APP_BASE,      LENGTH = APP_SIZE
+    STAGING  (r)   : ORIGIN = STAGING_BASE,  LENGTH = STAGING_SIZE
+    GOLDEN   (r)   : ORIGIN = GOLDEN_BASE,   LENGTH = GOLDEN_SIZE
+    RAM      (rwx) : ORIGIN = RAM_BASE,      LENGTH = RAM_SIZE
+}
+
+SECTIONS
+{
+    /* 向量表与复位入口作为 .text 的首部输入段，保证 .text 起始 = 分区基址 */
+    .text :
+    {
+        . = ALIGN(4);
+        KEEP(*(SORT_NONE(.init)))
+        KEEP(*(.vector))
+        . = ALIGN(4);
+        *(.text.reset_entry)
+        *(.text)
+        *(.text*)
+        *(.gnu.linkonce.t.*)
+        *(.rodata)
+        *(.rodata*)
+        *(.gnu.linkonce.r.*)
+        . = ALIGN(4);
+    } > IMAGE_MEM
+
+    .hw_initcall :
+    {
+        . = ALIGN(4);
+        PROVIDE(__hw_initcall_start = .);
+        KEEP(*(SORT(.hw_initcall.0)))
+        KEEP(*(SORT(.hw_initcall.1)))
+        KEEP(*(SORT(.hw_initcall.2)))
+        KEEP(*(SORT(.hw_initcall.3)))
+        PROVIDE(__hw_initcall_end = .);
+        . = ALIGN(4);
+    } > IMAGE_MEM
+
+    .sw_initcall :
+    {
+        . = ALIGN(4);
+        PROVIDE(__sw_initcall_start = .);
+        KEEP(*(SORT(.sw_initcall.0)))
+        KEEP(*(SORT(.sw_initcall.1)))
+        KEEP(*(SORT(.sw_initcall.2)))
+        KEEP(*(SORT(.sw_initcall.3)))
+        KEEP(*(SORT(.sw_initcall.4)))
+        PROVIDE(__sw_initcall_end = .);
+        . = ALIGN(4);
+    } > IMAGE_MEM
+
+    .data :
+    {
+        . = ALIGN(4);
+        _sdata = .;
+        *(.data)
+        *(.data*)
+        *(.gnu.linkonce.d.*)
+        . = ALIGN(8);
+        PROVIDE(__global_pointer$ = . + 0x800);
+        *(.sdata)
+        *(.sdata*)
+        *(.sdata2.*)
+        *(.gnu.linkonce.s.*)
+        . = ALIGN(8);
+        *(.srodata.cst16)
+        *(.srodata.cst8)
+        *(.srodata.cst4)
+        *(.srodata.cst2)
+        *(.srodata)
+        *(.srodata*)
+        . = ALIGN(4);
+        _edata = .;
+    } > RAM AT > IMAGE_MEM
+
+    _sidata = LOADADDR(.data);
+
+    .bss (NOLOAD) :
+    {
+        . = ALIGN(4);
+        _sbss = .;
+        *(.sbss)
+        *(.sbss*)
+        *(.gnu.linkonce.sb.*)
+        *(.bss)
+        *(.bss*)
+        *(.gnu.linkonce.b.*)
+        *(COMMON)
+        . = ALIGN(4);
+        _ebss = .;
+    } > RAM
+
+    .noinit (NOLOAD) :
+    {
+        . = ALIGN(4);
+        *(.noinit)
+        *(.noinit*)
+        . = ALIGN(4);
+    } > RAM
+
+    _end = .;
+    end = .;
+
+    /* RAM 200KB @0x2000_0000（CH32V407DS0 V1.1），栈顶固定 0x2003_2000；
+       向下生长，boot 4KB / recovery 8KB / app 4KB；堆为 0（不调用 newlib malloc） */
+    _eusrstack = ORIGIN(RAM) + LENGTH(RAM);
+    _susrstack = _eusrstack - STACK_SIZE;
+    _Min_Heap_Size = 0;
+    _Min_Stack_Size = STACK_SIZE;
+    ASSERT(_end <= _susrstack, "RAM overflow: .bss/.noinit overlaps stack")
+}
