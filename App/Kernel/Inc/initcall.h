@@ -5,6 +5,11 @@
  * 契约（改错静默致现场故障）：① 注册函数签名固定 void fn(void)，不得阻塞；
  * ② 初始化必须幂等，重复调用返回成功后不再配置硬件；
  * ③ 同层内不保证链接顺序，被依赖模块由使用者内部先初始化。
+ *
+ * 运行序（docs/01 §8.2）：hw 段在 main() 内、调度器启动前由
+ * initcall_run(__hw_initcall_start, __hw_initcall_end) 执行；
+ * sw 段在 init_task 内（调度器已运行）执行。boot/recovery 保持裸机，
+ * sw 段宏存在但无注册者（链接脚本段保留为空，无害）。
  * 详见 docs/02_HAL_BSP接口设计.md §0.5、docs/04_构建与环境.md §3
  */
 
@@ -32,7 +37,11 @@ typedef struct {
     static const initcall_entry_t __attribute__((used, section(".sw_initcall." #lvl))) \
         __sw_initcall_##lvl##_##fn = {(initcall_fn_t)(fn), #fn}
 
+#define sw_pre_initcall(fn)     SW_INITCALL_ENTRY(0, fn)   /**< sw_pre：内核级 RTOS 前序 */
+#define sw_pl_initcall(fn)      SW_INITCALL_ENTRY(1, fn)   /**< sw_pl：Platform RTOS 化收尾 */
+#define sw_dev_initcall(fn)     SW_INITCALL_ENTRY(2, fn)   /**< sw_dev：Device RTOS 化收尾 */
 #define sw_app_initcall(fn)     SW_INITCALL_ENTRY(3, fn)   /**< sw_app：Application */
+#define sw_post_initcall(fn)    SW_INITCALL_ENTRY(4, fn)   /**< sw_post：依赖 sw_app 的收尾 */
 
 extern const initcall_entry_t __hw_initcall_start[];
 extern const initcall_entry_t __hw_initcall_end[];

@@ -27,6 +27,7 @@ virtualFolder:
         - path: Platform/Src/pl_tick.c
         - path: Platform/Src/pl_gpio.c
         - path: Platform/Src/pl_irq.c
+        - path: Platform/Src/pl_iwdg.c
         - path: Platform/Src/pl_uart.c
         - path: Platform/Src/pl_flash.c
         - path: Platform/Src/pl_crc.c
@@ -36,40 +37,81 @@ virtualFolder:
         - path: Platform/Src/pl_eth_phy.c
         - path: Platform/Src/pl_net.c
         - path: Platform/Src/pl_net_adapt.c
+        - path: Platform/Src/pl_rtt.c
       folders: []
     - name: Application
       files:
         - path: Application/Src/app_main.c
+        - path: Application/Src/app_rtos.c
       folders: []
     - name: Device
-      files:
-        - path: Device/Src/dev_eth.c
-      folders: []
+      files: []
+      folders:
+        - name: Common
+          files: []
+          folders:
+            - name: Network
+              files:
+                - path: Device/Common/Network/Src/dev_eth.c
+                - path: Device/Common/Network/Inc/dev_eth.h
+              folders: []
+            - name: Led
+              files:
+                - path: Device/Common/Led/Src/dev_led.c
+                - path: Device/Common/Led/Inc/dev_led.h
+              folders: []
     - name: ThirdParty
       files: []
       folders:
         - name: LwIP
+          files: []
+          folders:
+            - name: core
+              files:
+                - path: ThirdParty/LwIP/core/def.c
+                - path: ThirdParty/LwIP/core/inet_chksum.c
+                - path: ThirdParty/LwIP/core/init.c
+                - path: ThirdParty/LwIP/core/ip.c
+                - path: ThirdParty/LwIP/core/mem.c
+                - path: ThirdParty/LwIP/core/memp.c
+                - path: ThirdParty/LwIP/core/netif.c
+                - path: ThirdParty/LwIP/core/pbuf.c
+                - path: ThirdParty/LwIP/core/stats.c
+                - path: ThirdParty/LwIP/core/sys.c
+                - path: ThirdParty/LwIP/core/timeouts.c
+              folders:
+                - name: ipv4
+                  files:
+                    - path: ThirdParty/LwIP/core/ipv4/etharp.c
+                    - path: ThirdParty/LwIP/core/ipv4/icmp.c
+                    - path: ThirdParty/LwIP/core/ipv4/ip4.c
+                    - path: ThirdParty/LwIP/core/ipv4/ip4_addr.c
+                    - path: ThirdParty/LwIP/core/ipv4/ip4_frag.c
+                  folders: []
+            - name: netif
+              files:
+                - path: ThirdParty/LwIP/netif/ethernet.c
+              folders: []
+        - name: FreeRTOS
           files:
-            - path: ThirdParty/LwIP/core/def.c
-            - path: ThirdParty/LwIP/core/inet_chksum.c
-            - path: ThirdParty/LwIP/core/init.c
-            - path: ThirdParty/LwIP/core/ip.c
-            - path: ThirdParty/LwIP/core/ipv4/etharp.c
-            - path: ThirdParty/LwIP/core/ipv4/icmp.c
-            - path: ThirdParty/LwIP/core/ipv4/ip4_addr.c
-            - path: ThirdParty/LwIP/core/ipv4/ip4.c
-            - path: ThirdParty/LwIP/core/ipv4/ip4_frag.c
-            - path: ThirdParty/LwIP/core/mem.c
-            - path: ThirdParty/LwIP/core/memp.c
-            - path: ThirdParty/LwIP/core/netif.c
-            - path: ThirdParty/LwIP/core/pbuf.c
-            - path: ThirdParty/LwIP/core/stats.c
-            - path: ThirdParty/LwIP/core/sys.c
-            - path: ThirdParty/LwIP/core/timeouts.c
-            - path: ThirdParty/LwIP/netif/ethernet.c
-          folders: []
+            - path: ThirdParty/FreeRTOS/event_groups.c
+            - path: ThirdParty/FreeRTOS/list.c
+            - path: ThirdParty/FreeRTOS/queue.c
+            - path: ThirdParty/FreeRTOS/tasks.c
+            - path: ThirdParty/FreeRTOS/timers.c
+          folders:
+            - name: CMSIS_RTOS_V2
+              files:
+                - path: ThirdParty/FreeRTOS/CMSIS_RTOS_V2/cmsis_os2.c
+              folders: []
+            - name: portable
+              files:
+                - path: ThirdParty/FreeRTOS/portable/GCC/RISC-V/port.c
+                - path: ThirdParty/FreeRTOS/portable/GCC/RISC-V/portASM.S
+                - path: ThirdParty/FreeRTOS/portable/MemMang/heap_4.c
+              folders: []
 dependenceList: []
-outDir: ..\build
+outDir: ../build
 miscInfo:
   uid: ddc7f97d64185ecb99dd9c1fcf0a800a
 targets:
@@ -83,12 +125,18 @@ targets:
         - Core/Inc
         - Kernel/Inc
         - Platform/Inc
-        - Device/Inc
+        - Device/Common/Network/Inc
+        - Device/Common/Led/Inc
         - Application/Inc
         - ThirdParty/CH32V407_EVT
         - ThirdParty/LwIP
         - ThirdParty/LwIP/arch
         - ThirdParty/LwIP/include
+        - ThirdParty/FreeRTOS
+        - ThirdParty/FreeRTOS/include
+        - ThirdParty/FreeRTOS/portable/GCC/RISC-V
+        - ThirdParty/FreeRTOS/portable/GCC/RISC-V/chip_specific_extensions/RV32I_PFIC_no_extensions
+        - ThirdParty/FreeRTOS/CMSIS_RTOS_V2
       libList: []
     excludeList: []
     settings:
@@ -106,15 +154,16 @@ targets:
             - name: size
               abortAfterFailed: false
               command: ${ToolchainRoot}/bin/riscv-wch-elf-size -A ${OutDir}/${ProjectName}.elf
-          asm-compiler: {}
+          asm-compiler:
+            ASM_FLAGS: -IThirdParty/FreeRTOS/portable/GCC/RISC-V/chip_specific_extensions/RV32I_PFIC_no_extensions
           beforeBuildTasks: []
           c/cpp-compiler:
-            C_FLAGS: -Wextra -Wshadow -Wconversion -Wpointer-arith -Wstrict-prototypes -Wmissing-prototypes -fno-common -g3 -isystem ThirdParty/CH32V407_EVT
+            C_FLAGS: -Wextra -Wshadow -Wconversion -Wpointer-arith -Wstrict-prototypes -Wmissing-prototypes -fno-common -g3 -isystem ThirdParty/CH32V407_EVT -isystem ThirdParty/FreeRTOS/include -isystem ThirdParty/FreeRTOS/CMSIS_RTOS_V2
             language-c: gnu17
             language-cpp: gnu++17
             one-elf-section-per-data: true
             one-elf-section-per-function: true
-            optimization: level-0
+            optimization: level-2
             turn-warning-into-errors: true
             warnings: all-warnings
           global:
