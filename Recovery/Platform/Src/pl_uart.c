@@ -16,7 +16,7 @@
 #include "ch32v4x7_rcc.h"
 #include "initcall.h"
 #include "pl_gpio.h"
-#include "pl_irq_internal.h"
+#include "pl_irq.h"
 #include "pl_sys.h"
 #include "pl_tick.h"
 
@@ -36,6 +36,7 @@ typedef struct {
     USART_TypeDef *reg;             /**< 寄存器基址，非 NULL 表示实例存在 */
     uint32_t pclk_bus;              /**< 0=APB1，1=APB2 */
     uint32_t baud;                  /**< 当前波特率 */
+    uint32_t brr_pclk;              /**< 计算 BRR 时的 PCLK；运行时时钟回退后用于强制重算 */
     uint8_t data_bits;              /**< 固定 8 */
     uint8_t stop_bits;              /**< 1 或 2 */
     pl_uart_parity_t parity;        /**< 校验方式 */
@@ -60,12 +61,12 @@ static uart_ctx_t s_uart1 = {
 
 static uint16_t tx_count(const uart_ctx_t *ctx)
 {
-    return (uint16_t)((ctx->tx_head - ctx->tx_tail) & UART_TX_MASK);
+    return (uint16_t)(((uint16_t)(ctx->tx_head - ctx->tx_tail)) & UART_TX_MASK);
 }
 
 static uint16_t rx_count(const uart_ctx_t *ctx)
 {
-    return (uint16_t)((ctx->rx_head - ctx->rx_tail) & UART_RX_MASK);
+    return (uint16_t)(((uint16_t)(ctx->rx_head - ctx->rx_tail)) & UART_RX_MASK);
 }
 
 static uart_ctx_t *ctx_from_handle(pl_uart_handle_t h)
@@ -146,7 +147,7 @@ err_t pl_uart_setup(pl_uart_id_t id, const pl_uart_cfg_t *cfg)
 
     if (ctx->initialized) {
         if ((ctx->baud == cfg->baud) && (ctx->stop_bits == cfg->stop_bits) &&
-            (ctx->parity == cfg->parity)) {
+            (ctx->parity == cfg->parity) && (ctx->brr_pclk == pclk)) {
             return ERR_OK;
         }
         if ((tx_count(ctx) != 0U) || ctx->tx_active) {
@@ -158,7 +159,8 @@ err_t pl_uart_setup(pl_uart_id_t id, const pl_uart_cfg_t *cfg)
         (void)pl_gpio_config((pl_port_t)BOARD_USART1_RX_PORT, BOARD_USART1_RX_PIN,
                             PL_GPIO_IN_FLOAT, PL_PULL_NONE);
         RCC->PB2PCENR |= RCC_PB2Periph_USART1;
-        NVIC_EnableIRQ(USART1_IRQn);
+        (void)pl_irq_set_priority((uint16_t)USART1_IRQn, PL_IRQ_PRIO_UART_RX);
+        (void)pl_irq_enable_irq((uint16_t)USART1_IRQn);
     }
 
     ctx->reg->CTLR1 = 0U;
@@ -170,6 +172,7 @@ err_t pl_uart_setup(pl_uart_id_t id, const pl_uart_cfg_t *cfg)
     ctx->data_bits = cfg->data_bits;
     ctx->stop_bits = cfg->stop_bits;
     ctx->parity = cfg->parity;
+    ctx->brr_pclk = pclk;
     ctx->initialized = true;
 
     return ERR_OK;

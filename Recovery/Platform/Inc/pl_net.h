@@ -2,10 +2,9 @@
  * @file    pl_net.h
  * @brief   LwIP 适配边界：netif 注册/启停、IP 配置、NO_SYS=1 轮询
  *
- * 契约（改错静默致现场故障）：① 本头文件不得出现 LwIP 类型（只有
- * Platform/Src/pl_net_adapt.c 可包含 lwip 头文件）；② Flash 擦写期间不调用
- * pl_net_poll()，丢包由上层重传；③ MAC 地址在 pl_net_init() 前由 dev_eth_init()
- * 确定，此后不可改。
+ * 契约（改错静默致现场故障）：① 本头禁止 LwIP 类型；
+ * ② 仅 pl_net_adapt.c 可含 lwip 头；③ Flash 擦写期间不调 pl_net_poll；
+ * ④ MAC 在 init 前由 dev_eth_init 确定，不可改。
  * 详见 docs/02_HAL_BSP接口设计.md §6.2
  */
 

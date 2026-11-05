@@ -3,10 +3,8 @@
  * @brief   内部 Flash 读/4KB 扇区擦除/256B 页编程，带回读校验
  *
  * 契约（改错静默致现场故障）：① 只用 4KB 扇区擦除，禁用 32KB 块擦除；
- * ② 地址限 0x0000_0000~0x000F_7FFF，不碰系统区；③ 擦写全程关中断；
- * ④ 写入前目标区必须已擦除，本层不做读-改-写；⑤ 禁止在 ISR 中调用。
- * 架构：Flash 地址为 0x0000_0000 系（Code Flash 主映射），0x0800_0000 系为
- * alias region，禁止使用。
+ * ② 地址限主映射用户区，禁 0x0800_0000 别名；③ 擦写全程关中断；
+ * ④ 写入前目标区必须已擦除，不做读-改-写；⑤ 禁止在 ISR 中调用。
  * 详见 docs/02_HAL_BSP接口设计.md §2.1、docs/05_Flash分区与Bootloader.md §2
  */
 
@@ -43,7 +41,7 @@ err_t pl_flash_read(uint32_t addr, void *buf, uint32_t len);
 /**
  * @brief  擦除一个 4KB 扇区。
  * @param  addr  扇区地址，必须 4KB 对齐。
- * @return ERR_OK / ERR_PARAM / ERR_FLASH。
+ * @return ERR_OK / ERR_PARAM / ERR_FLASH / ERR_VERIFY（回读抽样非全 0xFF）。
  */
 err_t pl_flash_erase_sector(uint32_t addr);
 
@@ -51,7 +49,7 @@ err_t pl_flash_erase_sector(uint32_t addr);
  * @brief  擦除连续扇区。
  * @param  addr  起始地址，4KB 对齐。
  * @param  len   字节数，4KB 整数倍。
- * @return ERR_OK / ERR_PARAM / ERR_FLASH。
+ * @return ERR_OK / ERR_PARAM / ERR_FLASH / ERR_VERIFY。
  */
 err_t pl_flash_erase(uint32_t addr, uint32_t len);
 

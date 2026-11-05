@@ -11,13 +11,15 @@
 
 #include "ch32v4x7.h"
 #include "initcall.h"
-#include "pl_irq_internal.h"
+#include "pl_irq.h"
 
 #define FLASH_KEY1          (0x45670123U)
 #define FLASH_KEY2          (0xCDEF89ABU)
 #define FLASH_OP_TIMEOUT    (0x10000000U)
 #define FLASH_HALF_MASK     (0xFFFFU)
 #define FLASH_HALF_BITS     (16U)
+#define FLASH_BLANK_WORD    (0xFFFFFFFFU)   /**< 擦除后空白 word 的期望值 */
+#define FLASH_VERIFY_SAMPLES (3U)           /**< 每扇区回读抽样点数：首/中/末 */
 
 static bool is_range_valid(uint32_t addr, uint32_t len)
 {
@@ -54,6 +56,23 @@ static void flash_unlock(void)
 {
     FLASH->KEYR = FLASH_KEY1;
     FLASH->KEYR = FLASH_KEY2;
+}
+
+/* 擦除后回读抽样校验：首 word、中间 word、末 word 必须全为 0xFF（docs/02 §2.1） */
+static err_t verify_blank_samples(uint32_t addr)
+{
+    static const uint32_t s_offsets[FLASH_VERIFY_SAMPLES] = {
+        0U, (PL_FLASH_SECTOR_SIZE / 2U), (PL_FLASH_SECTOR_SIZE - 4U),
+    };
+    uint32_t i = 0U;
+
+    for (i = 0U; i < FLASH_VERIFY_SAMPLES; i++) {
+        if (*(const volatile uint32_t *)(addr + s_offsets[i]) != FLASH_BLANK_WORD) {
+            return ERR_VERIFY;
+        }
+    }
+
+    return ERR_OK;
 }
 
 void pl_flash_init(void)
@@ -109,6 +128,10 @@ err_t pl_flash_erase_sector(uint32_t addr)
     FLASH->CTLR &= ~FLASH_CTLR_PER;
     FLASH->CTLR |= FLASH_CTLR_LOCK;
     pl_irq_restore(irq_state);
+
+    if (ret == ERR_OK) {
+        ret = verify_blank_samples(addr);
+    }
 
     return ret;
 }

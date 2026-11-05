@@ -34,8 +34,34 @@
 #define PL_LOG_TX_RING          BOARD_UART_TX_RING
 #define PL_ASSERT_ENABLE        (1)
 
+/* 调试构建开关：缺省 0（量产口径：日志走 UART，RTT/SDI printf 关闭）；
+   调试口径在对应 target 的 defineList 显式加 APP_DEBUG_BUILD=1 启用 */
+#ifndef APP_DEBUG_BUILD
+#define APP_DEBUG_BUILD         (0)
+#endif
+
+/* 日志通道 sink：0=UART、1=RTT、2=BOTH；调试构建走 RTT，量产走 UART */
+#ifndef PL_LOG_SINK
+#define PL_LOG_SINK             ((APP_DEBUG_BUILD) ? (1) : (0))
+#endif
+
+/* SEGGER-RTT（docs/02 §9.3）：调试构建使能；控制块与缓冲放 .noinit，软件复位不丢 */
+#ifndef BOARD_RTT_ENABLE
+#define BOARD_RTT_ENABLE        ((APP_DEBUG_BUILD) ? (1) : (0))
+#endif
+#define BOARD_RTT_UP_SIZE       (1024U)
+#define BOARD_RTT_DOWN_SIZE     (0U)
+
+/* SDI printf（WCH-LinkE 调试通道，docs/02 §1.1）：调试构建使能；需 WCH-LinkE 固件 ≥2.10 */
+#ifndef BOARD_SDI_PRINTF_ENABLE
+#define BOARD_SDI_PRINTF_ENABLE ((APP_DEBUG_BUILD) ? (1) : (0))
+#endif
+
 /* 板级默认值 */
-#define BOARD_IWDG_TIMEOUT_MS   (2000U)
+/* IWDG 超时（docs/02 §1.4）：主循环单次迭代最坏阻塞 ≈2.2s（dev_eth_restart 内
+   PHY 自协商等待），5s 留 ≈2.3 倍余量；启动路径（dev_eth_start 3s 链路等待 +
+   失败自愈重建 2.2s）发生在 pl_iwdg_start() 之前，不受该超时约束（docs/02 §1.0）。 */
+#define BOARD_IWDG_TIMEOUT_MS   (5000U)
 #define BOARD_DI_DEBOUNCE_MS    (10U)
 #define BOARD_VDDA_MV           (3300U)
 #define DI_ACTIVE_LOW           (1)

@@ -1,10 +1,10 @@
 /**
  * @file    pl_eth.c
- * @brief   CH32V407 内置 MAC + 10M/100M PHY 驱动：时钟、PHY 自协商、描述符环、收发与链路
+ * @brief   CH32V407 内置 MAC 驱动：时钟、描述符环、DMA 收发与中断
  *
  * 契约见 pl_eth.h 文件头；本文件实现契约 ①②③④。
- * 寄存器语义与初值以 WCH EVT ch32v4x7_eth.c/h（V1.0.1）与
- * EVT/EXAM/ETH/NetLib/eth_driver.c 为准（寄存器直接编程，不依赖标准外设库）。
+ * PHY/SMI/链路轮询在 pl_eth_phy.c（接口见 pl_eth_internal.h）。
+ * 寄存器语义以 WCH EVT ch32v4x7_eth.c/h（V1.0.1）与 eth_driver.c 为准。
  * 详见 docs/02_HAL_BSP接口设计.md §6.1
  */
 
@@ -17,20 +17,11 @@
 #include "ch32v4x7.h"
 #include "ch32v4x7_rcc.h"
 #include "initcall.h"
+#include "pl_eth_internal.h"
 #include "pl_gpio.h"
-#include "pl_irq_internal.h"
+#include "pl_irq.h"
 #include "pl_log.h"
 #include "pl_tick.h"
-
-/* ---------------------------------------------------------------------------
- * 寄存器位定义（EVT ch32v4x7_eth.h 摘录，本文件私有）
- * ------------------------------------------------------------------------ */
-/* MACMIIAR：SMI 管理接口 */
-#define ETH_MACMIIAR_MB            (0x00000001U)   /* MII busy */
-#define ETH_MACMIIAR_MW            (0x00000002U)   /* MII write */
-#define ETH_MACMIIAR_CR_DIV102     (0x00000010U)   /* HCLK 150-200MHz */
-#define ETH_MACMIIAR_PA_MASK       (0x0000F800U)
-#define ETH_MACMIIAR_MR_MASK       (0x000007C0U)
 
 /* MACCR：MAC 配置 */
 #define ETH_MACCR_RE               (0x00000004U)   /* 接收使能 */
@@ -86,54 +77,9 @@
 #define ETH_DESC_RX_FL_MASK        (0x3FFF0000U)
 #define ETH_DESC_RX_FL_SHIFT       (16U)
 
-/* 内置 PHY 寄存器（页面 0 与状态页，见 EVT ch32v4x7_eth.h §PHY） */
-#define PHY_ADDR                   (0x01U)
-#define PHY_REG_BCR                (0x00U)         /* 基本控制 */
-#define PHY_REG_BSR                (0x01U)         /* 基本状态 */
-#define PHY_REG_ID1                (0x02U)         /* PHY 标识 1（预期 0x7371） */
-#define PHY_REG_ID2                (0x03U)         /* PHY 标识 2（预期 0x9011） */
-#define PHY_REG_STATUS             (0x1AU)         /* 内置 PHY 状态（速率/双工） */
-#define PHY_REG_INTERRUPT_IND      (0x1EU)         /* 中断指示：读即清 PHY 中断状态 */
-#define PHY_PAG_SEL                (0x1FU)         /* 页选择寄存器 */
-#define PHY_REG_PAGE0              (0x00U)
-#define PHY_REG_PAGE7              (0x07U)         /* LED/中断配置页 */
-#define PHY_LED_CTRL               (0x15U)         /* page7：LED 控制 */
-#define PHY_INTERRUPT_MASK         (0x13U)         /* page7：中断屏蔽/LED 使能 */
-#define PHY_BCR_RESET              (0x8000U)
-/* 软复位后 BCR 保持复位默认 0x3100（ANEN+速率+双工位），与官方驱动一致不再改写 */
-#define PHY_BSR_ANCOMPLETE         (0x0020U)
-#define PHY_BSR_LINKED             (0x0004U)
-#define PHY_BSR_INVALID            (0xFFFFU)       /* SMI 超时的读回值，不是合法状态 */
-#define PHY_STATUS_SPEED100        (0x0008U)
-#define PHY_STATUS_FULLDUPLEX      (0x0002U)
-/* page7 LED/中断位（照抄官方 eth_driver.c PHY_LEDCfg 语义） */
-#define PHY_LED_CTRL_MODE          ((uint16_t)0x0060U)    /* LED 模式：官方 |= 3<<5 */
-#define PHY_INT_MASK_LED_INV_DIS   ((uint16_t)0x0020U)    /* 官方 &= ~(1<<5) */
-#define PHY_INT_MASK_LED_ENABLE    ((uint16_t)0x0200U)    /* 官方 |= 1<<9（led_enable） */
-
-/* MAC 私有 PHY_CR（只写，读回恒 0）：bit30 = Powerdown（1=掉电）、bit31 = Rstn
-   （1=释放复位）。上电必须两相整字写入：先 0x00000000（上电+复位保持）、延时、
-   再 0x80000000（释放复位），与官方 EVT 驱动一致。 */
-#define PHY_CR_RESET_RELEASE       (0x80000000U)
-
-#define PHY_MII_TIMEOUT_LOOPS      (0x0004FFFFU)   /* 与 EVT PHY_WRITE_TO 同量级 */
-#define PHY_RESET_SETTLE_MS        (50U)           /* 软复位后盲等（官方从不读复位位：
-                                                     实测 200MHz 下复位位读回长期为 1
-                                                     的假象，轮询等待会误判失败） */
-#define PHY_ID1_EXPECTED           (0x7371U)       /* WCH 内置 PHY 标识 1 */
-#define PHY_ID2_EXPECTED           (0x9011U)       /* WCH 内置 PHY 标识 2 */
-#define PHY_POWER_UP_DELAY_MS      (2U)            /* PHY_CR 上电后到 SMI 可用 */
-#define PHY_AN_WAIT_MS             (2200U)         /* 自协商完成等待；超时不阻断 setup */
 #define HSE_STARTUP_LOOP           (0x6000U)       /* 与 pl_sys.c HSE_STARTUP_LOOP 同值 */
 #define ETHPLL_STARTUP_LOOP        (0x00100000U)   /* ETHPLL 锁定等待，@200MHz≈26ms */
-
 #define LINK_START_TIMEOUT_MS      (3000U)
-/* PHY 状态轮询最小间隔。实测：本内置 PHY 的 AN 需要 1.4~2s 完成；1kHz 连续 SMI
-   读 BSR/清中断会阻断 AN 推进（BSR 停在 0x7849、ANLPAR 停在 0x0001），5Hz 实测
-   AN 正常完成（官方 WCHNET 的 ETH_PHYLink 轮询约 1Hz）。故 PHY 状态轮询统一
-   节流到 5Hz：phy_init 的 AN 等待、pl_eth_start 的 3s 等待、pl_eth_poll_link
-   的周期轮询都用这个间隔。 */
-#define LINK_POLL_PERIOD_MS        (200U)
 
 typedef struct {
     volatile uint32_t status;               /**< 状态（含 own 位） */
@@ -155,7 +101,6 @@ static bool s_setup_done = false;
 static bool s_started = false;
 static eth_desc_t *s_tx_cur = &s_tx_desc[0];
 static eth_desc_t *s_rx_cur = &s_rx_desc[0];
-static uint32_t s_last_link_poll_ms = 0U;   /* 上次 PHY 状态轮询时刻（节流用） */
 
 /* 中断服务强符号（覆盖 startup_ch32v407.c 的 weak Default_Handler 别名）。
    必须带 interrupt("WCH-Interrupt-fast")：PFIC 以 VTF 跳转方式进入（不写 ra），
@@ -163,82 +108,15 @@ static uint32_t s_last_link_poll_ms = 0U;   /* 上次 PHY 状态轮询时刻（�
 void ETH_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
 void ETH_WKUP_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
 
-/* ---------------------------------------------------------------------------
- * SMI（PHY 管理接口）
- * ------------------------------------------------------------------------ */
-/* 事务基值：CR 固定 HCLK/102（200MHz → 1.96MHz，≤2.5MHz MII 上限） */
-static uint32_t smi_base(uint16_t reg)
+/* ---- 链路状态访问（供 pl_eth_phy.c 使用，所有权在本文件） ---- */
+bool pl_eth_state_setup_done(void)
 {
-    return ETH_MACMIIAR_CR_DIV102 |
-           (((uint32_t)PHY_ADDR << 11) & ETH_MACMIIAR_PA_MASK) |
-           (((uint32_t)reg << 6) & ETH_MACMIIAR_MR_MASK);
+    return s_setup_done;
 }
 
-static bool smi_wait_done(void)
+pl_eth_link_t pl_eth_state_link(void)
 {
-    uint32_t timeout = 0U;
-
-    while (((ETH->MACMIIAR & ETH_MACMIIAR_MB) != 0U) && (timeout < PHY_MII_TIMEOUT_LOOPS)) {
-        timeout++;
-    }
-
-    return (timeout < PHY_MII_TIMEOUT_LOOPS);
-}
-
-static uint16_t phy_read(uint16_t reg)
-{
-    ETH->MACMIIAR = smi_base(reg) | ETH_MACMIIAR_MB;
-    if (!smi_wait_done()) {
-        return PHY_BSR_INVALID;
-    }
-
-    return (uint16_t)ETH->MACMIIDR;
-}
-
-/* 先写 MACMIIDR 装数据，再写 MACMIIAR（含 MB）启动：置 MB 的写操作立即发起 SMI
-   帧，数据必须先就位，否则 PHY 收到的是上一次的残值。 */
-static bool phy_write(uint16_t reg, uint16_t value)
-{
-    ETH->MACMIIDR = (uint32_t)value;
-    ETH->MACMIIAR = smi_base(reg) | ETH_MACMIIAR_MW | ETH_MACMIIAR_MB;
-
-    return smi_wait_done();
-}
-
-/* ---------------------------------------------------------------------------
- * 链路状态
- * ------------------------------------------------------------------------ */
-/* PHY 状态轮询节流：距上次 read_link 不足 LINK_POLL_PERIOD_MS 时返回 false
-   （理由见 LINK_POLL_PERIOD_MS 注释）。 */
-static bool link_poll_due(void)
-{
-    uint32_t now = pl_tick_ms();
-
-    if ((int32_t)(now - s_last_link_poll_ms) < (int32_t)LINK_POLL_PERIOD_MS) {
-        return false;
-    }
-    s_last_link_poll_ms = now;
-    return true;
-}
-
-static pl_eth_link_t read_link(void)
-{
-    uint16_t bsr = phy_read(PHY_REG_BSR);
-    uint16_t stat = 0U;
-
-    if (bsr == PHY_BSR_INVALID) {
-        return PL_ETH_LINK_DOWN;    /* SMI 无响应（PHY 无时钟/掉电），不能当 link+AN 完成 */
-    }
-
-    if ((bsr & (PHY_BSR_LINKED | PHY_BSR_ANCOMPLETE)) != (PHY_BSR_LINKED | PHY_BSR_ANCOMPLETE)) {
-        return PL_ETH_LINK_DOWN;
-    }
-
-    stat = phy_read(PHY_REG_STATUS);
-    if ((stat & PHY_STATUS_SPEED100) != 0U) {
-        return ((stat & PHY_STATUS_FULLDUPLEX) != 0U) ? PL_ETH_LINK_100M_FD : PL_ETH_LINK_100M_HD;
-    }
-    return ((stat & PHY_STATUS_FULLDUPLEX) != 0U) ? PL_ETH_LINK_10M_FD : PL_ETH_LINK_10M_HD;
+    return s_link;
 }
 
 static void apply_link_to_mac(void)
@@ -255,9 +133,20 @@ static void apply_link_to_mac(void)
     ETH->MACCR = maccr;
 }
 
-/* ---------------------------------------------------------------------------
- * 初始化
- * ------------------------------------------------------------------------ */
+void pl_eth_state_set_link(pl_eth_link_t link)
+{
+    s_link = link;
+    apply_link_to_mac();
+}
+
+void pl_eth_state_notify_link(pl_eth_link_t link)
+{
+    if (s_link_cb != NULL) {
+        s_link_cb(link);
+    }
+}
+
+/* ---- 初始化 ---- */
 static err_t eth_clocks_on(void)
 {
     uint32_t loops = HSE_STARTUP_LOOP;
@@ -362,87 +251,6 @@ static void eth_hw_reset(void)
     ETH->MACMIIAR = ETH_MACMIIAR_CR_DIV102;
 }
 
-/* PHY 上电：PHY_CR 只写不可读（读回恒 0），必须两相整字写入，与官方
-   eth_driver.c ETH_Configuration() 一致：
-   ① 0x00000000：bit30=0 上电（清 Powerdown）、bit31=0 复位保持；
-   ② 0x80000000：bit31=1 释放复位，bit30 保持 0。
-   不能 &=/|= 拼位（读到 0 再写等于只做一相）。 */
-static void phy_power_on(void)
-{
-    ETH->PHY_CR = 0x00000000U;
-    pl_delay_ms(PHY_POWER_UP_DELAY_MS);
-    ETH->PHY_CR = PHY_CR_RESET_RELEASE;
-    pl_delay_ms(PHY_POWER_UP_DELAY_MS);
-}
-
-/* 内置 PHY 软复位 + 自协商。软复位后与官方一致「盲等」固定时长，不轮询复位位
-   （实测 200MHz 下 BCR 复位位读回长期为 1 的假象，官方驱动从不读复位位），
-   以 PHY ID 可读作为复位完成的判据。 */
-static err_t phy_init(void)
-{
-    uint32_t waited = 0U;
-    uint16_t bcr = PHY_BSR_INVALID;
-    uint16_t bsr = PHY_BSR_INVALID;
-
-    phy_power_on();
-    (void)phy_write(PHY_REG_BCR, PHY_BCR_RESET);
-    pl_delay_ms(PHY_RESET_SETTLE_MS);
-
-    if ((phy_read(PHY_REG_ID1) != PHY_ID1_EXPECTED) ||
-        (phy_read(PHY_REG_ID2) != PHY_ID2_EXPECTED)) {
-        pl_log(PL_LOG_ERR, "eth", "PHY no response");
-        return ERR_IO;
-    }
-    bcr = phy_read(PHY_REG_BCR);
-
-    pl_log(PL_LOG_INFO, "eth", "phy id %04x:%04x bcr %04x",
-           phy_read(PHY_REG_ID1), phy_read(PHY_REG_ID2), bcr);
-
-    /* 自协商：软复位后 BCR 保持复位默认 0x3100（ANEN+速率+双工位），与官方驱动
-       一致不再写 BCR——官方软复位后从不改 BCR、从不写 ANRESTART，AN 靠复位默认
-       自动完成。 */
-
-    /* page7 LED 配置：与官方 PHY_LEDCfg 一致——切 page7 → 0x15 |= 3<<5（LED
-       模式）、0x13 清 bit5、置 bit9（led_enable）→ 切回 page0，保证后续 BSR/BCR
-       读的仍是 page0（官方 PHY_LEDCfg 不回 page0，此处按工程惯例切回）。 */
-    {
-        uint16_t v = 0U;
-
-        (void)phy_write(PHY_PAG_SEL, PHY_REG_PAGE7);
-        v = phy_read(PHY_LED_CTRL);
-        (void)phy_write(PHY_LED_CTRL, (uint16_t)(v | PHY_LED_CTRL_MODE));
-        v = phy_read(PHY_INTERRUPT_MASK);
-        (void)phy_write(PHY_INTERRUPT_MASK,
-                        (uint16_t)((v & ~PHY_INT_MASK_LED_INV_DIS) | PHY_INT_MASK_LED_ENABLE));
-        (void)phy_write(PHY_PAG_SEL, PHY_REG_PAGE0);
-    }
-
-    /* 清 PHY 中断状态：官方 PHY_InterruptInit 结尾「写 page0 → 读 0x1E」。上电/
-       复位瞬间的 link-change 挂起中断不清掉，实测自协商会一直不推进（BSR 停在
-       0x7849、ANLPAR 停在 0x0001）；官方每次 ETH_PHYLink 轮询也重复此动作。
-       注意：只清中断，不使能官方 0x13 bit13 的链路灯中断——本工程 ISR 不处理
-       DMASR.PHYSR，使能后中断会不断重触发。 */
-    (void)phy_write(PHY_PAG_SEL, PHY_REG_PAGE0);
-    (void)phy_read(PHY_REG_INTERRUPT_IND);
-
-    /* 自协商完成等待：无网线/对端时不会完成，但它不是 setup 的失败条件 ——
-       MAC 先跑起来，链路由 pl_eth_poll_link() 持续轮询，插线后可自动恢复。
-       按 LINK_POLL_PERIOD_MS 步进读 BSR：高频（1kHz）读会阻断 AN 推进。 */
-    for (waited = 0U; waited < PHY_AN_WAIT_MS; waited += LINK_POLL_PERIOD_MS) {
-        bsr = phy_read(PHY_REG_BSR);
-        if ((bsr & PHY_BSR_ANCOMPLETE) != 0U) {
-            pl_log(PL_LOG_INFO, "eth", "an complete bsr %04x", bsr);
-            break;
-        }
-        pl_delay_ms(LINK_POLL_PERIOD_MS);
-    }
-    if (waited >= PHY_AN_WAIT_MS) {
-        pl_log(PL_LOG_WARN, "eth", "an pending bsr %04x (no link?)", bsr);
-    }
-
-    return ERR_OK;
-}
-
 static err_t dma_start(void)
 {
     uint32_t dmaomr = 0U;
@@ -470,8 +278,8 @@ static err_t dma_start(void)
     ETH->MACCR |= ETH_MACCR_RE;
     ETH->DMAOMR |= (ETH_DMAOMR_ST | ETH_DMAOMR_SR);
 
-    NVIC_SetPriority(ETH_IRQn, 0U);
-    NVIC_EnableIRQ(ETH_IRQn);
+    (void)pl_irq_set_priority((uint16_t)ETH_IRQn, PL_IRQ_PRIO_ETH);
+    (void)pl_irq_enable_irq((uint16_t)ETH_IRQn);
 
     return ERR_OK;
 }
@@ -506,7 +314,7 @@ err_t pl_eth_setup(const pl_eth_cfg_t *cfg)
                               ((uint32_t)s_mac[2] << 16) | ((uint32_t)s_mac[3] << 24));
 
     /* 内置 PHY 上电、软复位与自协商 */
-    err = phy_init();
+    err = pl_eth_phy_init();
     if (err != ERR_OK) {
         return err;
     }
@@ -523,6 +331,7 @@ err_t pl_eth_setup(const pl_eth_cfg_t *cfg)
 err_t pl_eth_start(void)
 {
     uint32_t t0 = 0U;
+    pl_eth_link_t link = PL_ETH_LINK_DOWN;
 
     if (!s_setup_done) {
         return ERR_STATE;
@@ -535,22 +344,22 @@ err_t pl_eth_start(void)
     s_started = true;
 
     /* 等待链路建立：3s 超时返回 ERR_TIMEOUT，MAC 保持运行供插线恢复。
-       按 LINK_POLL_PERIOD_MS 节流读 BSR（高频读会阻断 AN 推进）。 */
+       按 5Hz 节流读 BSR（高频读会阻断 AN 推进）。 */
     t0 = pl_tick_ms();
     while ((int32_t)(pl_tick_ms() - t0) < (int32_t)LINK_START_TIMEOUT_MS) {
-        if (!link_poll_due()) {
+        if (!pl_eth_phy_poll_due()) {
             pl_delay_ms(10U);
             continue;
         }
-        s_link = read_link();
-        if (s_link != PL_ETH_LINK_DOWN) {
-            apply_link_to_mac();
+        link = pl_eth_phy_read_link();
+        if (link != PL_ETH_LINK_DOWN) {
+            pl_eth_state_set_link(link);
             return ERR_OK;
         }
         pl_delay_ms(10U);
     }
 
-    s_link = PL_ETH_LINK_DOWN;
+    pl_eth_state_set_link(PL_ETH_LINK_DOWN);
     return ERR_TIMEOUT;
 }
 
@@ -560,7 +369,7 @@ err_t pl_eth_stop(void)
         return ERR_OK;
     }
 
-    NVIC_DisableIRQ(ETH_IRQn);
+    (void)pl_irq_disable_irq((uint16_t)ETH_IRQn);
     ETH->DMAOMR &= ~(ETH_DMAOMR_ST | ETH_DMAOMR_SR);
     ETH->MACCR &= ~(ETH_MACCR_TE | ETH_MACCR_RE);
     ETH->DMAIER = 0U;
@@ -579,7 +388,7 @@ err_t pl_eth_restart(void)
     err_t err = ERR_OK;
 
     (void)pl_eth_stop();
-    NVIC_DisableIRQ(ETH_IRQn);
+    (void)pl_irq_disable_irq((uint16_t)ETH_IRQn);
     s_started = false;
     s_setup_done = false;
     s_link = PL_ETH_LINK_DOWN;
@@ -750,37 +559,6 @@ err_t pl_eth_set_rx_cb(pl_eth_rx_cb_t cb, void *ctx)
     (void)ctx;
 
     return ERR_UNSUPPORTED;
-}
-
-void pl_eth_poll_link(void)
-{
-    pl_eth_link_t link = PL_ETH_LINK_DOWN;
-
-    if (!s_setup_done) {
-        return;                 /* MAC 时钟未使能（HSE 失效），不访问 PHY */
-    }
-
-    /* 节流到 5Hz：1kHz 高频 SMI 读 BSR/清中断会阻断 AN 推进（见 LINK_POLL_PERIOD_MS） */
-    if (!link_poll_due()) {
-        return;
-    }
-
-    link = read_link();
-
-    /* 官方 ETH_PHYLink 惯例：每次轮询「写 page0 → 读 0x1E」清 PHY 中断状态，
-       与 phy_init 的清中断同理由（挂起中断会阻塞自协商推进）。 */
-    (void)phy_write(PHY_PAG_SEL, PHY_REG_PAGE0);
-    (void)phy_read(PHY_REG_INTERRUPT_IND);
-
-    if (link == s_link) {
-        return;
-    }
-
-    s_link = link;
-    apply_link_to_mac();
-    if (s_link_cb != NULL) {
-        s_link_cb(link);
-    }
 }
 
 /* ---------------------------------------------------------------------------

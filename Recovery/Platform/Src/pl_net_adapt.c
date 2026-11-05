@@ -110,7 +110,7 @@ int32_t pl_net_adapt_create(const uint8_t mac[6], const uint8_t ip[4],
        空指针跳转复位。FreeRTOS 落地（NO_SYS=0）后改为 tcpip_input。 */
     if (netif_add(&s_netif, &ipaddr, &netmask, &gwaddr, NULL, ethernetif_init,
                   ethernet_input) == NULL) {
-        return -5;  /* ERR_NOMEM */
+        return PL_NET_ERR_NOMEM;
     }
     netif_set_default(&s_netif);
     netif_set_up(&s_netif);
@@ -173,7 +173,7 @@ int32_t pl_net_adapt_set_ip(const uint8_t ip[4], const uint8_t mask[4], const ui
     ip4_addr_t gwaddr = {0};
 
     if (!s_created) {
-        return -9;  /* ERR_STATE */
+        return PL_NET_ERR_STATE;
     }
 
     IP4_ADDR(&ipaddr, ip[0], ip[1], ip[2], ip[3]);
@@ -187,7 +187,7 @@ int32_t pl_net_adapt_set_ip(const uint8_t ip[4], const uint8_t mask[4], const ui
 int32_t pl_net_adapt_get_ip(uint8_t ip[4], uint8_t mask[4], uint8_t gw[4])
 {
     if (!s_created) {
-        return -9;  /* ERR_STATE */
+        return PL_NET_ERR_STATE;
     }
 
     ip[0] = (uint8_t)(ip4_addr_get_u32(ip_2_ip4(&s_netif.ip_addr)) & 0xFFU);

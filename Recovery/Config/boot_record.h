@@ -3,7 +3,7 @@
  * @brief   BOOTMETA / PARAM 双份记录的常量与二进制布局（本阶段不实现读写）
  *
  * 契约（改错静默致现场故障）：① 记录布局与 docs/05 §5.2、§5.3 逐字节一致；
- * ② CRC 覆盖 crc32 字段之前的全部字节，按 crc32_words_be() 计算；
+ * ② 记录 CRC 用 crc32_words_be() 口径；
  * ③ 两份记录 A/B 轮换，禁止擦除当前活动副本。
  * 详见 docs/05_Flash分区与Bootloader.md §5
  */
@@ -66,7 +66,7 @@ typedef struct __attribute__((packed)) {
     uint16_t last_error;        /**< 0x82 最近一次内部错误码 */
     uint8_t reserved[24];       /**< 0x84 保留，写 0 */
     uint32_t crc32;             /**< 0x9C 覆盖 0x00..0x9B */
-} boot_meta_t;
+} dev_bootmeta_t;
 
 typedef struct __attribute__((packed)) {
     uint32_t magic;             /**< 0x00 固定 0x41524150 */

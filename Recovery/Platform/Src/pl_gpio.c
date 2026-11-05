@@ -12,7 +12,7 @@
 #include "ch32v4x7.h"
 #include "ch32v4x7_rcc.h"
 #include "initcall.h"
-#include "pl_irq_internal.h"
+#include "pl_irq.h"
 
 #define GPIO_PIN_MAX        (16U)
 #define GPIO_NIBBLE_MASK    (0x0FU)
@@ -23,12 +23,12 @@ typedef struct {
     uint8_t pin;    /**< 0..15 */
 } gpio_pin_ref_t;
 
-/* 12 个悬空脚；见 docs/00_主控板硬件详情.md §4 与 docs/02 §3.1 约束 5 */
+/* 11 个悬空脚；见 docs/00_主控板硬件详情.md §4 与 docs/02 §3.1 约束 5 */
 static const gpio_pin_ref_t s_reserved_pins[] = {
     {PL_PORT_C, 13U}, {PL_PORT_C, 14U}, {PL_PORT_C, 15U},
     {PL_PORT_B, 0U},  {PL_PORT_B, 1U},  {PL_PORT_D, 8U},
     {PL_PORT_A, 11U}, {PL_PORT_A, 12U}, {PL_PORT_E, 10U},
-    {PL_PORT_E, 11U}, {PL_PORT_B, 7U},  {PL_PORT_E, 1U},
+    {PL_PORT_E, 11U}, {PL_PORT_B, 7U},
 };
 
 static GPIO_TypeDef *const s_gpio[PL_PORT_MAX] = {GPIOA, GPIOB, GPIOC, GPIOD, GPIOE};
