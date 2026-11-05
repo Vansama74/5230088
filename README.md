@@ -87,13 +87,13 @@ python3 tool/check_sync.py --diff     # 漂移文件附 unified diff
 - 配置：分区表、引脚、板级默认值、版本号；`docs/05`、`docs/06` 的常量已落成 `Config/boot_record.h`、`Config/iap_proto.h`。
 - 链接：`Compiler/{boot,recovery,app}.ld` 由 `Config/flash_map.h` + `Compiler/flash_map.ld.in` 预处理生成。
 
-尚未实现（后续阶段）：App 业务、FreeRTOS、完整 IAP 协议、boot 的决策/安装/回滚/跳转、recovery 的收包与 Staging 写入。`Application/Inc`、`tool/` 里的打包脚本目前只有占位。
+尚未实现（后续阶段）：App 业务（协议/通道框架，docs/01 §9.2）、完整 IAP 协议、boot 的决策/安装/回滚/跳转、recovery 的收包与 Staging 写入；`tool/` 的 OTA 打包脚本（`pack_ota.py`）尚未落地。
 
 **App 工程已落地网口最小闭环（2026-10-27；2026-11-03 lwIP 2.2.1 重构并上板验证 ping 通；同日完成第一阶段深度审计与修复）**：内置 MAC+PHY 驱动
 （`Platform/Src/pl_eth.c`，逐项对齐官方 EVT `eth_driver.c`；审计修正 MMC 中断掩码值、
 TX FIFO 冲洗、TBUS 唤醒发送轮询 3 处偏离官方基线的缺陷，删除描述符数量死配置字段）、
 LwIP 2.2.1 NO_SYS=1 轮询适配（`Platform/Src/pl_net.c` / `pl_net_adapt.c`）、板级策略
-（`Device/Src/dev_eth.c`），静态 IP 192.168.114.200/24（网关 192.168.114.1），可响应 ping
+（`Device/Common/Network/Src/dev_eth.c`），静态 IP 192.168.114.200/24（网关 192.168.114.1），可响应 ping
 （2026-11-03 实测 56B/32B/1472B 及 100 包加压全通 0% 丢包，动态 ARP 任意对端可达，
 HSE 扰动→网口自动重建→链路恢复路径上板验证通过）。
 **2026-11-03 第二阶段**：网口板级已同步到 **Recovery**（与 App 逐字节一致并上板 ping
@@ -101,6 +101,24 @@ HSE 扰动→网口自动重建→链路恢复路径上板验证通过）。
 **Bootloader 按设计不编入网口**（docs/05 §6.1，boot 只走 USART1）。两工程网口缺位差异
 由 `tool/check_sync.py` 白名单豁免（docs/04 §5.6）。
 （docs/02 §6.3 的 `dev_param` MAC 优先逻辑待 dev_param 落地，当前 MAC 一律由 MCU UID 派生。）
+
+**App 工程 RTOS 骨架已落地（2026-11-04）**：FreeRTOS V10.4.6（WCH EVT CH32V407 例程
+移植改版 port：无 mtime、SysTick 节拍、SW 上下文切换）+ CMSIS-RTOS V2 包装（3833024
+同款，RISC-V shim 适配），目录 `App/ThirdParty/FreeRTOS/`（仅 App 编入，boot/recovery
+保持裸机，check_sync 白名单豁免）。两级 initcall（hw 在 main、sw 在 init_task）+
+`init_task → 临时兼容任务` 启动编排；SysTick 节拍与 HSE 时钟变化联动（`pl_sys_clk_change_register`
+回调重算 CMP，tick 恒 1kHz）；`pl_delay_ms` 调度器运行后让出。上板验收（2026-11-04）：
+横幅单次、200MHz/CSS on、ping 56B/1472B 各 5/5、IWDG 5000ms 独立复位实证、10s 节拍
+打点 delta 恒 10000/10000、HSE 注入/自发失振期间 180MHz 兜底下 tick 仍 1kHz（±0.05%）、
+恢复后仍 1kHz、无复位循环。任务拆分（网络任务/周期维护任务）属下一阶段（docs/01 §9）。
+详见 docs/01 §8、docs/02 §12.10、docs/04 §5.3。
+
+**App 板载 LED 封装已落地（2026-11-05）**：`Device/Common/Led/{Inc,Src}/dev_led.{h,c}`
+（App 独有，boot/recovery 维持裸机主循环直驱，共源收口待用户裁决，check_sync 白名单
+豁免）：模式表 `OFF/SOLID/BLINK_500MS/BLINK_2S/HEARTBEAT_1S`，app 阶段 STAT 常亮、
+RUN 1s 心跳；模式在 init_task 一次性段设置、翻转由 compat_task 循环体的
+`dev_led_poll()` 驱动（存活语义：任务卡死即停闪）。上板验证：三态时序与停闪语义
+逐项通过。详见 docs/02 §3.2、docs/01 §9.4。
 
 设备头使用 WCH 官方 EVT（三个工程各自的 `ThirdParty/CH32V407_EVT/`，`ch32v4x7.h` V1.0.3），来源与待验证项见 `docs/04` §14。
 
@@ -110,7 +128,7 @@ HSE 扰动→网口自动重建→链路恢复路径上板验证通过）。
 
 | 项 | 值 |
 |---|---|
-| MCU | CH32V407VET6，LQFP-100，RV32IMABCV-X，最高 200MHz |
+| MCU | CH32V407VET6，LQFP-100，青稞 RISC-V3V（构建口径 `rv32imac`，无 F 扩展，见 `docs/04` §1.2），最高 200MHz |
 | Flash | 992KB = 512KB 零等待 + 480KB 非零等待；扇区 4KB、页 256B |
 | SRAM | 200KB，零等待，无 CCM |
 | 主时钟 | X1 25MHz 无源晶振 → PLL → 200MHz；无 32.768kHz 晶振 |
@@ -127,7 +145,7 @@ HSE 扰动→网口自动重建→链路恢复路径上板验证通过）。
 | 版本行 | `riscv-wch-elf-gcc (xPack GNU RISC-V Embedded GCC x86_64) 12.2.0` |
 | 备选编译器 | `.../Toolchain/RISC-V Embedded GCC15/bin/riscv32-wch-elf-gcc`，`15.2.0`（目录名同样含空格，需另建软链） |
 | 调试器 | `/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/openocd`，`0.11.0+dev-snapshot (2026-06-17-10:33)` |
-| 目标架构 | `-march=rv32imafc -mabi=ilp32f` |
+| 目标架构 | `-march=rv32imac -mabi=ilp32`（芯片无 F 扩展，禁用 `rv32imafc`/`ilp32f`，见 `docs/04` §1.2） |
 
 **工具链目录名含空格，必须走无空格软链**：
 

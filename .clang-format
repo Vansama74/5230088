@@ -1,10 +1,61 @@
+# =============================================================================
+# 5230088 代码格式化配置（仓库根一份，App/Bootloader/Recovery 三工程就近继承）
+#
+# 依据：
+#   docs/03_编码与注释规范.md §3「格式」表格
+#   docs/03_编码与注释规范.md §14.7「与 3833024 的格式条款对照结论（裁决）」
+#
+# 用法：
+#   Cursor 编辑器 Shift+Alt+F（格式化文档，由 clangd 读取本文件）
+#   clang-format -i <file>（批量前先确认，会改动源码）
+# =============================================================================
+
+Language: Cpp
 BasedOnStyle: Microsoft
+
+# ---- 缩进与行宽：docs/03 §3「4 空格、禁止 Tab、行宽 ≤120」 ----
 IndentWidth: 4
 TabWidth: 4
 UseTab: Never
-BreakBeforeBraces: Linux
 ColumnLimit: 120
+
+# ---- 大括号：docs/03 §3「Allman（左括号独占一行）」 ----
+# 原值 Linux 只把函数左括号换行，if/for 仍与条件同行，与规定不符。
+BreakBeforeBraces: Allman
+
+# ---- 指针：docs/03 §3「uint8_t *p（星号靠变量）」 ----
 PointerAlignment: Right
-AllowShortFunctionsOnASingleLine: Empty
+
+# ---- 短语句：docs/03 §14.7 裁决「禁止单行 if/for/块」 ----
+AllowShortFunctionsOnASingleLine: None
 AllowShortIfStatementsOnASingleLine: Never
-SortIncludes: true
+AllowShortBlocksOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+
+# ---- 空行与文件末尾：docs/03 §3「文件末尾单个换行，无多余空行」 ----
+MaxEmptyLinesToKeep: 1
+InsertNewlineAtEOF: true
+
+# ---- switch：case 与 switch 同列（Microsoft/VS 观感；文档未规定） ----
+IndentCaseLabels: false
+
+# ---- include ----
+# 组内按字母序排序（docs/03 §3「include 顺序 ... clang-format 自动」）。
+# IncludeBlocks 用 Preserve：保留人工写的分组空行。
+# 未能启用 Regroup：docs/03 正文顺序（本模块头→标准库→Kernel→Platform→Device→其它）
+# 与 §13.2 示例（board_*.h 与 pl_*.h 同组）不一致，Regroup 会与示例冲突并大范围移动 include。
+SortIncludes: CaseSensitive
+IncludeBlocks: Preserve
+
+# ---- 对齐 ----
+# 宏列对齐：docs/03 §3 已采纳（裁决 2，AlignConsecutiveMacros）；现有 Config 头已手工对齐，开启后可保留观感。
+AlignConsecutiveMacros: Consecutive
+# 赋值/声明列对齐：docs/03 §3 不采纳（裁决 2）；现有代码未使用，保持关闭。
+AlignConsecutiveAssignments: None
+AlignConsecutiveDeclarations: None
+# 宏续行反斜杠紧跟内容；Right 会把 \ 推到第 119 列。
+AlignEscapedNewlines: Left
+
+# ---- 注释：不自动重排 ----
+# docs/03 §4 要求文件头 ≤10 行、@param 手工对齐，重排会破坏版式。
+ReflowComments: Never

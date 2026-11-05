@@ -283,14 +283,14 @@ typedef struct __attribute__((packed)) {
 boot_main()
   → pl_sys_init()                  // 时钟、Flash 等待
   → pl_sys_reset_cause()           // 必须在清复位标志之前
-  → pl_gpio_init()                 // 全部引脚复位默认；RUN 灯可闪
+  → pl_gpio_init()                 // 全部引脚复位默认；STAT 灯可闪（500ms 周期，docs/02 §3.2）
   → initcall_run(.hw_initcall)     // pl_flash/pl_crc/pl_rtc_bkp/pl_iwdg_init/dev_bootmeta_init/dev_param_init
-  → pl_iwdg_start()
+  → pl_iwdg_start()                // [待接入] boot 无网口、无长阻塞，initcall 后立即启动安全
   → boot_decide()
   → 安装 / 回滚 / 跳转
 ```
 
-顺序与 `docs/02_HAL_BSP接口设计.md` §1.0 的 boot 列一致：`pl_sys_init` → `pl_gpio_init` → `initcall_run(.hw_initcall)` → `pl_iwdg_start` → `boot_decide`。Bootloader 不启动 RTOS、不初始化 ETH/LwIP、不写日志到网络；日志只走 USART1。
+顺序与 `docs/02_HAL_BSP接口设计.md` §1.0 的 boot 列一致：`pl_sys_init` → `pl_gpio_init` → `initcall_run(.hw_initcall)` → `pl_iwdg_start` → `boot_decide`。Bootloader 不启动 RTOS、不初始化 ETH/LwIP、不写日志到网络；日志只走 USART1。`pl_iwdg` 模块已落地（App 已接入并上板验证）；boot/recovery 接入为待实施项。
 
 ### 6.2 启动判定树
 
@@ -615,17 +615,17 @@ App:       3s + 自检 → app_ota_confirm() → fail_count=0、APP_UNCONFIRMED=
 |---|---|
 | 实例 | 片内独立看门狗（无外部看门狗芯片） |
 | 时钟源 | LSI ≈ 40kHz（无 32.768kHz 晶振） |
-| 超时 | 默认 2000ms（`BOARD_IWDG_TIMEOUT_MS`，范围 500~10000ms） |
-| 启动 | Bootloader 初始化后立即启动；启动后不可关闭，只能复位 |
-| 运行中改超时 | **待实测**；若允许，App 初始化完成后改为 2000ms，Bootloader 跳转前改为 4000ms |
+| 超时 | 默认 5000ms（`BOARD_IWDG_TIMEOUT_MS`，2026-11-04 落地：主循环单次迭代最坏阻塞 ≈2.2s，5s 留 ≈2.3 倍余量；推导见 `Config/board_config.h` 注释与 docs/02 §1.4） |
+| 启动 | app：网口 bring-up（`dev_eth_start()` + 失败自愈重建）之后启动——裸机阶段在主循环前（已落地）；RTOS 骨架阶段在 `compat_task` 首轮（该任务创建于 bring-up 之后，窗口语义等价，2026-11-04 上板验证）；Bootloader 规划为初始化后立即启动（无网口、无长阻塞）[待接入]；启动后不可关闭，只能复位 |
+| 运行中改超时 | 不允许：启动后预分频/重载锁定（`pl_iwdg_config()` 返回 `ERR_STATE`，与数据手册一致） |
 
 **喂狗点**
 
 | 目标 | 喂狗点 | 最大间隔 |
 |---|---|---|
-| Bootloader | 每次扇区擦除后、每 4KB 拷贝后、CRC 前后、跳转前 | 单扇区最坏 ≈ 290ms |
-| Recovery | 主循环每轮；0x04 擦除每扇区之间；0x05 每帧写入后 | 单帧最坏 4×15ms = 60ms |
-| App | `dev_wdg_poll()`：所有任务签到新鲜才喂 | 500ms 签到窗口 |
+| Bootloader | 每次扇区擦除后、每 4KB 拷贝后、CRC 前后、跳转前 [待接入] | 单扇区最坏 ≈ 290ms |
+| Recovery | 主循环每轮；0x04 擦除每扇区之间；0x05 每帧写入后 [待接入] | 单帧最坏 4×15ms = 60ms |
+| App | 裸机阶段：主循环每轮 `pl_iwdg_feed()`（2026-11-04 已被 RTOS 骨架取代）；RTOS 骨架阶段：`compat_task`（最低优先级用户任务）每轮 `pl_iwdg_feed()`（已落地 2026-11-04，上板实测：运行中停喂 5s 内复位、`IWDGRSTF=1`）；任务拆分后 `dev_wdg_poll()` 所有任务签到新鲜才喂 [待实施] | 裸机 < 2.2s；RTOS 骨架 < 2.2s；RTOS 正式 500ms 签到窗口 |
 
 **未确认启动计数落盘（D6）**
 

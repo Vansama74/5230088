@@ -60,6 +60,8 @@ typedef enum {
 
 表中网络、模拟、SPI 模块仅在该目标编入时注册；boot 目标不注册 `pl_eth_init`、`pl_net_init` 及模拟/SPI 模块。
 
+sw 段当前仅落地 `sw_app`（`.sw_initcall.3`）；RTOS 落地后按五级展开（`sw_pre/pl/dev/app/post` 与 `sw_board_init()`，docs/01 §8.2）。
+
 初始化函数必须幂等：重复调用返回 `ERR_OK` 且不重复配置硬件。被依赖模块在依赖者内部按需先初始化，不依赖链接顺序。
 
 注册到 initcall 的函数签名固定为 `void fn(void)`。需要参数或需要返回错误的初始化另设 `err_t fn_setup(...)`，由 `fn` 内部以默认参数调用，或由上层显式调用；`fn` 内部记录失败状态，后续 API 返回 `ERR_STATE`。
@@ -74,10 +76,26 @@ typedef enum {
 |---|---|---|---|
 | 1 | `pl_sys_init()`、`pl_gpio_init()` | 同 boot | 同 boot |
 | 2 | `initcall_run(.hw_initcall)` | 同 boot | 同 boot |
-| 3 | `pl_iwdg_start()` | `pl_iwdg_start()` | `pl_iwdg_start()` |
-| 4 | `boot_decide()` | `dev_eth_start()`（`pl_eth_start` + `pl_net_up`）、`rec_iap_init()` | `osKernelInitialize()` → `osKernelStart()` |
-| 5 | `boot_install_from_staging()` / `boot_restore_golden()` | `for(;;)`：`rec_iap_poll()`、`pl_net_poll()`、`dev_eth_poll_link()`（`pl_iwdg_feed()` 待 IWDG 落地后加入） | `init_task`：`dev_eth_start()`、`sw_board_init()`、`app_ota_init()`、`dev_wdg_init()`、自检 |
-| 6 | `boot_jump_to_app()` | 不返回 | `osThreadExit()` |
+| 3 | `pl_iwdg_start()` [待接入] | `pl_iwdg_start()` [待接入] | 裸机：见下注（网口 bring-up 之后） |
+| 4 | `boot_decide()` | `dev_eth_start()`（`pl_eth_start` + `pl_net_up`）、`rec_iap_init()` | `osKernelInitialize()` → 创建 `init_task`（静态 TCB/栈）→ `taskDISABLE_INTERRUPTS()` → `osKernelStart()` |
+| 5 | `boot_install_from_staging()` / `boot_restore_golden()` | `for(;;)`：`rec_iap_poll()`、`pl_net_poll()`、`dev_eth_poll_link()`（`pl_iwdg_feed()` 待 IWDG 接入后加入） | `init_task`：`app_rtos_setup()`（延时委托）→ `dev_eth_start()` → `initcall_run(.sw_initcall)` → 创建 `compat_task` → `osThreadExit()` |
+| 6 | `boot_jump_to_app()` | 不返回 | `compat_task`（临时兼容任务，osPriorityNormal）：`pl_iwdg_start()`（首轮）→ `for(;;)` 每 1 tick：喂狗、`pl_log_poll`、`pl_sys_clk_service`、网口轮询/链路/重建、LED 心跳、10s 节拍核验（§12.10 打点） |
+
+> **app RTOS 骨架（已落地，2026-11-04）实际顺序与上表一致**。与裸机版的两处差异：
+> ① `pl_iwdg_start()` 从「主循环前」移到 `compat_task` 首轮——该任务创建于网口
+> bring-up 之后，窗口语义等价（启动路径最长阻塞 ≈5.2s 期间看门狗未启动，不被误杀）；
+> 喂狗在 compat 任务每轮执行，该任务即系统最低优先级用户任务（与 3833024
+> 「最低优先级周期任务喂狗」一致，保留主路径卡死→停喂→复位的裸机等价语义）。
+> ② 主循环 1ms 忙等改为 `osDelay(1)` 让出（`pl_delay_ms` 委托化，§1.2）。
+> 阶段 4 的 `taskDISABLE_INTERRUPTS()` 原因见 §12.10（启动 CSR 差异分析）。
+
+> **app 裸机阶段（历史记录，2026-11-04 起已被 RTOS 骨架取代，见上表第 4–6 行注）实际顺序**：`dev_eth_start()`（bring-up 失败——含
+> `ERR_TIMEOUT`——即调 `app_eth_rebuild()` 进入 5s 非阻塞重试）→ `pl_iwdg_start()` →
+> 主循环每轮 `pl_iwdg_feed()`。`pl_iwdg_start()` 放在网口 bring-up 之后的原因：启动路径
+> 最长阻塞 ≈5.2s（3s 链路等待 + 2.2s PHY 自协商重建）超过 5s 看门狗窗口
+> （`BOARD_IWDG_TIMEOUT_MS`），提前启动会被误杀；主循环单次迭代最坏阻塞 ≈2.2s < 5s，
+> HSE 停振期间主循环在 HSI 下照常运行、喂狗不中断，不会形成复位循环。boot/recovery
+> 的 `pl_iwdg_start()` 待接入（本轮仅 App 接入并上板验证，§1.4）。
 
 阶段 4–6 的判定条件与状态迁移见 `docs/05_Flash分区与Bootloader.md`；IAP 收发见 `docs/06_远程升级协议.md`。
 
@@ -116,10 +134,18 @@ void            pl_sys_uid(uint8_t out[12]);  /* 96 位唯一 ID，小端字节�
 void            pl_sys_reset(void);           /* 软件复位，不返回 */
 void            pl_sys_jump(uint32_t entry);  /* 关中断、停外设后跳转，不返回 */
 void            pl_sys_deinit(void);          /* 关闭本工程使能的外设时钟与中断 */
+err_t           pl_sys_clk_change_register(pl_sys_clk_cb_t cb); /* 时钟变化回调（单槽）；
+                                                     cb(old_hz, new_hz) 在 pl_sys_clk_service()
+                                                     内、pl_tick_reconfig() 之后同步执行
+                                                     （任务上下文、中断开启、非 ISR/NMI）。
+                                                     RTOS 接入后 App 用它重算 SysTick CMP，
+                                                     保持 RTOS tick 恒 1kHz（§12.10）。
+                                                     boot/recovery 不使用 */
 ```
 
 事件位（`pl_sys_clk_events_take()` 返回，可组合）：`PL_SYS_EV_HSE_LOST`（进入失效态）、
-`PL_SYS_EV_HSE_RECOVERED`（恢复 200MHz）、`PL_SYS_EV_CLK_CHANGED`（实际频率变化）。
+`PL_SYS_EV_HSE_RECOVERED`（恢复 200MHz）、`PL_SYS_EV_CLK_CHANGED`（实际频率变化）、
+`PL_SYS_EV_CSS_TRIGGERED`（CSS 硬件兜底触发，NMI 上报计数，2026-11-04 起）。
 应用取到事件后必须**先**按新 PCLK 重配 UART 波特率、再打日志；恢复事件还要重建网口。
 
 **时钟树**
@@ -135,16 +161,20 @@ void            pl_sys_deinit(void);          /* 关闭本工程使能的外设�
 | Flash 等待周期 | SCKMOD = SYSPLL/2 | 已实现（配后立即上锁） |
 | ETH PLL | OSC_IN(HSE) → ETH PLL → /5 → ETH PHY | 已实现（`pl_eth.c`：`eth_clocks_on()` 先关再置 `ETHPLLON`、等 `ETHPLLRDY`；只由 HSE 驱动，HSE 停振则 PHY 无时钟） |
 | 运行中停振 | 检测：TIM6 1ms 回调、100ms 节流；处理：主循环 `pl_sys_clk_service()` | 已实现（2026-10-28 改版）：**接受硬件实际频率自适应 + 周期重试 HSE + 恢复后重建 ETHPLL/PHY**，不再与硬件兜底抢写 |
+| CSS（时钟安全系统） | `CTLR.CSSON=1`（HSE/PLL 稳定后由 `pl_sys.c` 置位）；HSE 故障→硬件切 HSI 并关 HSE/PLL→置 `INTR.CSSF`→NMI | 已实现（2026-11-04，仅 App）：RM §3.3.6 语义，NMI 处理与恢复协同见下文；注入实测 3 次验证 |
 
 `pl_sys_init()` 顺序（2026-10-28 起按 EVT 顺序重写，解决烧录残留下 CFGR0 写保护造成的"假成功"）：使能 HSE → **SW=HSI 等 SWS=HSI**（无论上电默认还是残留 SW=PLL 都先落回 HSI）→ **PLLON=0 等 PLLRDY=0**（解除 CFGR0.PLLSRC/PLLMULL 写保护；PLLON=1 期间写这两组位静默失败，PLLRDY 来自旧 PLL 会误判为配置成功）→ 配置 CFGR0（PLLSRC=HSE、PLLMULL16）与 CFGR2（SYSPLLSRC=PLL 档、SYSPLLDIV1）→ 等 HSERDY → PLLON=1 等 PLLRDY → Flash SCKMOD=SYSPLL/2（先于 HCLK 提升）→ **HPRE=2**（先于 SW=PLL 恢复 2 分频，避免瞬态 400MHz HCLK）→ SYSPLL_GATE=1 → SW=PLL 等 **SWS==RCC_SWS_PLL**（状态位值 0x8，不是写入值 RCC_SW_PLL=0x2）→ 更新 `SystemCoreClock`。任一环节失败走兜底：SYSCLK 直连 HSI（SW=HSI）、关 PLL、把 SYSPLL 输入 mux 修回 **HSI 派生档**（SYSPLLSRC=PLL 档 + CFGR0.PLLSRC=HSI）并恢复 AHB/APB 1 分频，保证 HCLK=SYSCLK=HSI、时基一致；`pl_sys_last_error()` 返回 `ERR_IO`，`pl_sys_clk_hz()` 返回实际频率。
+
+**boot/recovery 的 pl_sys 精简版**（2026-11-04 修正，与 app 版的差异）：不编入运行中停振自适应与 HSE 重试恢复（`pl_sys_clk_service()` 系列仅 app 有），也不做烧录残留处理（boot/recovery 由复位默认态 SW=HSI 进入，无需先落回 HSI 的预置）。核心建立顺序与上文一致：使能 HSE 等 HSERDY → 配 CFGR0（PLLSRC=HSE、PLLMULL16）与 CFGR2（SYSPLLSRC=PLL 档、SYSPLLDIV1）→ PLLON=1 等 PLLRDY → Flash SCKMOD=SYSPLL/2 → **HPRE=÷2 晚设（先于 SW=PLL）** → SYSPLL_GATE=1 → SW=PLL 等 **SWS==RCC_SWS_PLL**；兜底为 SW=HSI 等 SWS=HSI + 关 PLL + 恢复 AHB/APB 1 分频（HCLK=SYSCLK=HSI=20MHz）。2026-11-04 修复前该版本存在 SWS 判定误用写入值 `RCC_SW_PLL`(0x2)（与状态位 0x8 恒不等，必超时走兜底）且 HPRE 早设、兜底未恢复分频的缺陷——实际 HCLK=HSI/2=10MHz 而软件按 20MHz 记录，串口实际 57600、tick 漂移（boot LED_STAT 实测 ≈54ms 而非 500ms）；修复后 200MHz 路径与 HSI 兜底路径的软硬件时钟认知一致（上板寄存器级验证：CFGR0=0x2019008A 即 SWS=PLL/PLLSRC=HSE/PLLMULL16/HPRE=÷2，串口 115200、tick 实测 1kHz）。注意 boot/recovery 无运行中停振处理：若 HSE 在运行中停振，硬件自动兜底到 PLL-from-HSI（本板实测 180MHz 态，见下行），boot/recovery 不会自动恢复——该场景的恢复是 app 独有能力。
 
 **运行中停振检测、自适应与恢复**（2026-10-28 改版，替代原「ISR 内强压 HSI」实现）：旧实现在检出后每 100ms 把 CFGR0 压回 20MHz，与芯片自身的 HSE 失效兜底抢写——实测 CFGR0 在 `0x2020000A`（硬件 180MHz）与 `0x20200000`（固件 20MHz）之间来回切换，串口与定时全错。新实现分三层：
 
 1. **检测（TIM6 1ms 回调，100ms 节流，ISR）**：只读寄存器、只置标志，不改任何时钟寄存器、不打日志。正常态（`s_state==SYS_CLK_HSE_PLL`）判据为「HSE 路径不健康 或 `SWS!=PLL`」，HSE 路径健康 = `HSEON==1 && HSERDY==1 && CFGR0.PLLSRC==HSE && CFGR2.SYSPLLSRC==PLL 档`（实测停振时硬件会同时清 `HSEON`、清 `HSERDY` 并把 PLL 输入切到 HSI）。自适应态判据为「时钟状态非法」或「时钟树签名（CFGR0 时钟字段 + CFGR2 SYSPLL 字段 + CTLR HSE/PLL 就绪位）与已采纳值不一致」。首次命中**立即**锁存 `s_hse_lost`、记录 `s_lost_ms` 并置 `s_service_req`（现场实测：CPU 恢复运行后 9ms 内锁存，落在同一个 100ms 周期内）。
 2. **自适应（主循环 `pl_sys_clk_service()`）**：检出后先给硬件 150ms 落定宽限（实测兜底在数个周期内完成），随后**读取实际状态并按寄存器解码频率**：由 `CFGR0.PLLSRC/PLLMULL/HPRE/PPRE1/PPRE2` 与 `CFGR2.SYSPLLSRC/SYSPLLDIV` 计算 `HCLK/PCLK1/PCLK2`（PLLMULL 为半档编码：编码 12=×16、16=×18，见 `k_pll_mull_x2`），更新 `s_sysclk_hz`/`s_pclk*_hz`/`SystemCoreClock` 并立即 `pl_tick_reconfig()`，**不写 CFGR0/CTLR**。现场兜底态为 `CTLR=0x03006083`、`CFGR0=0x2020000A`（PLLSRC=HSI、PLLMULL=×18、HPRE=÷1）、`CFGR2=0xD100`（SYSPLLDIV=÷2）→ **180MHz**；固件报 180MHz 并保持该状态（20 次连续采样 `CFGR0` 恒为 `0x2020000A`，无来回抢写）。只有状态非法/不确定时才执行一次安全切换：`SW=HSI` 等 `SWS=HSI` → 关 `PLLON` → 修 PLL 输入 mux → 按 20MHz 重配。
 3. **恢复（主循环，1s→2s 退避）**：失效期间每 1~2s 置 `HSEON`、用 5ms 窗等 `HSERDY`（实测 `HSEON=1` 后 <5ms 起振；失败则清 `HSEON`，等待下次重试，不频繁扰动）。成功则先 `SW=HSI` 离开 PLL，再走与 `pl_sys_init` 共用的 `clock_enter_hse_pll()`（PLL 关断解除 CFGR0 写保护 → 配 CFGR0/CFGR2 → 等 HSERDY → PLLON/PLLRDY → Flash SCKMOD=SYSPLL/2 → HPRE=÷2 → SYSPLL_GATE → `SW=PLL` 等 `SWS=PLL`），回到 200MHz，更新频率状态、重配 TIM6，清 `s_hse_lost`，置 `PL_SYS_EV_HSE_RECOVERED`。恢复失败则保持/落回 HSI 直连，按 2s 上限继续退避，不死循环阻塞。
+4. **CSS 硬件兜底与 NMI 处理（2026-11-04 实现，仅 App）**：位定义以 `ch32v4x7.h` 为准——`RCC_CTLR.CSSON`(bit19)、`RCC_INTR.CSSF`(bit7)、`RCC_INTR.CSSC`(bit23)，与 RM V1.3 §3.4.1/§3.4.3 一致。`pl_sys_init` 成功路径与 `clock_try_recover` 成功路径各置一次 `CSSON`（监测器由硬件按 HSERDY 门控：就绪才监测、HSE 关闭即停测，RM §3.3.6）。HSE 故障且 HSE 作为 SYSCLK/PLL 输入时，硬件自动把 SYSCLK 切到 HSI、关闭 HSE 与 PLL、置 CSSF，并**固定路由到 NMI**（RM 表 9-5 编号 2，固定使能、无 PFIC 使能位、RCC_INTR 无 CSSIE）；固件在 `pl_sys.c` 实现强符号 `NMI_Handler`（startup 中为 weak 别名到 `Default_Handler`，覆盖方式与 `TIM6_IRQHandler` 相同），ISR 纪律：只清 CSSF（写 CSSC，同时撤销 NMI 挂起，否则 NMI 反复进入）、计数 `s_css_events`、锁存 `s_hse_lost`/`s_service_req`，**不打印、不分配、不操作网口**，恢复全部交给既有自适应流程。主循环把 CSS 计数变化上报为 `PL_SYS_EV_CSS_TRIGGERED`（与 HSE_LOST 状态机解耦）。**CSSON 触发后由硬件清 0**（RM 未明述；2026-11-04 注入实测 CTLR.bit19 由 1→0），故恢复流程在回到 HSE-PLL 后**重新置 CSSON**（幂等）。实测语义要点：① HSEBYP 注入式触发（瞬时硬失效）CSSF→NMI 正常；② 芯片自带的 HSE 失效兜底（HSION 硬件置 1、PLLSRC 切 HSI、清 HSEON、置 HSEBYP、清 CSSON，现场态 `CTLR=0x03006d83/CFGR0=0x2020000A/CFGR2=0x1000D000`→180MHz-from-HSI）常先于 CSS 探测器动作，自然停振不一定置 CSSF——因此 TIM6 软件监测仍是主路径，CSS 是第二道兜底，两者共存不冲突。
 
-应用侧（`app_main.c`）取到事件后**先**按新 PCLK 重算 USART1 BRR（发送忙最多等 20ms，仍忙则 stop+重建，避免波特率停在旧 PCLK 上），**再**打日志；收到恢复事件调用 `dev_eth_restart()` 重建网口（§6.1），失败则每 5s 非阻塞重试。HSE 失效期间 ETHPLL 失锁、PHY 无时钟，`pl_eth` 保留 `s_setup_done`（收发 API 返回 `ERR_STATE` 而不崩），链路轮询读回 `0xFFFF` 判 DOWN；恢复后 `pl_eth_restart()` 执行 stop → setup（重新等 ETHPLL、MAC 软复位、PHY 重新上电/软复位/自协商、描述符环重建）→ 直接启动 DMA，不等待链路。**注意**：若 HSE 停振导致 SYSPLL 输出瞬间停振、内核完全失钟，ISR 无从执行，软件监测救不了（2026-10-28 以 HSEBYP 注入实测：内核挂死、SWD 失联）；该场景的硬件级兜底（`CTLR.CSSON` 时钟安全系统）语义待查 RM 后评估。
+应用侧（`app_main.c`）取到事件后**先**按新 PCLK 重算 USART1 BRR（发送忙最多等 20ms，仍忙则 stop+重建，避免波特率停在旧 PCLK 上），**再**打日志；收到恢复事件调用 `dev_eth_restart()` 重建网口（§6.1），失败则每 5s 非阻塞重试（重建触发条件清单见 docs/01 §9.1）。HSE 失效期间 ETHPLL 失锁、PHY 无时钟，`pl_eth` 保留 `s_setup_done`：**收包返回 `ERR_STATE`**（`s_setup_done` 未置位，描述符环不可信）、**发包含 link DOWN 返回 `ERR_STATE`**（链路轮询读回 `0xFFFF` 判 DOWN），均不崩；恢复后 `pl_eth_restart()` 执行 stop → setup（重新等 ETHPLL、MAC 软复位、PHY 重新上电/软复位/自协商、描述符环重建）→ 直接启动 DMA，不等待链路。启动横幅后固定打一行 `I[clk] sysclk <Hz> pclk <Hz> css on|off`（`pl_sys_css_enabled()` 读硬件），CSS 触发打 `E[clk] css triggered #N, hse lost via hardware fallback`（`pl_sys_css_events()`）。**注意**：若 HSE 停振导致 SYSPLL 输出瞬间停振、内核完全失钟，ISR 无从执行（2026-10-28 以 HSEBYP 注入实测：内核挂死、SWD 失联）——CSS 启用后（2026-11-04）该场景改为硬件切 HSI 保命，注入实测内核不再失钟、SWD 保持在线，见 §1.1 CSS 一节与 `/tmp/5230088/CSS启用与时钟复验_2026-11-04.md`。
 
 **跳转原语**：`pl_sys_jump()` 执行顺序为 `pl_irq_disable()` → `pl_sys_deinit()` → 设置栈指针与入口 → 跳转。是否需要在跳转前写 `mtvec` 由启动文件模型决定，见 `docs/04_构建与环境.md` §4。
 
@@ -174,9 +204,15 @@ uint32_t pl_tick_ms(void);        /* 32 位毫秒，49.7 天回绕 */
 uint64_t pl_tick_ms64(void);      /* 软件扩展的 64 位毫秒 */
 uint32_t pl_tick_us(void);        /* 32 位微秒，200MHz 下约 21.5s 回绕 */
 void     pl_delay_us(uint32_t us);/* us < 1000 忙等；>= 1000 转 pl_delay_ms */
-void     pl_delay_ms(uint32_t ms);/* RTOS 运行中让出 CPU，否则忙等 */
+void     pl_delay_ms(uint32_t ms);/* 未注册委托（裸机/boot/recovery）忙等；
+                                      注册委托后（App RTOS，pl_tick_set_delay_delegate）由委托
+                                      实现让出式延时（vTaskDelay，tick 粒度取整） */
 err_t    pl_tick_register_1ms(pl_tick_cb_t cb); /* 仅一个消费者；重复注册返回 ERR_BUSY */
 void     pl_tick_reconfig(void);      /* 时钟树变更后按 pl_sys_pclk_hz(0) 重配 TIM6 分频；s_ms 不重置 */
+void     pl_tick_set_delay_delegate(pl_tick_delay_fn_t fn); /* pl_delay_ms 委托（NULL 恢复忙等）。
+                                                      pl_tick 不依赖 FreeRTOS（boot/recovery 共用），
+                                                      让出语义完全由委托方实现；App 在 init_task 首行
+                                                      经 app_rtos_setup() 注册（先于 PHY 自协商等待） */
 ```
 
 **回绕比较**：所有超时判断写 `(int32_t)(pl_tick_ms() - start) >= (int32_t)timeout`，禁止直接比较大小。
@@ -232,7 +268,7 @@ err_t    pl_irq_disable_irq(uint16_t irq);
 3. 可调用 FreeRTOS API 的中断优先级阈值以 WCH 移植层 `configMAX_SYSCALL_INTERRUPT_PRIORITY` 为准，待 P0-4 实测。
 4. `pl_irq_set_priority()` 只在初始化阶段调用；运行期改优先级需先关对应中断。
 
-### 1.4 pl_iwdg — 独立看门狗
+### 1.4 pl_iwdg — 独立看门狗 [已落地，2026-11-04 上板验证]
 
 | 项 | 内容 |
 |---|---|
@@ -254,7 +290,8 @@ bool  pl_iwdg_is_running(void);
 1. LSI 标称约 40kHz（数据手册 P.1），实际偏差以 LSI 电气参数为准；`timeout_ms` 为标称值，选型时留 ≥2 倍余量。
 2. 喂狗只在主循环或最低优先级任务中执行；禁止在 ISR、定时器回调、DMA 回调中喂狗。
 3. app 目标采用「任务签到齐全才喂狗」，见 `dev_wdg` 约定（`Device/Inc/dev_wdg.h`）。
-4. 启动后不可关闭；调试断点会触发复位，调试时用 `DBGMCU` 冻结位（若芯片支持，待确认）。
+4. 启动后不可关闭，只能复位。**调试冻结已实测（2026-11-04）**：CH32V407 支持 `DBGMCU_IWDG_STOP` 位，WCH-LinkE 调试器 halt 时 IWDG 默认冻结（实测 halt 12s 不复位），断点调试安全；「运行中停喂」实测 5s 窗口内整机复位（RCC `IWDGRSTF=1`）。
+5. **裸机阶段接入点（已落地）**：`pl_iwdg_start()` 在 `dev_eth_start()`（含 bring-up 失败自愈重建）之后、主循环之前调用；主循环每轮 `pl_iwdg_feed()`。超时默认 `BOARD_IWDG_TIMEOUT_MS = 5000`，推导见 `Config/board_config.h` 注释与 §1.0 注。
 
 ### 1.5 pl_dma — 固定通道绑定
 
@@ -295,7 +332,7 @@ err_t    pl_dma_set_irq(pl_dma_req_t req, void (*cb)(void *ctx), void *ctx);
 4. 中断回调内只清标志、置信号量或计数，不做数据解析。
 5. 具体通道号与请求编号映射待 RM 确认。
 
-### 1.6 dev_wdg — 任务签到式喂狗
+### 1.6 dev_wdg — 任务签到式喂狗 [待实施：RTOS 阶段落地]
 
 | 项 | 内容 |
 |---|---|
@@ -322,6 +359,7 @@ uint32_t dev_wdg_missed_mask(void);
 2. `dev_wdg_checkin()` 必须由对应任务自身调用，不得由其它任务代签。
 3. boot/recovery 目标不注册签到，直接在主循环调用 `pl_iwdg_feed()`。
 4. 超时时间必须大于所有任务周期与最长 Flash 擦除时间之和；一次 4KB 扇区擦除最长 50ms。
+5. **裸机阶段（RTOS 落地前）**：app 主循环每轮直接 `pl_iwdg_feed()`（§1.4 约束 5，已落地 2026-11-04）；`dev_wdg` 签到式封装待 RTOS 阶段实现。
 
 ### 1.7 pl_rtc_bkp — RTC 备份寄存器读写
 
@@ -620,30 +658,62 @@ void     pl_gpio_toggle(pl_port_t port, uint8_t pin);
 6. `PL_GPIO_ANALOG` 只用于 PC0–PC3；配置为模拟后数字输入功能关闭。
 7. PA13/PA14 复位后为 SWD 调试功能；本工程不使用其 GPIO 功能，不做重配。
 
-### 3.2 dev_led — 运行灯与以太网灯
+### 3.2 指示灯 — LED_RUN / LED_STAT 与以太网灯
 
 | 项 | 内容 |
 |---|---|
-| 职责 | RUN 灯（PE1）、STAT 灯（PE0）与两个 RJ45 LED（PE8/PE9）控制 |
-| 头文件 | `Device/Inc/dev_led.h` |
-| 初始化 | `void dev_led_init(void)`，注册于 `.hw_initcall.2` |
-| 中断/DMA | 不使用 |
+| 职责 | 板载 RUN 灯（PE1）、STAT 灯（PE0）的分区/存活指示，与两个 RJ45 LED（PE8/PE9）控制 |
+| 有效电平 | 两只板载灯均为**高电平点亮**（2026-11-03 网表：RUN=红 SURC，PE1 经 R44 470Ω；STAT=蓝 UBC，PE0 经 R43 47Ω；见 `00` §8） |
+| 实现现状 | `dev_led` 已落地 `Device/Common/Led/{Inc,Src}/`（2026-11-05，App 侧）：LED 经 `dev_led_set_stat/set_run + dev_led_poll()` 驱动；boot/recovery 维持裸机主循环直驱（先写电平再切输出，见 §3.1 约束 3），共源收口待用户裁决；`dev_led_eth()` 规划接口保留（见表后） |
+| 中断/DMA | 不使用；闪烁全部由 `dev_led_poll()` 于任务/主循环循环体驱动，**禁止放在定时器 ISR / FreeRTOS 软件定时器回调**（任务卡死时 ISR/定时器任务照跑、灯照闪，失去存活指示意义） |
+
+**三态规格**
+
+| 阶段 | LED_STAT（PE0，蓝） | LED_RUN（PE1，红） | 驱动方式 |
+|---|---|---|---|
+| boot | **500ms 周期闪烁**（亮 250ms/灭 250ms） | 熄灭（输出低） | `boot_main()` 主循环：tick 累计、非阻塞翻转，常量 `LED_STAT_BOOT_PERIOD_MS`=500，翻转间隔=周期/2 |
+| recovery | **2s 周期闪烁**（亮 1s/灭 1s） | 熄灭（输出低） | `rec_main()` 主循环：同上，常量 `LED_STAT_RECOVERY_PERIOD_MS`=2000 |
+| app | **常亮**（init_task 起输出高并保持） | **1s 周期心跳**（亮 500ms/灭 500ms） | `init_task` 一次性段 `dev_led_set_stat(SOLID)` + `dev_led_set_run(HEARTBEAT_1S)`；`compat_task` 循环体 `dev_led_poll()`（内部 tick 累计、非阻塞） |
+
+**LED_RUN 存活语义**：LED_RUN 只在 app 阶段由 `compat_task` 循环体经 `dev_led_poll()` 驱动。任务循环体卡死（阻塞/死循环/hardfault）即停闪；app 未运行（boot/recovery 阶段）时保持熄灭。`dev_led_poll()` 的调用点必须在任务/主循环循环体内——这是存活语义的锚点，禁止 ISR/软定时器回调（见上表「中断/DMA」行）。超时判断一律写成有符号差值（`(int32_t)(pl_tick_ms() - due) >= 0`，见 §1.2 契约①），dev_led 内部已按此实现。
+
+**模式表（`dev_led_mode_t`，2026-11-05 落地）**
+
+| 模式 | 行为 | 周期 | 翻转间隔（=周期/2） | LED_STAT | LED_RUN |
+|---|---|---|---|---|---|
+| `DEV_LED_MODE_OFF` | 常灭 | — | — | ● | ● |
+| `DEV_LED_MODE_SOLID` | 常亮 | — | — | ● | — |
+| `DEV_LED_MODE_BLINK_500MS` | 闪烁 | 500ms | 250ms | ● | — |
+| `DEV_LED_MODE_BLINK_2S` | 闪烁 | 2s | 1s | ● | — |
+| `DEV_LED_MODE_HEARTBEAT_1S` | 心跳 | 1s | 500ms | — | ● |
+
+模式切换即时生效：常亮/常灭立即写电平；闪烁从灭相起计时（首次翻转在间隔后），相位按 tick 累计。越出本灯可用子集（表中 ●）的模式归一为 `DEV_LED_MODE_OFF`。
+
+**已落地接口**（`dev_led` 2026-11-05 落地，`Device/Common/Led/`）
 
 ```c
-void dev_led_init(void);
-void dev_led_run(bool on);            /* PE1，高电平点亮 */
-void dev_led_run_toggle(void);
+typedef enum { DEV_LED_MODE_OFF, DEV_LED_MODE_SOLID, DEV_LED_MODE_BLINK_500MS,
+               DEV_LED_MODE_BLINK_2S, DEV_LED_MODE_HEARTBEAT_1S } dev_led_mode_t;
+
+void dev_led_init(void);                    /* hw_dev initcall（.hw_initcall.2）：两灯 GPIO 初始化，毛刺规避内化 */
+void dev_led_set_stat(dev_led_mode_t mode); /* 可用子集：OFF/SOLID/BLINK_500MS/BLINK_2S */
+void dev_led_set_run(dev_led_mode_t mode);  /* 可用子集：OFF/HEARTBEAT_1S */
+void dev_led_poll(void);                    /* 仅任务/主循环循环体调用；非阻塞，到点翻转 */
+```
+
+**规划接口**（未落地；原 `dev_led_run(bool)` / `dev_led_run_toggle()` 已由 `dev_led_set_run(SOLID/OFF)` 与 poll 内翻转取代，不再规划）
+
+```c
 err_t dev_led_eth(uint8_t idx, bool on); /* idx 0=PE8, 1=PE9；demo7 硬件高电平点亮 */
 err_t dev_led_eth_bind_af(void);      /* 把 PE8/PE9 切为 ETH_LED0/1 复用 */
 ```
 
-**使用约束**
+**以太网灯使用约束**
 
-1. RUN 灯高有效：PE1 输出高 = 亮（2026-11-03 网表：RUN=红 SURC，经 R44 470Ω；STAT=蓝 UBC，经 R43 47Ω，固件尚未驱动 [待实现]）。
-2. 以太网灯极性：**demo7 硬件高有效**（`PE8/PE9 → 470Ω → 阳极`，阴极 → GND，见 `00` §4.3），`dev_led_eth()` 的 `on` 语义按高电平点亮实现。AF 模式下还需 PHY page7 `led_enable`（`0x13` bit9）使能——固件已在 `pl_eth.c` 的 `phy_init()` 写入（`0x15 |= 0x60`、`0x13` 清 bit5 置 bit9，与官方 `PHY_LEDCfg` 一致）。
-3. `BOARD_ETH_LED_AF = 1` 时 PE8/PE9 由 ETH 外设自动驱动，`dev_led_eth()` 返回 `ERR_UNSUPPORTED`。
-4. `BOARD_ETH_LED_AF = 0` 时两脚为普通 GPIO，固件自行控制。
-5. 编译期开关定义在 `Config/board_config.h`，默认 `1`（硬件默认 AF 即 ETH_LED0/1）。
+1. 极性：**demo7 硬件高有效**（`PE8/PE9 → 470Ω → 阳极`，阴极 → GND，见 `00` §4.3），`dev_led_eth()` 的 `on` 语义按高电平点亮实现。AF 模式下还需 PHY page7 `led_enable`（`0x13` bit9）使能——固件已在 `pl_eth.c` 的 `phy_init()` 写入（`0x15 |= 0x60`、`0x13` 清 bit5 置 bit9，与官方 `PHY_LEDCfg` 一致）。
+2. `BOARD_ETH_LED_AF = 1` 时 PE8/PE9 由 ETH 外设自动驱动，`dev_led_eth()` 返回 `ERR_UNSUPPORTED`。
+3. `BOARD_ETH_LED_AF = 0` 时两脚为普通 GPIO，固件自行控制。
+4. 编译期开关定义在 `Config/board_config.h`，默认 `1`（硬件默认 AF 即 ETH_LED0/1）。
 
 ### 3.3 dev_dip — 4 位拨码
 
@@ -988,7 +1058,7 @@ void     pl_eth_poll_link(void);                                  /* 轮询链�
 但 MAC/DMA 寄存器与描述符环状态不可信，故按「`pl_eth_stop()` 停 DMA/关中断 → 清 `s_setup_done` 并以
 `PL_ETH_LINK_DOWN` 回调上层 → `pl_eth_setup()` 重新等 ETHPLL、MAC 软复位、PHY 重新上电/软复位/自协商、
 描述符环重建 → `dma_start()` 直接启动，不等链路」重建；`s_mac` 沿用首次 setup 保存值，上层无需再给配置。
-成功后链路由 `pl_eth_poll_link()` 周期发现；失败时 `s_setup_done=0`（收发返回 `ERR_STATE`），由应用每 5s 重试。
+成功后链路由 `pl_eth_poll_link()` 周期发现；失败时 `s_setup_done=0`（收包返回 `ERR_STATE`、发包含 link DOWN 返回 `ERR_STATE`），由应用每 5s 非阻塞重试。
 
 链路灯：`BOARD_ETH_LED_AF=1` 时清 `AFIO_PCFR1.ETHPHY_LED_REMAP`（数据手册表 2-3-13：RM=0 → PE8/PE9，
 本板走线所在；RM=1 → PD14/PD15），并把 PE8/PE9 配为复用推挽（`CFGHR` nibble=0xB）；不配则
@@ -1030,7 +1100,7 @@ void     pl_eth_poll_link(void);                                  /* 轮询链�
    写 PHY 寄存器必须**先写 `MACMIIDR` 装数据、再写 `MACMIIAR`（含 `MB`）启动**；反序会让 PHY 收到上一次的残值（实测写无效）。SMI 读超时返回 `0xFFFF`，链路判定按 **DOWN** 处理，不得当成 link+AN 完成。
 3. PHY 无工作时钟时的现象：`ETHPLLRDY=0`、SMI 读回全 0/0xFFFF、`BCR` 停在 `0xB100`（复位位=1）。正常上电后 `PHY ID=0x7371/0x9011`；无网线时 `BCR≈0x1000`（ANEN=1，速率/双工位因未 link 读 0）、`BSR` 的 link/AN 位为 0。
 4. `pl_eth_transmit()` 不阻塞：无空闲描述符时返回 `ERR_BUSY`，由 LwIP 丢弃或重试。
-5. `pl_eth_receive()` 一次只取一帧；`buf` 至少 1536B。
+5. `pl_eth_receive()` 一次只取一帧；`buf` 至少 1536B。无完成帧（描述符仍归 DMA，`own`=1）返回 `ERR_NOT_FOUND`，调用方继续轮询；RBUS 挂起时内部清标志并写 `DMARPDR=0` 自愈（错误码语义见 §9.4）。
 6. 描述符与缓冲不得跨 4GB 边界（32 位地址天然满足）。
 7. 链路断开时 `pl_eth_transmit()` 返回 `ERR_STATE`，不排队。
 8. 以太网要求 VDD 3.15–3.45V；demo7 板 VCC=3.300V（TPS560430X3FDBVR 固定版，见 `00` §2）满足。
@@ -1061,28 +1131,33 @@ void   pl_net_set_link(bool up);          /* 链路状态通知入口：netif up
 |---|---|---|
 | `Platform/Inc/pl_eth.h` | MAC/PHY/描述符，纯芯片语义 | 否 |
 | `Platform/Inc/pl_net.h` | netif、IP、轮询接口声明（不暴露 LwIP 类型） | 否 |
-| `Platform/Src/pl_net_adapt.c` | `ethernetif_init`、收包提交、`linkoutput` 实现 | **是（全工程唯一）** |
-| `Device/Src/dev_eth.c` | MAC 地址来源、链路策略、参数应用 | 否 |
+| `Platform/Inc/pl_net_sock.h` | socket 薄壳接口声明（不暴露 LwIP 类型，§12.8） | 否 |
+| `Platform/Src/pl_net_adapt.c` | `ethernetif_init`、收包提交、`linkoutput` 实现 | **是（全工程仅此与 `pl_net_sock.c` 两处）** |
+| `Platform/Src/pl_net_sock.c`（裁决 9，待实施） | UDP/TCP 最小原语薄壳、不透明句柄（§12.8） | **是（与 `pl_net_adapt.c` 并列）** |
+| `Device/Common/Network/Src/dev_eth.c` | MAC 地址来源、链路策略、参数应用 | 否 |
 
 **协议栈版本**：LwIP **2.2.1**（`STABLE-2_2_1_RELEASE`，2026-11-03 由 2.1.2 整体替换；
 源与 RT-Thread master `components/net/lwip/lwip-2.2.1` 逐字节一致，移植层为本工程自研
 `arch/` + `lwipopts.h`，NO_SYS=1 零 RTOS 耦合）。`netif_add` 的 input 参数传 **`ethernet_input`**
 （按以太网类型分流 ARP/IPv4），**不得传 NULL**——NO_SYS=1 下 NULL 会被原样写入 `netif->input`，
-收包即空指针跳 0x0 复位（旧固件 25ms 重启循环的直接原因之一）；FreeRTOS 落地（NO_SYS=0）后改传
+收包即空指针跳 0x0 复位（旧固件 25ms 重启循环的直接原因之一）；任务拆分、NO_SYS=0 切换后改传
 `tcpip_input`。
+
+**版本裁决（2026-11-04）**：协议栈版本以本项目 **LwIP 2.2.1** 为准；3833024 工程携带的老版 LwIP
+**不采用**（裁决 7），本项目保留并完善现有 2.2.1（含自研 `arch/` 移植层与 `lwipopts.h`）。
 
 **数据流**
 
 ```
-RX: 主循环 pl_net_poll() → pl_net_adapt_input → pl_eth_receive（描述符取帧）→
+RX: 主循环/compat_task 的 pl_net_poll() → pl_net_adapt_input → pl_eth_receive（描述符取帧）→
     pbuf_alloc + pbuf_take → netif->input(= ethernet_input，分流 ARP/IPv4)
 TX: LwIP → netif->linkoutput → low_level_output（pbuf 链拼整帧）→ pl_eth_transmit → TX 描述符 → MAC
 ```
 
 **使用约束**
 
-1. 只有 `pl_net_adapt.c` 可以 `#include "lwip/*.h"`；`pl_eth.h`、`pl_net.h` 与 Device 层不得出现 LwIP 类型。
-2. app 目标 `NO_SYS=1`（当前）：主循环调用 `pl_net_poll()`，不得阻塞；FreeRTOS 落地后改 `NO_SYS=0`
+1. 只有 `pl_net_adapt.c` 与 `pl_net_sock.c` 两个 Platform 编译单元可以 `#include "lwip/*.h"`；`pl_eth.h`、`pl_net.h`、`pl_net_sock.h` 与 Device 层不得出现 LwIP 类型。Application/channel 只消费 `pl_net_*` 接口、不直用 LwIP（工程 `err_t` 与 LwIP `err_t` 类型冲突，直用必然编译冲突）。
+2. app 目标 `NO_SYS=1`（当前）：compat_task 循环体内调用 `pl_net_poll()`，不得阻塞；任务拆分后按 docs/01 §9.1 定 `tcpip_thread`/轮询任务与 `NO_SYS=0` 切换
    （`netif->input` 同步改 `tcpip_input`）。
 3. recovery 目标 `NO_SYS=1`：主循环调用 `pl_net_poll()`，不得阻塞。
 4. Flash 擦写期间不调用 `pl_net_poll()`；丢包由上层重传。
@@ -1094,7 +1169,7 @@ TX: LwIP → netif->linkoutput → low_level_output（pbuf 链拼整帧）→ pl
 | 项 | 内容 |
 |---|---|
 | 职责 | MAC 地址来源、链路事件到应用的转发、链路指示灯策略 |
-| 头文件 | `Device/Inc/dev_eth.h` |
+| 头文件 | `Device/Common/Network/Inc/dev_eth.h` |
 | 初始化 | `void dev_eth_init(void)`，注册于 `.hw_initcall.2`；确定 MAC 并调用 `pl_eth_setup()` |
 | 中断/DMA | 继承 `pl_eth` |
 
@@ -1114,6 +1189,7 @@ void  dev_eth_poll_link(void);                     /* 任务上下文，1s 周�
 2. 派生规则：`mac[0] = (uid[0] & 0xFC) | 0x02`，`mac[1..5] = uid[1..5]`，保证本地管理位为 1、组播位为 0。
 3. `dev_eth_poll_link()` 只在任务上下文调用；链路变化时更新 netif 状态并记录日志。
 4. `dev_param` **尚未落地**：当前 `dev_eth_init()` 一律用 UID 派生（代码内 `TODO(next)` 标注）；dev_param 落地后需先 `dev_param_load()`，`mac` 非全 0 才用，参数无效时回退 UID 派生。
+5. 启动 bring-up 失败降级（裁决 8+14，**已实施** 2026-11-04）：`dev_eth_start()` 返回非 `ERR_OK`——**含 `ERR_TIMEOUT`**（裁决 14：3s 内未插线计入 bring-up 失败，`dev_eth_start()` 不再吞掉 `ERR_TIMEOUT` 而是原样返回；netif 由重建路径 `dev_eth_restart()` 补建）——时，Application 侧在失败分支调用一次 `app_eth_rebuild()`（自愈钩子），自动复用 `s_eth_rebuild_pending` 的「5s 非阻塞无限重试」机制；不照搬 3833024 的「挂死 + 看门狗整机重启」式做法。重建触发条件清单见 docs/01 §9.1。
 
 ## 7. 模拟与 PWM
 
@@ -1373,7 +1449,8 @@ uint32_t pl_log_dropped(void);
 | 2 | BOTH | 联调双通道 |
 
 `PL_LOG_SINK` 在 `Config/board_config.h` 定义，缺省值由 `APP_DEBUG_BUILD` 派生（调试 1 / 量产 0）；
-`APP_DEBUG_BUILD` 由 eide.yml 的 target `defineList` 提供（当前 app target 为调试口径，量产构建移除该宏）。
+`APP_DEBUG_BUILD` 缺省 0（量产口径：sink=UART，RTT/SDI printf 关闭），调试口径在对应 target 的
+`defineList` 显式定义 `APP_DEBUG_BUILD=1` 启用（sink=RTT、`BOARD_RTT_ENABLE`/`BOARD_SDI_PRINTF_ENABLE` 随之打开）。
 ISR 事件（`pl_log_isr`）：sink 含 RTT 时直写 RTT（`pl_rtt_write` ISR 可写），含 UART 时入 ISR 环
 由主循环 `pl_log_poll()` 输出（sink=2 时 RTT 直写、UART 出环，不双发）。
 
@@ -1495,9 +1572,9 @@ uint32_t pl_rtt_free(void);      /* 当前空闲字节 */
 | -4 | `ERR_IO` | 外设硬件错误 | `pl_uart`、`pl_spi`、`pl_adc`、`pl_eth` | 记录并复位外设 |
 | -5 | `ERR_NOMEM` | 缓冲区不足 | `pl_net`、上层 | 丢弃或扩大缓冲 |
 | -6 | `ERR_CRC` | 校验失败 | `dev_param`、`dev_bootmeta` | 回退另一份或重下 |
-| -7 | `ERR_NOT_FOUND` | 记录/帧/设备不存在 | `pl_eth_receive`、`dev_param` | 继续等待 |
+| -7 | `ERR_NOT_FOUND` | 记录/帧不存在、收包无完成帧（OWN 未就绪） | `pl_eth_receive`、`dev_param` | 继续等待 |
 | -8 | `ERR_UNSUPPORTED` | 不支持的模式 | `pl_pwm_set_freq`、`dev_led_eth` | 改用支持的配置 |
-| -9 | `ERR_STATE` | 状态机不允许 | `pl_eth_transmit`、`pl_net` | 等待状态恢复 |
+| -9 | `ERR_STATE` | 状态机不允许 | `pl_eth_transmit`、`pl_eth_receive`、`pl_net` | 等待状态恢复 |
 | -10 | `ERR_FLASH` | 擦除/编程失败 | `pl_flash` | 重试一次，仍失败转 Recovery |
 | -11 | `ERR_VERIFY` | 回读/镜像校验失败 | `pl_flash`、`dev_bootmeta` | 标记损坏，重下 |
 
@@ -1661,14 +1738,129 @@ uint32_t crc32_words_be(const uint32_t *words, uint32_t count);
 
 | # | 项 | 影响 | 关闭方式 |
 |---|---|---|---|
-| 1 | PLL 倍频/分频系数、AHB/APB 分频、Flash 等待周期 | 时钟与波特率换算 | 取得 RM 后按寄存器表配置，P0-4 实测 |
+| 1 | PLL 倍频/分频系数、AHB/APB 分频、Flash 等待周期 | 时钟与波特率换算 | 寄存器级已上板验证（2026-10-28 HSE-PLL 建立、2026-11-04 boot 复验 CFGR0=0x2019008A + tick=1kHz 间接确认 HCLK≈200MHz）；**实际频率的 MCO/串口误差复核仍待做** |
 | 2 | PFIC 优先级位宽与分组方式 | 中断优先级映射 | P0-4 用最小工程验证 |
-| 3 | 1ms 节拍使用的定时器实例与时钟 | 节拍精度 | 选定 TIM6/TIM7 后固定到 `Config/board_pins.h` |
-| 4 | `mcycle` 是否可读 | 微秒计时实现 | P0-4 读 CSR 验证；不可读则回退定时器差值 |
+| 3 | 1ms 节拍使用的定时器实例与时钟 | 节拍精度 | **已关闭（2026-11-04）**：TIM6，PSC=199/ATRLR=999，上板实测 tick=1kHz（s_ms 5s 增 4999）；已固定到 `Config/board_pins.h` |
+| 4 | `mcycle` 是否可读 | 微秒计时实现 | **已关闭（2026-11-04）**：`misa` CSR 实测可读（0x40b01107，rv32imac 无 F）；微秒计时未用 `mcycle`，由 TIM6 计数器差值实现（`pl_tick.c`） |
 | 5 | DMA 通道与请求编号映射 | 全部 DMA 模块 | 取得 RM 后填表 |
 | 6 | ADC 实例归属（ADC1/ADC2） | ADC 初始化 | 取得 RM 后确认 |
 | 7 | TIM2 计数器位宽 | PWM 最低频率 | 取得 RM 后确认 |
 | 8 | 内置 PHY 寄存器访问方式与描述符 `own` 位定义 | 以太网驱动 | **已关闭（2026-10-27，App 工程；2026-11-03 审计复核）**：内置 PHY 走 MAC SMI（`MACMIIAR`/`MACMIIDR`），PHY 地址 0x01，MDC=HCLK/102；描述符 `own` 位 = `Status[31]`（1=DMA 所有、0=CPU 所有），RX 归还写 `Status=OWN`，TX 提交置 `FS|LS` 后置 `OWN`。出处：WCH EVT `ch32v4x7_eth.c/h` V1.0.1 与 `EVT/EXAM/ETH/NetLib/eth_driver.c`，实现见 `App/Platform/Src/pl_eth.c`。**现场补充**：① PHY 工作时钟来自 ETH PLL（`OSC_IN→ETHPLL→/5`），须置 `RCC_CTLR.ETHPLLON` 并等 `ETHPLLRDY=1`，否则 PHY 无时钟；② `PHY_CR` 只写（读回恒 0），上电须**两相整字写**：先 `0x00000000`（bit30=Powerdown 清 0 上电、bit31=Rstn 清 0 复位保持）、延时、再 `0x80000000`（释放复位，bit30 保持 0）；③ SMI 写必须先写 `MACMIIDR` 再写 `MACMIIAR`（含 `MB`）。 |
 | 9 | 硬件 CRC 单元是否与 MPEG-2 参数同型 | 与上位机 CRC 兼容 | P0-4 固定向量交叉验证 |
-| 10 | IWDG 的 LSI 实际频率与偏差 | 看门狗窗口 | 数据手册 LSI 电气参数 |
+| 10 | IWDG 的 LSI 实际频率与偏差 | 看门狗窗口 | 标称 40kHz 下 PSCR=4/RLDR=3125→5000ms 已上板实证（2026-11-04 停喂即复位、IWDGRSTF=1）；LSI 实际频率/温漂的示波器量测仍待做（docs/05 §13 #4） |
 | 11 | RTC 备份寄存器实际数量与复位保持范围 | `pl_rtc_bkp` 的 `PL_RTC_BKP_REG_COUNT`（当前 3） | 读 EVT 头文件；复位/掉电各测一次；本板 VBAT 接 VCC，掉电必丢 |
+| 12 | HSE 偶发失振（当前板既有硬件现象） | 运行中时钟与网口 | 自适应机制按设计兜底（2026-11-04 上板验证：180MHz 过渡→恢复 200MHz→网口重建，tick 恒 1kHz）；失振根因（晶振/负载/板级）待查，持续观察 |
+
+## 12. RTOS 契约与接口规范（2026-11-04 裁决；骨架已实施，任务拆分/pl_net_sock/channel 待实施）
+
+> **来源**：原 `docs/10_RTOS代码风格与结构规范.md` 已删除，其契约/接口层面内容按用户裁决并入本节；结构编排见 docs/01 §8、§9，编码增量见 docs/03 §14。`[3833024]` = 参考 3833024 Project-STD；`[裁决]` = 用户已裁决；`[待实施]` = 尚未落地代码。App 目标 FreeRTOS V10.4.6 + CMSIS-RTOS V2、tick 1kHz（docs/01 §8，骨架 2026-11-04 已落地，§12.6/§12.7/§12.10 标注已实施）；Bootloader / Recovery 维持裸机，不适用本节任务/队列契约。
+
+### 12.1 事件驱动任务骨架契约 [3833024]
+
+- 任务骨架 = **阻塞等事件（队列/信号量）+ 超时清理分支**；超时分支只做低优先级清理，不做业务（正反例见 docs/03 §14.3）。
+- 一个关注点一个任务：通道收发、帧分发、协议处理、显示渲染、按键各自独立任务。
+- 分发与处理分离：通道任务只负责「收字节/发字节」；统一分发任务做协议探测；协议处理任务做命令语义。
+- init 任务不常驻（docs/01 §8.3）；周期事务集中到最低优先级周期维护任务（docs/01 §9.3）。
+- 任务创建返回值一律判空，失败必须产生**可见后果**（死循环留现场 + IWDG 兜底复位），不得静默；统一经 `pl_task_create_checked(osThreadNew(...), "任务名")` 判空（待实现，3833024 模式）。
+- ISR 内只投递事件（`osMessageQueuePut` / 信号量），解析与处理全在任务。
+
+```c
+/* 正例：阻塞等通知队列，超时分支做低优先级清理 */
+static void frame_dispatch_task(void *argument)
+{
+    (void)argument;
+    for (;;) {
+        if (osMessageQueueGet(g_dispatch.ch_queue, &ch, NULL,
+                              pdMS_TO_TICKS(DISPATCH_IDLE_POLL_MS)) != osOK) {
+            /* 空闲超时：兑现低优先级清理（残帧重同步预算） */
+            continue;
+        }
+        /* ... 探测、整帧读取、投递协议队列 ... */
+    }
+}
+```
+
+### 12.2 静态队列三件套 [3833024]
+
+队列一律静态创建，不占 RTOS 堆：
+
+```c
+static StaticQueue_t s_yn_queue_cb;
+static uint8_t s_yn_queue_buf[YN_QUEUE_DEPTH * YN_MSG_SIZE];
+static const osMessageQueueAttr_t s_yn_queue_attr = {
+    .name     = "yn_queue",
+    .cb_mem   = &s_yn_queue_cb,
+    .cb_size  = sizeof(s_yn_queue_cb),
+    .mq_mem   = s_yn_queue_buf,
+    .mq_size  = sizeof(s_yn_queue_buf),
+};
+```
+
+- 容量宏 `XXX_QUEUE_DEPTH` / `XXX_MSG_SIZE` 旁附**推导注释**（如 `YN_QUEUE_DEPTH 3U` = 最长帧 × 节拍）。
+- 队列满：丢帧 + 注释写明降级语义（「发了命令无反应，重发一次才解析」类后果必须写清）。
+- 消费前回验：`app_channel_get(ch->ch_id) != ch` 则丢弃，防悬垂指针。
+
+### 12.3 OCP 虚表 [3833024]
+
+多实现/多后端用 `<module>_ops_t` 虚表注入，调用方只面对 ops 指针；虚表函数必须带 `ctx` 参数，不得依赖模块全局。本项目先例：`iap_transport_ops_t`（§10.1）——传输层由调用方注入，`iap_core` 不包含 socket/串口调用。回调注册统一 `<module>_set_<回调>_cb(h, cb, ctx)`（先例：`pl_uart_set_dir_cb` §4.1、`pl_eth_set_link_cb` §6.1）。
+
+### 12.4 任务间接口契约 [3833024]
+
+- 全局上下文 `g_<module>` 单例聚合结构：模块运行时状态全部收敛于此；跨任务共享只经队列/信号量，不共享裸变量。
+- 调用时机契约写进函数注释（docs/03 §14.5）：「必须在 `sw_app_initcall` 注册的 init 内调用，未绑定的通道不会启动」类顺序约束必须写明。
+- 队列/信号量句柄不外泄：跨模块收发只经模块对外接口。
+
+### 12.5 静态任务存储（裁决 4：`.bss` 等价方案）
+
+3833024 把静态任务栈 + TCB 放 CCMRAM（STM32F4 特有）；CH32V407 无 CCMRAM，[裁决] 采纳等价纪律：**静态存储落在普通 `.bss`**，好处不变（不占 RTOS 堆、可 `-A size` 静态核算、无 malloc 失败路径）。三件套声明、`osThreadAttr_t` 接入与「静态/动态分配」判据表见 docs/03 §14.1。FreeRTOS 堆按 3833024 模式：heap_4 + 静态 `ucHeap`（docs/01 §5 已登记）。
+
+### 12.6 FreeRTOS 钩子约定 [3833024] [已实施 2026-11-04，位于 `App/Application/Src/app_rtos.c`]
+
+| 钩子 | 约定 |
+|---|---|
+| `vApplicationMallocFailedHook` | 关中断死循环（留栈/现场取证）+ IWDG 到期复位兜底，不静默卡死 |
+| `vApplicationStackOverflowHook` | 关中断死循环留现场（`configCHECK_FOR_STACK_OVERFLOW=2`），调试期经 RTT/调试器定位任务名 |
+| `vApplicationGetIdleTaskMemory` / `vApplicationGetTimerTaskMemory` | 静态提供内存（不占堆），idle/timer 栈各 `configMINIMAL_STACK_SIZE` 字 |
+
+### 12.7 设备层与网络层目录约定（裁决 5，裁决 12 扩充）[已落地]
+
+- **`dev_eth` 位于 `Device/Common/Network/`** 目录下（`Inc/dev_eth.h`、`Src/dev_eth.c`），定位为**板级基础资源**：任何功能子板通用，不随功能子板增减。App 与 Recovery 已于 2026-11-04 完成迁移（工作区 `git mv` 重命名，2026-11-05 随本批提交入库）；接口与职责边界不变（§6.2/§6.3）。
+- **裁决 12**：其余 `dev_*` 模块将来**同样**进入 `Device/Common/<类别>/` 结构，按功能归类——网络类已定 `Common/Network/`（`dev_eth`）；指示灯类已定 `Common/Led/`（`dev_led`，2026-11-05 落地，App 侧）；其余类别在模块落地时依功能命名（参数持久化 `dev_param`/`dev_bootmeta`、看门狗签到 `dev_wdg`、板载拨码/按键/DO/DI、串口复用 `dev_uart_port`、SPI 总线 `dev_spi_bus`、模拟量 `dev_adc`/`dev_dac`/`dev_pwm` 等各自归入对应 `<类别>` 目录）。`Device/Inc`、`Device/Src` 顶层目录不再承载新模块；旧路径提法（`Device/Inc/dev_*.h`）在迁移完成前仅为兼容口径。
+- `dev_eth` / `pl_net` 职责边界维持 §6.2 边界划分表：`pl_eth` 纯芯片语义（MAC/PHY/描述符）、`pl_net` netif/IP/轮询、`pl_net_adapt.c` 与 `pl_net_sock.c` 为全工程仅有的两个允许包含 LwIP 头文件的编译单元（裁决 9，§12.8）、`dev_eth` 板级策略（MAC 来源/链路策略/参数应用）。
+- 网络任务（docs/01 §9.1）只**消费** `dev_eth` + `pl_net`（+ `pl_net_sock`，§12.8）接口；Device/Platform 层内不建任务（§12.9）。
+
+### 12.8 `pl_net_sock` 薄壳（裁决 9）[待实施]
+
+Platform 层新增 `pl_net_sock.c`（+ `pl_net_sock.h`），只做 LwIP socket/netconn 的薄封装：
+
+- **最小原语集**：仅封 UDP/TCP 收发所需的最小接口（创建/绑定/连接/收发/关闭），不做任何协议语义；
+- **不透明句柄**：`typedef void *pl_net_sock_handle_t`（沿用 §0.2 句柄纪律），LwIP 类型不出现在头文件；
+- **调用方提供缓冲**：收发缓冲由调用方提供、长度由调用方保证（§0.2），库内不做动态分配；
+- **规模**：约 300~400 行（符合 docs/03 §9 单文件上限）；
+- **仅 App 编入**：netconn 依赖 `tcpip_thread`（NO_SYS=0），裸机 recovery 维持 raw 轮询（`pl_net_poll` + `pl_net_adapt` 路径），不编入 `pl_net_sock`；
+- **lwIP include 纪律**：全工程仅 `pl_net_adapt.c` 与 `pl_net_sock.c` 两个 Platform 文件允许 `#include "lwip/*.h"`（§6.2 边界划分表与原「`pl_net_adapt.c` 唯一」条款同步修订）。Application/channel 只消费 `pl_net_*` 接口、不直用 LwIP（背景：工程 `err_t` 与 LwIP `err_t` 类型冲突，直用必然编译冲突）。
+
+### 12.9 channel 门控与网络任务职责分割（裁决 11）[待实施]
+
+门控机制照搬 3833024「先声明、再启动」（docs/01 §8.4）：协议模块在 sw 级 initcall 内 `app_proto_bind_channel()` 声明绑定，`init_task` 末尾逐个按 `has_proto` 判断「有绑定才建任务/netconn/DMA RX」。**一处适配**（本项目，与 3833024 的差异）：
+
+- **socket 归 channel**：channel 持有 `pl_net_sock` 句柄（§12.8），只负责收发字节；
+- **协议解析归协议模块**：channel 不做帧解析，解析与命令语义在 `Application/protocol`（docs/01 §9.2）；
+- **Device/Platform 层内不建任务**：收包提交与链路监控职责上移到 Application 网络任务（docs/01 §9.1）；`pl_net` 提供**输入服务入口**（现 `pl_net_poll()`，NO_SYS=0 后为收包提交入口）与**链路监听器注册接口**——提供能力、不建任务、不消费事件。
+- **链路状态通知：监听器注册式（裁决 13）[待实施]**：取代单一回调通知式。实现期为 `pl_net` 提供链路监听器注册/注销接口（`pl_net_register_link_listener()` / `pl_net_unregister_link_listener()`，3833024 同款：内部小数组监听者列表，上限 8，回调签名与 3833024 `pl_net_register_link_listener` 一致）；`dev_eth` 链路变化经该机制广播（`dev_eth` 仍向 `pl_eth` 注册其链路回调，回调内改为遍历监听者列表）。**迁移期兼容**：现 `pl_net_set_link(bool)` 单回调用法保留，网络任务/channel 迁移完成后废弃。link up 事件供 channel 重连（3833024 模式），link down 事件供通道拆除连接。
+
+### 12.10 FreeRTOS 引入与 SysTick 节拍联动（骨架已实施 2026-11-04）
+
+**内核与 port 来源**（仅 App 编入；boot/recovery 保持裸机）：
+
+- 目录 `App/ThirdParty/FreeRTOS/`：内核 **V10.4.6**（tasks/queue/list/timers/event_groups + heap_4；未编 croutine/stream_buffer），port 取自 **WCH CH32V407 EVT FreeRTOS 例程**（`EVT/EXAM/CPU/OS/FreeRTOS/FreeRTOS_Core/`）的官方 RISC-V 移植改版：无 mtime、**SysTick 节拍**（32 位递增 CNT/CMP，CTLR=0xF 含 STRE 到点清零重数）、**SW_IRQn 上下文切换**（`SW_Handler` 汇编在 `portASM.S`，`SysTick_Handler` 强符号在 `port.c` 带 `WCH-Interrupt-fast` 属性与 mscratch 中断栈切换）。**禁用上游官方 RISC-V port**（依赖 mtime，CH32V4x7 无此外设）。
+- `App/ThirdParty/FreeRTOS/CMSIS_RTOS_V2/`：包装取自 3833024（ST/ARM CMSIS-RTOS2 FreeRTOS 实现），为本工程做的最小 RISC-V 适配（`cmsis_compiler.h` 为自写 shim；`cmsis_os2.c` 三处改动：`SVC_Setup()` 空操作、SysTick 计数函数改 WCH 寄存器、栈溢出钩子签名对齐 `task.h`）。已知差异：`__get_IPSR()` 恒 0（WCH PFIC 无 IPSR 等价物），CMSIS API 仅任务上下文使用。
+- `App/ThirdParty/FreeRTOS/FreeRTOSConfig.h`：`configTICK_RATE_HZ=1000`、`configCPU_CLOCK_HZ=SystemCoreClock`（变量，pl_sys 同步维护）、`configMAX_PRIORITIES=56` + `configUSE_PORT_OPTIMISED_TASK_SELECTION=0`（CMSIS 包装硬性要求，RISC-V 位图选优只支持 ≤32 优先级）、`configSUPPORT_STATIC_ALLOCATION=1`（静态纪律）、heap_4 预算 8KB、`USE_CUSTOM_SYSTICK_HANDLER_IMPLEMENTATION=1`（SysTick_Handler 由 WCH port 提供）。
+
+**启动 CSR 差异核对（评审遗留项②，2026-11-04 上板实测通过）**：本工程 startup `0x804=0x07`、`mstatus=0x688`（MIE|MPIE 复位即置，裸机基线）vs WCH EVT FreeRTOS 例程 `0x17`/`0x1E00`。差异不影响 port 兼容（pxPortInitialiseStack 以 `csrr mstatus | 0x7E80 & ~0x8` 生成任务 mstatus=0x7EE0：MPP=11 与 FS 位正确；0x804 的 HWSTKEN+INESTEN 两位本工程已置）。唯一必须处理的语义差：MIE 复位即开——`main()` 在 `osKernelStart()` 前 `taskDISABLE_INTERRUPTS()`，防 `vPortSetupTimerInterrupt` 使能 SysTick 后、`pxCurrentTCB` 就绪前 tick 中断早到（与 EVT 例程 0x1E00 复位不带 MIE 的语义对齐，首任务启动时由 port 统一开中断）。实测：注入/恢复风暴全程上下文切换稳定、无异常复位、tick 单调（`misa=0x40b01107`，rv32imac 无 F 位，port 的 FPU 上下文宏自动关闭）。
+
+**SysTick 节拍联动（评审阻塞项①，上板实测 tick 恒 1kHz）**：HSE 失效硬件兜底会把 HCLK 从 200MHz 降到 180/20MHz，若不动 `SysTick->CMP`，tick 周期变 1.11/10ms，任务节奏被拉长（极端时喂狗间隔拉长致复位循环）。实现：`pl_sys` 新增 `pl_sys_clk_change_register()`（§1.1），在 `clock_adopt_actual`/`clock_try_recover` 内 `pl_tick_reconfig()` 之后回调注册者；App 侧 `app_rtos.c` 以 `sw_app_initcall` 注册 `app_rtos_sys_clk_changed(old,new)`：`CTLR=0 → CNT=0 → CMP=new_hz/1000 → CTLR=0xF`。竞态分析见 `app_rtos.c` 注释（停表窗口内到达的比较事件只置 SR，恢复后多计 1 tick 属相位抖动、无累计漂移；回调任务上下文、可被 SysTick_Handler 安全抢占）。实测：180MHz 兜底期 `os: tick` 打点 delta 恒 9993~10000/10000（±0.05%），恢复 200MHz 后仍 10000/10000。
+
+**-Werror 告警策略（评审遗留项③）**：FreeRTOS/port/CMSIS 包装全部源码按工程规范（docs/03 §11）以 `-w` 单独编译（`files.options.yml` 的 `ThirdParty/FreeRTOS/**` 规则），头文件经 `-isystem ThirdParty/FreeRTOS/include` 与 `-isystem ThirdParty/FreeRTOS/CMSIS_RTOS_V2` 引入；上游代码零改动，适配仅限 `FreeRTOSConfig.h`（工程自有）与 CMSIS 包装的 RISC-V shim 层。工程自研代码（app_main/app_rtos/pl_*）保持 `-Wall -Wextra -Werror` 零告警。
+
+**其余落地物**：`pl_tick_set_delay_delegate()`（§1.2，pl_delay_ms 让出化，评审遗留项④：pl_eth PHY 自协商等待经此让出，实测正常）；IWDG 喂狗移入 compat 任务每轮（最低优先级任务喂狗模式，评审遗留项⑤，§1.0 注）；`Compiler/app.ld` 与 `app_test.ld` 增加 `__freertos_irq_stack_top = _eusrstack`（port 把 main 栈顶部 4KB 复用为中断栈）；`check_sync.py` 白名单新增 `ThirdParty/FreeRTOS/`（App 独有）。
