@@ -53,3 +53,33 @@ uint32_t crc32_words_be(const uint32_t *words, uint32_t count)
 
     return crc;
 }
+
+/* CRC 固定测试向量（docs/02 §2.2、§10.2）；任一不符说明 CRC 实现被破坏。
+   word 口径三向量走公共 API；"123456789" 字节流口径按契约③只在内部逐字节
+   验证，不对外恢复 crc32_bytes。 */
+err_t crc_utils_selftest(void)
+{
+    static const uint32_t s_one_word[1] = {0x12345678U};
+    static const uint32_t s_frame_words[4] = {0x5A5A5A5AU, 0x00000000U, 0x00004B06U, 0x00000000U};
+    static const uint8_t s_digits[9] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
+    uint32_t crc = CRC32_INIT;
+    uint32_t i = 0U;
+
+    if (crc32_words_be(s_one_word, 1U) != 0xDF8A8A2BU) {
+        return ERR_VERIFY;
+    }
+    if (crc32_words_be(s_frame_words, 4U) != 0x7FABA863U) {
+        return ERR_VERIFY;
+    }
+    if (crc32_words_be(NULL, 0U) != CRC32_INIT) {
+        return ERR_VERIFY;
+    }
+    for (i = 0U; i < 9U; i++) {
+        crc = crc32_byte(crc, s_digits[i]);
+    }
+    if (crc != 0x0376E6E7U) {
+        return ERR_VERIFY;
+    }
+
+    return ERR_OK;
+}

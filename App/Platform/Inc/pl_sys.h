@@ -22,6 +22,11 @@
 #define PL_SYS_EV_HSE_RECOVERED  (0x2U)
 /** @brief 时钟事件：实际频率/时钟树发生变化（含失效自适应、运行中被硬件改档）。 */
 #define PL_SYS_EV_CLK_CHANGED    (0x4U)
+/** @brief 时钟事件：CSS 触发（HSE 失效被硬件捕获并进入 NMI，系统已由硬件切到 HSI）。 */
+#define PL_SYS_EV_CSS_TRIGGERED  (0x8U)
+
+/** @brief 时钟频率变化回调：pl_sys 采纳新 HCLK 后调用（旧值、新值，Hz）。 */
+typedef void (*pl_sys_clk_cb_t)(uint32_t old_hz, uint32_t new_hz);
 
 typedef struct {
     uint32_t raw;       /**< 复位状态寄存器原值 */
@@ -77,6 +82,26 @@ err_t pl_sys_last_error(void);
  *         PLL-from-HSI 180MHz，也可能是 HSI 直连 20MHz）。
  */
 bool pl_sys_hse_lost(void);
+
+/**
+ * @brief  返回 CSS（时钟安全系统）触发累计次数。
+ * @note   NMI 中自增，跨复位清零；与 PL_SYS_EV_CSS_TRIGGERED 配套用于观测。
+ */
+uint32_t pl_sys_css_events(void);
+
+/** @brief 返回 CTLR.CSSON 实际状态（读硬件）。 */
+bool pl_sys_css_enabled(void);
+
+/**
+ * @brief  注册时钟频率变化回调（RTOS 接入后 App 用它重算 SysTick CMP，保持
+ *         RTOS tick 恒 1kHz；boot/recovery 不使用）。
+ * @param  cb  回调，非 NULL；频率每次实际变化（自适应采纳/恢复/强制 HSI）后
+ *             在 pl_sys_clk_service() 调用栈内、pl_tick_reconfig() 之后同步执行。
+ * @return ERR_OK；已有注册者返回 ERR_BUSY；cb 为 NULL 返回 ERR_PARAM。
+ * @note   回调上下文为任务/主循环（中断开启、非 ISR/NMI），必须快速返回、不得
+ *         阻塞；注册一次即可（单槽、覆盖式语义同 pl_tick_register_1ms）。
+ */
+err_t pl_sys_clk_change_register(pl_sys_clk_cb_t cb);
 
 /** @brief 读取复位原因，纯读不清标志。 */
 pl_reset_cause_t pl_sys_reset_cause(void);

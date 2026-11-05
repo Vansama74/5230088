@@ -13,6 +13,8 @@
 
 #include <stdint.h>
 
+#include "err_code.h"
+
 /**
  * @brief  按 32 位 word、每 word bit31:24 → bit7:0 的顺序计算 CRC32。
  * @param  words  待校验 word 数组；count > 0 时必须非 NULL 且 4 字节对齐。
@@ -21,3 +23,11 @@
  * @note   纯函数、可重入，ISR 可调用；count > 0 且 words 为 NULL 触发 PL_ASSERT。
  */
 uint32_t crc32_words_be(const uint32_t *words, uint32_t count);
+
+/**
+ * @brief  固定向量自检（docs/02 §2.2、§10.2）：word 口径三向量 + 字节流
+ *         口径一向量（内部验证，不对外暴露字节流 API）。任一不符返回
+ *         ERR_VERIFY，说明 CRC 实现被破坏。
+ * @note   三目标启动时各执行一次（boot/recovery/app）。
+ */
+err_t crc_utils_selftest(void);

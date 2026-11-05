@@ -19,6 +19,9 @@
 
 typedef void (*pl_tick_cb_t)(void);
 
+/** @brief 毫秒延时委托：注册后 pl_delay_ms 的延时语义由委托实现（让出式）。 */
+typedef void (*pl_tick_delay_fn_t)(uint32_t ms);
+
 /** @brief 启动 1kHz 节拍；幂等。 */
 void pl_tick_init(void);
 
@@ -40,9 +43,19 @@ void pl_delay_us(uint32_t us);
 /**
  * @brief  毫秒级延时。
  * @param  ms  延时长度，0 立即返回。
- * @note   裸机下忙等；RTOS 接入后改为让出 CPU。
+ * @note   未注册委托（裸机、boot/recovery）时按 TIM6 忙等；注册委托后
+ *         （App RTOS，见 pl_tick_set_delay_delegate）延时语义由委托实现，
+ *         通常为调度器让出（vTaskDelay），实际时长按 tick 粒度向上取整。
+ *         本文件不依赖 FreeRTOS，让出语义完全由委托方实现。
  */
 void pl_delay_ms(uint32_t ms);
+
+/**
+ * @brief  注册 pl_delay_ms 的延时委托；NULL 恢复忙等。
+ * @param  fn  委托；调度器运行后的任务上下文被调用（契约④：延时只在中断
+ *             开启的上下文使用），实现方自行保证非 ISR 调用。
+ */
+void pl_tick_set_delay_delegate(pl_tick_delay_fn_t fn);
 
 /**
  * @brief  注册 1ms 周期回调。

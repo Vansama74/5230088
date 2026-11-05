@@ -5,6 +5,8 @@
  * 停振处理分三层：TIM6 回调 ISR 内只检测置标志 → 主循环自适应（按寄存器解码
  * 实际频率并重配 TIM6）→ 退避重试 HSE 恢复 200MHz。本文件只上报事件，
  * 网口重建由 Application 层执行。
+ * CSS（时钟安全系统，RM §3.3.6）作为硬件级兜底：HSE 故障由硬件捕获并切到
+ * HSI，经 NMI 上报；NMI 只清 CSSF、计数、置标志，恢复仍走既有自适应流程。
  * 详见 docs/02_HAL_BSP接口设计.md §1.1
  */
 
@@ -76,6 +78,9 @@ static uint32_t s_sig1 = 0U;                    /**< 已采纳的 CFGR2+CTLR 时
 static bool s_lost_reported = false;            /**< 失效事件已上报（恢复后清零） */
 static uint32_t s_retry_interval_ms = HSE_RETRY_MIN_MS;
 static uint32_t s_next_retry_ms = 0U;
+static volatile uint32_t s_css_events = 0U;     /**< CSS 触发累计次数，仅 NMI 自增 */
+static uint32_t s_css_reported = 0U;            /**< 已上报到事件位的 CSS 计数，仅主循环访问 */
+static pl_sys_clk_cb_t s_clk_cb = NULL;         /**< 时钟变化回调（单槽），主循环上下文注册/调用 */
 
 static bool wait_set(volatile uint32_t *reg, uint32_t mask, uint32_t value, uint32_t loops)
 {
@@ -119,6 +124,18 @@ static void clock_state_hsi(void)
     s_pclk1_hz = CORE_HSI_HZ;
     s_pclk2_hz = CORE_HSI_HZ;
     SystemCoreClock = CORE_HSI_HZ;
+}
+
+/* 频率已更新（s_sysclk_hz 为最新值）后通知注册者。
+   调用顺序固定：调用方先 pl_tick_reconfig() 对齐 TIM6 1ms 时基（延时函数依赖
+   新频率），再调本函数——App 侧回调此时重算 SysTick CMP（RTOS tick 保持 1kHz）。
+   上下文：pl_sys_clk_service()（任务/主循环，中断开启），非 ISR/NMI；
+   回调必须非阻塞（契约见 pl_sys.h）。 */
+static void clock_notify_changed(uint32_t previous)
+{
+    if ((s_clk_cb != NULL) && (s_sysclk_hz != previous)) {
+        s_clk_cb(previous, s_sysclk_hz);
+    }
 }
 
 /* 一次性安全落回 HSI 直连：SW=HSI（等 SWS）→ 关 PLL → 修 mux → 频率状态 */
@@ -283,6 +300,7 @@ static void clock_adopt_actual(void)
 
     if (sysclk != previous) {
         s_events |= PL_SYS_EV_CLK_CHANGED;
+        clock_notify_changed(previous);
     }
 }
 
@@ -356,10 +374,19 @@ static bool hse_start_and_wait(void)
     return false;
 }
 
+/* 使能 CSS（RM §3.3.6）：监测器由硬件按 HSERDY 门控（就绪才监测、关闭即停测），
+   因此本函数只在 HSE 稳定后调用；恢复流程里重写一次以覆盖硬件可能的清除动作。 */
+static void clock_css_on(void)
+{
+    RCC->CTLR |= RCC_CSSON;
+}
+
 /* 一次完整恢复尝试：HSERDY 就绪 → 先切 HSI 再建 HSE-PLL → 200MHz。
    失败保持/落回 HSI 直连，由调用方安排下次退避重试（不死循环阻塞）。 */
 static bool clock_try_recover(void)
 {
+    uint32_t previous = s_sysclk_hz;
+
     if (!hse_start_and_wait()) {
         return false;
     }
@@ -384,7 +411,9 @@ static bool clock_try_recover(void)
     s_retry_interval_ms = HSE_RETRY_MIN_MS;
     pl_tick_reconfig();
     clock_sig_capture();
+    clock_css_on();                 /* 回到 HSE-PLL 后重新武装 CSS（幂等，RM 未述硬件清位，实测确认） */
     s_events |= PL_SYS_EV_HSE_RECOVERED | PL_SYS_EV_CLK_CHANGED;
+    clock_notify_changed(previous);
 
     return true;
 }
@@ -431,6 +460,28 @@ static void clock_setup_finish(void)
     s_initialized = true;
     clock_sig_capture();
     (void)pl_tick_register_1ms(clock_monitor_1ms);
+}
+
+/* CSS 中断（RM §3.3.6）固定路由到 NMI 向量，无需 PFIC 使能位（RCC_INTR 无 CSSIE）。
+   触发时硬件已完成兜底：切 SYSCLK 到 HSI、关 HSE 与 PLL、置 CSSF。ISR 纪律：
+   只清 CSSF（同时撤销 NMI 挂起，否则 NMI 反复进入）、计数、置标志，把后续恢复
+   交给主循环既有自适应流程；不打印、不分配、不操作网口。 */
+void NMI_Handler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+
+void NMI_Handler(void)
+{
+    if ((RCC->INTR & RCC_CSSF) != 0U) {
+        RCC->INTR |= RCC_CSSC;
+        s_css_events++;
+        if (!s_hse_lost) {
+            s_hse_lost = true;
+            s_lost_ms = pl_tick_ms();
+        }
+        s_service_req = 1U;
+        return;
+    }
+
+    /* 其它 NMI 源（向量异常/嵌套溢出）：本工程均未使能，保持无动作避免误清时钟状态 */
 }
 
 /* SDI printf 使能：等价 EVT debug.c 的 SDI_Printf_Enable（写 data0=0 + 短延时）。
@@ -483,6 +534,7 @@ void pl_sys_init(void)
     s_pclk2_hz = CORE_SYSCLK_HZ;
     SystemCoreClock = CORE_SYSCLK_HZ;
     s_state = SYS_CLK_HSE_PLL;
+    clock_css_on();                 /* HSE/PLL 已稳定，开启硬件级停振兜底 */
     clock_setup_finish();
 }
 
@@ -498,6 +550,12 @@ void pl_sys_clk_service(void)
         return;
     }
     now = pl_tick_ms();
+
+    /* NMI 侧 CSS 计数变化 → 上报事件（与 HSE_LOST 状态机解耦，多次触发都能看到） */
+    if (s_css_events != s_css_reported) {
+        s_css_reported = s_css_events;
+        s_events |= PL_SYS_EV_CSS_TRIGGERED;
+    }
 
     if (s_service_req != 0U) {
         /* 检出失效后先给硬件兜底一点时间落定（实测数个周期内完成），
@@ -552,6 +610,29 @@ uint32_t pl_sys_clk_events_take(void)
 bool pl_sys_hse_lost(void)
 {
     return s_hse_lost;
+}
+
+uint32_t pl_sys_css_events(void)
+{
+    return s_css_events;
+}
+
+bool pl_sys_css_enabled(void)
+{
+    return (RCC->CTLR & RCC_CSSON) != 0U;
+}
+
+err_t pl_sys_clk_change_register(pl_sys_clk_cb_t cb)
+{
+    if (cb == NULL) {
+        return ERR_PARAM;
+    }
+    if (s_clk_cb != NULL) {
+        return ERR_BUSY;
+    }
+
+    s_clk_cb = cb;
+    return ERR_OK;
 }
 
 uint32_t pl_sys_clk_hz(void)
@@ -632,6 +713,7 @@ void pl_sys_deinit(void)
                        RCC_PB2Periph_GPIOD | RCC_PB2Periph_GPIOE | RCC_PB2Periph_USART1 |
                        RCC_PB2Periph_AFIO);
     RCC->PB1PCENR &= ~(RCC_PB1Periph_TIM6);
+    RCC->CTLR &= ~RCC_CSSON;
     clock_force_hsi();
     RCC->CTLR &= ~RCC_HSEON;
 
@@ -639,6 +721,8 @@ void pl_sys_deinit(void)
     s_lost_reported = false;
     s_service_req = 0U;
     s_events = 0U;
+    s_css_events = 0U;
+    s_css_reported = 0U;
     s_state = SYS_CLK_BOOT;
     s_initialized = false;
 }

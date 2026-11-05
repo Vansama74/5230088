@@ -34,8 +34,8 @@
 #define PL_LOG_TX_RING          BOARD_UART_TX_RING
 #define PL_ASSERT_ENABLE        (1)
 
-/* 调试构建开关：app 目标当前以调试口径构建（eide.yml defineList 提供 APP_DEBUG_BUILD=1）；
-   量产构建移除该宏，日志回落 UART、调试通道全部关闭 */
+/* 调试构建开关：缺省 0（量产口径：日志走 UART，RTT/SDI printf 关闭）；
+   调试口径在对应 target 的 defineList 显式加 APP_DEBUG_BUILD=1 启用 */
 #ifndef APP_DEBUG_BUILD
 #define APP_DEBUG_BUILD         (0)
 #endif
@@ -58,7 +58,10 @@
 #endif
 
 /* 板级默认值 */
-#define BOARD_IWDG_TIMEOUT_MS   (2000U)
+/* IWDG 超时（docs/02 §1.4）：主循环单次迭代最坏阻塞 ≈2.2s（dev_eth_restart 内
+   PHY 自协商等待），5s 留 ≈2.3 倍余量；启动路径（dev_eth_start 3s 链路等待 +
+   失败自愈重建 2.2s）发生在 pl_iwdg_start() 之前，不受该超时约束（docs/02 §1.0）。 */
+#define BOARD_IWDG_TIMEOUT_MS   (5000U)
 #define BOARD_DI_DEBOUNCE_MS    (10U)
 #define BOARD_VDDA_MV           (3300U)
 #define DI_ACTIVE_LOW           (1)

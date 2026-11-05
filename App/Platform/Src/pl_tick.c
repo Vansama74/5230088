@@ -23,6 +23,7 @@
 static volatile uint32_t s_ms = 0U;         /**< 32 位毫秒，49.7 天回绕 */
 static volatile uint32_t s_ms_hi = 0U;      /**< 毫秒高位，ISR 在 s_ms 回绕时累加 */
 static pl_tick_cb_t s_ms_cb = NULL;
+static pl_tick_delay_fn_t s_delay_delegate = NULL;  /**< pl_delay_ms 委托（App RTOS 注册） */
 static bool s_initialized = false;
 
 void pl_tick_init(void)
@@ -114,10 +115,28 @@ void pl_delay_us(uint32_t us)
 
 void pl_delay_ms(uint32_t ms)
 {
-    uint32_t start = pl_tick_ms();
+    pl_tick_delay_fn_t delegate = s_delay_delegate;
+    uint32_t start = 0U;
 
+    if (ms == 0U) {
+        return;
+    }
+
+    /* RTOS 接入后（App 注册委托）：让出 CPU，语义由委托实现；
+       未注册（裸机/boot/recovery/调度器启动前）：TIM6 忙等 */
+    if (delegate != NULL) {
+        delegate(ms);
+        return;
+    }
+
+    start = pl_tick_ms();
     while ((int32_t)(pl_tick_ms() - start) < (int32_t)ms) {
     }
+}
+
+void pl_tick_set_delay_delegate(pl_tick_delay_fn_t fn)
+{
+    s_delay_delegate = fn;
 }
 
 err_t pl_tick_register_1ms(pl_tick_cb_t cb)
