@@ -39,7 +39,7 @@ virtualFolder:
       folders: []
     - name: Device
       files:
-        - path: Device/Src/dev_eth.c
+        - path: Device/Common/Network/Src/dev_eth.c
       folders: []
     - name: ThirdParty
       files: []
@@ -65,7 +65,7 @@ virtualFolder:
             - path: ThirdParty/LwIP/netif/ethernet.c
           folders: []
 dependenceList: []
-outDir: ..\build
+outDir: ../build
 miscInfo:
   uid: 037d824fd684cb9b93d34b800798f452
 targets:
@@ -79,7 +79,7 @@ targets:
         - Core/Inc
         - Kernel/Inc
         - Platform/Inc
-        - Device/Inc
+        - Device/Common/Network/Inc
         - Recovery/Inc
         - ThirdParty/CH32V407_EVT
         - ThirdParty/LwIP

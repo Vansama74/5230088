@@ -19,12 +19,21 @@
 1. **Bootloader 不编入网口栈**（docs/05 §6.1：Bootloader 不初始化 ETH/LwIP，日志
    只走 USART1），下列网口文件**只存在于 App 与 Recovery**：
 
-   - Platform 层：pl_eth.h/c、pl_net.h/c、pl_net_adapt.c、pl_net_internal.h
+   - Platform 层：pl_eth.h/c、pl_eth_phy.c、pl_eth_internal.h、pl_net.h/c、
+     pl_net_adapt.c、pl_net_internal.h
    - Device 层：dev_eth.h/c
    - ThirdParty 层：LwIP/ 整个目录
 
-2. **App 独有临时测试链接脚本** `Compiler/app_test.ld`（docs/04 §5.5 特例：App
+2. **App 独有第三方组件**（docs/01 §8 RTOS 骨架阶段起生效）：FreeRTOS + CMSIS-RTOS
+   V2（`ThirdParty/FreeRTOS/` 整个目录）只引入 App，Bootloader/Recovery 保持裸机
+   （docs/01 §8.2），其缺失属预期。
+
+3. **App 独有临时测试链接脚本** `Compiler/app_test.ld`（docs/04 §5.5 特例：App
    独立测试版，不参与正式构建、不受同步约束），Bootloader/Recovery 缺失属预期。
+
+4. **App 独有 LED 封装** `Device/Common/Led/Inc|Src/dev_led.{h,c}`（docs/02 §3.2
+   落地，2026-11-05）：`dev_led` 封装本轮只落 App（boot/recovery 维持裸机主循环
+   直驱，待用户裁决共源收口），Bootloader/Recovery 缺失属预期。
 
 App 与 Recovery 之间仍逐字节比对（两者必须一致）；其余漂移按 docs/04 §5.6 的
 A/B 类规则由人工裁定。
@@ -61,18 +70,26 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # 只有 Bootloader 是豁免对象；App 与 Recovery 之间仍必须逐字节一致。
 EXPECTED_ABSENT_FILES = {
     "Platform": frozenset({
-        "Inc/pl_eth.h", "Src/pl_eth.c", "Inc/pl_net.h", "Src/pl_net.c",
+        "Inc/pl_eth.h", "Src/pl_eth.c", "Src/pl_eth_phy.c", "Src/pl_eth_internal.h",
+        "Inc/pl_net.h", "Src/pl_net.c",
         "Src/pl_net_adapt.c", "Src/pl_net_internal.h",
     }),
-    "Device": frozenset({"Inc/dev_eth.h", "Src/dev_eth.c"}),
+    "Device": frozenset({"Common/Network/Inc/dev_eth.h", "Common/Network/Src/dev_eth.c"}),
 }
 EXPECTED_ABSENT_PREFIXES = {
     "ThirdParty": ("LwIP/",),
 }
+# App 独有的第三方组件前缀（docs/01 §8 RTOS 骨架阶段起生效）：FreeRTOS + CMSIS-RTOS
+# V2 只引入 App（boot/recovery 保持裸机、不编入），boot/recovery 缺失属预期。
+EXPECTED_ABSENT_ONLY_APP_PREFIXES = {
+    "ThirdParty": ("FreeRTOS/",),
+}
 # App 独有的临时测试链接脚本（docs/04 §5.5 特例：不参与正式构建、不受同步约束），
-# Bootloader/Recovery 缺失属预期。
+# Bootloader/Recovery 缺失属预期。App 独有 LED 封装（docs/02 §3.2，2026-11-05
+# 落地）：dev_led 本轮只落 App，boot/recovery 维持裸机直驱，缺失属预期。
 EXPECTED_ABSENT_ONLY_APP = {
     "Compiler": frozenset({"app_test.ld"}),
+    "Device": frozenset({"Common/Led/Inc/dev_led.h", "Common/Led/Src/dev_led.c"}),
 }
 
 
@@ -84,9 +101,13 @@ def is_expected_absent(layer, rel, project):
         prefixes = EXPECTED_ABSENT_PREFIXES.get(layer, ())
         if any(rel.startswith(p) for p in prefixes):
             return True
-    if (project != "App") and (layer in EXPECTED_ABSENT_ONLY_APP and
-                               rel in EXPECTED_ABSENT_ONLY_APP[layer]):
-        return True
+    if project != "App":
+        if (layer in EXPECTED_ABSENT_ONLY_APP and
+                rel in EXPECTED_ABSENT_ONLY_APP[layer]):
+            return True
+        prefixes = EXPECTED_ABSENT_ONLY_APP_PREFIXES.get(layer, ())
+        if any(rel.startswith(p) for p in prefixes):
+            return True
     return False
 
 
@@ -127,11 +148,11 @@ def unified_diff(rel, layer, hash_map):
             return ["    （二进制或无法解码，跳过 diff）"]
     ref = next(iter(texts))
     out = []
-    for proj, lines in texts.items():
-        if proj == ref:
+    for proj in PROJECTS:
+        if (proj == ref) or (proj not in texts):
             continue
         out.extend(difflib.unified_diff(
-            lines, texts[proj],
+            texts[ref], texts[proj],
             fromfile="%s/%s/%s" % (ref, layer, rel),
             tofile="%s/%s/%s" % (proj, layer, rel),
             n=3))

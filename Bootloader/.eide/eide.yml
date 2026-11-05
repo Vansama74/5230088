@@ -35,7 +35,7 @@ virtualFolder:
         - path: Bootloader/Src/boot_main.c
       folders: []
 dependenceList: []
-outDir: ..\build
+outDir: ../build
 miscInfo:
   uid: 5411dbb3f6af08fb0236984d399fe765
 targets:

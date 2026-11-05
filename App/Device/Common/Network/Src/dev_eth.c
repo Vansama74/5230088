@@ -1,12 +1,9 @@
 /**
  * @file    dev_eth.c
- * @brief   板级以太网策略：MAC 来源（UID 派生，dev_param 落地后优先其 mac）、
- *          启动顺序、链路状态到 pl_net 的转发与日志
+ * @brief   板级以太网策略：MAC 来源、启动顺序、链路状态转发与日志
  *
- * MAC 优先级（docs/02 §6.3）：
- *   1. dev_param.mac 非全 0 → 使用（dev_param 尚未落地，见 TODO(next)）；
- *   2. MCU UID 派生：mac[0] = (uid[0] & 0xFC) | 0x02，mac[1..5] = uid[1..5]。
- *      保证 bit0 组播位 = 0、bit1 本地管理位 = 1。
+ * MAC 优先级（docs/02 §6.3）：dev_param.mac 非全 0 优先（未落地）；
+ * 否则 UID 派生 mac[0]=(uid[0]&0xFC)|0x02、mac[1..5]=uid[1..5]。
  * 详见 docs/02_HAL_BSP接口设计.md §6.3
  */
 
@@ -85,8 +82,11 @@ err_t dev_eth_start(void)
 
     err = pl_eth_start();
     if (err == ERR_TIMEOUT) {
-        /* 3s 内未插线：MAC 保持运行，链路恢复后回调更新状态 */
+        /* 裁决 14：3s 内未插线计入 bring-up 失败，返回 ERR_TIMEOUT 由上层
+           app_eth_rebuild() 进入 5s 非阻塞重建重试；netif 由重建路径补建，
+           链路由 dev_eth_poll_link() 周期性重新发现（MAC 保持运行，插线可恢复） */
         pl_log(PL_LOG_WARN, "eth", "link timeout at boot");
+        return err;
     }
     else if (err != ERR_OK) {
         pl_log(PL_LOG_ERR, "eth", "start failed %d", (int)err);

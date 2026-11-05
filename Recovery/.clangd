@@ -1,6 +1,6 @@
 CompileFlags:
   CompilationDatabase: ./../build/recovery
-  Compiler: null\bin\riscv-wch-elf-gcc.exe
+  Compiler: /opt/wch-gcc12/bin/riscv-wch-elf-gcc
   Add:
     - --target=riscv32-unknown-elf
     - -isystem

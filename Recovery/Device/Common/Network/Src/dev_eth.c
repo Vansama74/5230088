@@ -82,8 +82,11 @@ err_t dev_eth_start(void)
 
     err = pl_eth_start();
     if (err == ERR_TIMEOUT) {
-        /* 3s 内未插线：MAC 保持运行，链路恢复后回调更新状态 */
+        /* 裁决 14：3s 内未插线计入 bring-up 失败，返回 ERR_TIMEOUT 由上层
+           app_eth_rebuild() 进入 5s 非阻塞重建重试；netif 由重建路径补建，
+           链路由 dev_eth_poll_link() 周期性重新发现（MAC 保持运行，插线可恢复） */
         pl_log(PL_LOG_WARN, "eth", "link timeout at boot");
+        return err;
     }
     else if (err != ERR_OK) {
         pl_log(PL_LOG_ERR, "eth", "start failed %d", (int)err);
