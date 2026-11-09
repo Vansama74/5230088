@@ -60,6 +60,16 @@ virtualFolder:
                 - path: Device/Common/Led/Src/dev_led.c
                 - path: Device/Common/Led/Inc/dev_led.h
               folders: []
+            - name: DipSwitch
+              files:
+                - path: Device/Common/DipSwitch/Src/dev_dipswitch.c
+                - path: Device/Common/DipSwitch/Inc/dev_dipswitch.h
+              folders: []
+            - name: TestKey
+              files:
+                - path: Device/Common/TestKey/Src/dev_testkey.c
+                - path: Device/Common/TestKey/Inc/dev_testkey.h
+              folders: []
     - name: ThirdParty
       files: []
       folders:
@@ -127,6 +137,8 @@ targets:
         - Platform/Inc
         - Device/Common/Network/Inc
         - Device/Common/Led/Inc
+        - Device/Common/DipSwitch/Inc
+        - Device/Common/TestKey/Inc
         - Application/Inc
         - ThirdParty/CH32V407_EVT
         - ThirdParty/LwIP
@@ -163,17 +175,18 @@ targets:
             language-cpp: gnu++17
             one-elf-section-per-data: true
             one-elf-section-per-function: true
-            optimization: level-2
+            optimization: level-0
             turn-warning-into-errors: true
             warnings: all-warnings
           global:
             abi: ilp32
             arch: rv32imac
+            callgraph-info: true
             code-model: medlow
             misc-control: -msmall-data-limit=8 -mno-save-restore
             output-debug-info: dwarf-5
+            stack-usage: true
           linker:
-            $outputTaskExcludes: []
             $toolName: gcc
             LD_FLAGS: -nostartfiles --specs=nano.specs -Wl,--no-relax
             output-format: elf
@@ -181,11 +194,19 @@ targets:
     uploadConfigMap:
       Custom:
         bin: ""
-        commandLine: '"/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/openocd" -f "/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/wch-riscv.cfg" -c "adapter speed 1000" -c "program \"${OutDir}/${ProjectName}.elf\" verify reset exit"'
+        commandLine: '"/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/openocd" -f "/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/wch-riscv.cfg" -c "adapter speed 6000" -c "program \"${OutDir}/${ProjectName}.elf\" verify reset exit"'
         eraseChipCommand: ""
       OpenOCD:
         baseAddr: "0x00034000"
         bin: ""
         interface: ""
         target: ""
+      probe-rs:
+        allowEraseAll: false
+        baseAddr: "0x08000000"
+        bin: ""
+        otherOptions: ""
+        protocol: swd
+        speed: 50000
+        target: STM32F103C8
     uploader: Custom

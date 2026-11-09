@@ -3,6 +3,7 @@
 > **路径约定（2026-10-23 三子工程拆分后）**：文中 `Config/`、`Platform/`、`Kernel/` 等路径均**相对于所在子工程根**。
 > `App/`、`Bootloader/`、`Recovery/` 三个工程各持一份完整的公共七层实体拷贝，不再有仓库级 `Common/` 目录；
 > 三份副本当前逐字节一致，此后各自独立演进（同步规则见 `docs/04` §5.6）。
+> **位号口径（2026-11-09）**：本文位号一律以 `docs/00` §10 与 `07` 网表（demo7 2026-11-08）为准，**demo7 之前的旧板位号已全部作废**（本文曾残留 C15/C4、R43 等旧位号，见 §1.1、§4.1）。
 
 ## 0. 通用约定
 
@@ -54,7 +55,7 @@ typedef enum {
 |---|---|---|
 | `.hw_initcall.0` | hw_pre | `pl_sys_init`、`pl_gpio_init`、`pl_irq_init` |
 | `.hw_initcall.1` | hw_pl | `pl_tick_init`、`pl_dma_init`、`pl_uart_init`、`pl_log_init`、`pl_rtt_init`、`pl_crc_init`、`pl_flash_init`、`pl_rtc_bkp_init`、`pl_iwdg_init`、`pl_spi_init`、`pl_adc_init`、`pl_dac_init`、`pl_pwm_init`、`pl_eth_init` |
-| `.hw_initcall.2` | hw_dev | `dev_led_init`、`dev_dip_init`、`dev_key_init`、`dev_do_init`、`dev_di_init`、`dev_uart_port_init`、`dev_spi_bus_init`、`dev_param_init`、`dev_bootmeta_init`、`dev_wdg_init`、`dev_eth_init`、`dev_adc_init`、`dev_dac_init`、`dev_pwm_init` |
+| `.hw_initcall.2` | hw_dev | `dev_led_init`、`dev_dipswitch_init`、`dev_do_init`、`dev_di_init`、`dev_uart_port_init`、`dev_spi_bus_init`、`dev_param_init`、`dev_bootmeta_init`、`dev_wdg_init`、`dev_eth_init`、`dev_adc_init`、`dev_dac_init`、`dev_pwm_init`（`dev_testkey_init` 为框架空桩，尚未注册） |
 | `.hw_initcall.3` | hw_post | `pl_net_init` |
 | `.sw_initcall.3` | sw_app | 仅 app：`app_ota_init` 等上层模块 |
 
@@ -152,7 +153,7 @@ err_t           pl_sys_clk_change_register(pl_sys_clk_cb_t cb); /* 时钟变化�
 
 | 节点 | 取值 | 状态 |
 |---|---|---|
-| X1 | 25MHz 无源晶振，±20ppm（`X49SD25MSD2SC`，HC-49US），**CL = 20pF**，两端 C15/C4 = **33pF C0G** | 硬件确定（2026-10-29 变更：C15/C4 由 15pF NP0 改 33pF C0G；实际 CL = 33/2 + Cstray(3~5pF) = 19.5~21.5pF。旧值 15pF 对应 CL≈11pF，估算频偏 150~190ppm） |
+| X1 | 25MHz 无源晶振，±20ppm（`X49SD25MSD2SC`，HC-49US），**CL = 20pF**，两端 **C13/C8** = **33pF C0G** | 硬件确定（2026-10-29 变更：C13/C8 由 15pF NP0 改 33pF C0G；实际 CL = 33/2 + Cstray(3~5pF) = 19.5~21.5pF。旧值 15pF 对应 CL≈11pF，估算频偏 150~190ppm）**[2026-11-09 位号更正]**：原写 **C15/C4** 是 demo7 之前的旧位号——C15 是 VCC 去耦、C4 是 CB 去耦，按旧位号会把 33pF 装到去耦位；实际晶振负载电容为 **C13/C8**（00 §10.2/07 网表） |
 | HSE | 25MHz | 硬件确定（2026-10-28 修复后连续观测 60s 未再停振；停振表现为硬件自动兜底到 PLL-from-HSI，见下行） |
 | SYSPLL | HSE×16 = 400MHz，输出经 SYSPLLDIV1 | 已实现（`pl_sys.c`），2026-10-28 上板寄存器级验证建立成功 |
 | SYSCLK | 200MHz（= SYSPLL / HPRE_DIV2） | 数据手册上限 |
@@ -715,64 +716,69 @@ err_t dev_led_eth_bind_af(void);      /* 把 PE8/PE9 切为 ETH_LED0/1 复用 */
 3. `BOARD_ETH_LED_AF = 0` 时两脚为普通 GPIO，固件自行控制。
 4. 编译期开关定义在 `Config/board_config.h`，默认 `1`（硬件默认 AF 即 ETH_LED0/1）。
 
-### 3.3 dev_dip — 4 位拨码
+### 3.3 dev_dipswitch — 4 位拨码（只读，2026-11-09 落地）
 
 | 项 | 内容 |
 |---|---|
-| 职责 | PE5/PE4/PE3/PE2 四位拨码的原始值与去抖值读取 |
-| 头文件 | `Device/Inc/dev_dip.h` |
-| 初始化 | `void dev_dip_init(void)`，注册于 `.hw_initcall.2` |
-| 中断/DMA | 不使用；1ms 轮询 |
+| 职责 | PE5/PE4/PE3/PE2 四位拨码的**原始 mode 读取**；只读，不提供写/设置接口 |
+| 头文件 | `Device/Common/DipSwitch/Inc/dev_dipswitch.h`（App 侧，2026-11-09 落地；模块名同日由 `SW` 定为 `DipSwitch`） |
+| 初始化 | `void dev_dipswitch_init(void)`，注册于 `.hw_initcall.2`（四位配为上拉输入） |
+| 中断/DMA | 不使用；无轮询、无缓存，每次调用直读 GPIO 输入寄存器 |
 
 ```c
-void    dev_dip_init(void);
-uint8_t dev_dip_read_raw(void);    /* bit0=SWITCH1 … bit3=SWITCH4；1=OFF，0=ON */
-uint8_t dev_dip_read_stable(void); /* 去抖后，同上 */
-void    dev_dip_poll_1ms(void);    /* 1ms 周期调用 */
-bool    dev_dip_take_event(uint8_t *changed_mask);
+#define DEV_DIPSWITCH_MODE_MAX (15U)
+
+void    dev_dipswitch_init(void);
+uint8_t dev_dipswitch_get_mode(void);   /* bit3=位1(SWITCH1) … bit0=位4(SWITCH4)；ON=1 */
 ```
 
-**位映射**
+**位映射（位 1 = bit3）**
 
-| 逻辑位 | 网络 | 端口 | 引脚 | ON 时读到 |
-|---|---|---|---|---|
-| bit0 | SWITCH1 | PE | 5 | 0 |
-| bit1 | SWITCH2 | PE | 4 | 0 |
-| bit2 | SWITCH3 | PE | 3 | 0 |
-| bit3 | SWITCH4 | PE | 2 | 0 |
+| 逻辑位 | 开关位 | 网络 | 端口 | 引脚 | 拨到 ON 读到 |
+|---|---|---|---|---|---|
+| bit3 | 位 1 | SWITCH1 | PE | 5 | 1 |
+| bit2 | 位 2 | SWITCH2 | PE | 4 | 1 |
+| bit1 | 位 3 | SWITCH3 | PE | 3 | 1 |
+| bit0 | 位 4 | SWITCH4 | PE | 2 | 1 |
 
 **使用约束**
 
-1. PE2..PE5 与 SWITCH4..SWITCH1 反序；实现内逐位读取后重排，禁止用 `(端口 >> 2) & 0xF` 直接返回。
-2. 本层只返回原始 4bit 与稳定值，不定义任何一位的业务含义。
-3. 去抖窗口 10..20ms（默认 10ms），与 `dev_di` 共用同一算法。
-4. 板上无锁存；运行中拨动会在去抖窗口后反映到稳定值。
+1. SW1 公共端 1–4 接 GND、R45–R48 10k 上拉（`docs/00` §8）：**ON = 低**；实现整端口取反，ON 读 1。
+2. 位序固定为「位 1 = bit3」：仅位 1 拨 ON 读到 `0b1000` = 8，取值 0..15。
+3. **只读约束**：本层不提供设置/写接口，也不定义任何一位的业务含义；mode 到业务模式的封装由将来的消费方设备模块负责。
+4. 不去抖、不缓存：拨码已有 10k×100nF（RC=1ms）硬件滤波，运行中拨动在下一次读取即反映；需要稳定值的消费方自行取样。
+5. 引脚与位序由 `Config/board_pins.h` 的 `BOARD_DIP_*` 定义，改脚只改该文件。
+6. 原 `dev_dip` 规划的去抖/稳定值/事件接口（`dev_dip_read_stable` / `dev_dip_poll_1ms` / `dev_dip_take_event`）不在本期范围，未实现。
 
-### 3.4 dev_key — 三个测试键
+### 3.4 dev_testkey — 三个测试键（框架，待实现）
 
 | 项 | 内容 |
 |---|---|
 | 职责 | TESTKEY1/2/3（PE6/PB9/PB8）按下检测与去抖（2026-11-03 网表） |
-| 头文件 | `Device/Inc/dev_key.h` |
-| 初始化 | `void dev_key_init(void)`，注册于 `.hw_initcall.2` |
-| 中断/DMA | 不使用；1ms 轮询，不占用 EXTI |
+| 头文件 | `Device/Common/TestKey/Inc/dev_testkey.h`（App 侧，2026-11-09 仅框架；模块名同日由 `Testkey` 定为 `TestKey`，文件名/符号保持 `dev_testkey`） |
+| 初始化 | `void dev_testkey_init(void)` 为空桩；**未注册 initcall**（实现后再挂 `.hw_initcall.2`） |
+| 中断/DMA | 规划为 1ms 轮询、不占用 EXTI；当前未实现 |
 
 ```c
-#define DEV_KEY_COUNT (3U)
+void dev_testkey_init(void);   /* 框架占位，空桩 */
+```
 
-void    dev_key_init(void);
-bool    dev_key_is_down(uint8_t id);   /* id 0..2 = TESTKEY1..3 */
-uint8_t dev_key_read_raw(void);        /* bit0..2，1=按下（已按低有效取反） */
-void    dev_key_poll_1ms(void);
-bool    dev_key_take_event(uint8_t *pressed_mask, uint8_t *released_mask);
+**规划接口**（未落地，实现时按本表补）
+
+```c
+#define DEV_TESTKEY_COUNT (3U)
+
+bool    dev_testkey_is_down(uint8_t id);   /* id 0..2 = TESTKEY1..3 */
+uint8_t dev_testkey_read_raw(void);        /* bit0..2，1=按下（已按低有效取反） */
+void    dev_testkey_poll_1ms(void);
+bool    dev_testkey_take_event(uint8_t *pressed_mask, uint8_t *released_mask);
 ```
 
 **使用约束**
 
-1. 按下 = 低电平；`dev_key_read_raw()` 返回的是「按下位图」，不是引脚电平。
-2. 去抖窗口 10..20ms，默认 10ms。
-3. `dev_key_take_event()` 每次只返回一次边沿事件，读后清零。
-4. RESET 键直接接 NRST，不由固件读取。
+1. 按下 = 低电平；R40–R42 10k 上拉 + C39–C41 100nF（RC=1ms），软件去抖取 10..20ms。
+2. 键位按网络名对应：TESTKEY1=PE6、TESTKEY2=PB9、TESTKEY3=PB8（`Config/board_pins.h`）。按钮丝印 TEST1→TESTKEY3(PB8)、TEST2→TESTKEY2(PB9)、TEST3→TESTKEY1(PE6)，丝印与网络名反序是命名沿袭，**勿按丝印改脚**。
+3. RESET1 直接接 NRST，不由固件读取。
 
 ## 4. 串口
 
@@ -841,7 +847,7 @@ err_t    pl_uart_stop(pl_uart_handle_t h);
 
 | 时刻 | PE7 电平 | 动作 |
 |---|---|---|
-| 复位/上电 | 低 | R43 10k 下拉，默认接收 |
+| 复位/上电 | 低 | R39 10k 下拉，默认接收（**2026-11-09 位号更正**：原写 R43 是 STAT 灯 47Ω 限流电阻，按旧位号会把 47Ω 装到 DE 下拉位） |
 | 首字节写入前 | 高 | `dir_cb(true)`，驱动器使能 |
 | 末字节 TC | 低 | `dir_cb(false)`，释放总线 |
 
@@ -1231,6 +1237,8 @@ err_t   dev_adc_set_cal(uint8_t ch, uint16_t zero, uint16_t gain);
 1. PC0–PC3 不是 FT 脚，绝对最大 `VDD+0.3V`；不得接入 5V 或负压。
 2. 参考电压为 VDDA，与 VCC 同轨（demo7 = 3.300V，TPS560430X3FDBVR 固定版），无独立基准；`pl_adc_vref_mv()` 返回 `BOARD_VDDA_MV`（2026-11-03 第一阶段审计已改 3300U）。
 3. 外部源阻抗应 < 10kΩ；采样前做多次平均，默认 8 次。
+   - **高阻源例外条款（2026-11-09 新增，对应 08 §D.5 的 DET 链）**：允许 **≤250kΩ** 的源阻抗用于 **ADC2（CN5.4）**，前提**四条缺一不可**：① 源阻抗 ≤250kΩ；② 被测节点外接 **≥1µF 电荷库**（单次采样电荷再分配跌落 <100µV）；③ 通道切换后 **≥1ms 建立**；④ 软件 **8 次平均**，并在 85℃ 附近做**漏电补偿**（开关漏电 × 源阻的直流误差按温度修正）。
+   - 唯一用例：车道指示器子板 DET 链 **2.2M‖270k = 240kΩ** + `C_det` 1µF（08 §D.5，验证项 V-D2 为必做）；**ADC1/ADC3/ADC4 仍按 <10kΩ 执行**，不得援引本例外。
 4. 初始化后必须执行一次校准；校准失败返回 `ERR_IO`，仍可用但精度不保证。
 5. ADC 实例归属（ADC1/ADC2）待 RM 确认；本设计只固定通道号。
 6. DMA 缓冲为 4×`uint16_t`，循环覆盖；`pl_adc_read()` 返回最近一次完成序列的值。
@@ -1278,15 +1286,18 @@ err_t   dev_dac_get_mv(uint8_t ch, uint16_t *mv);
 void  pl_pwm_init(void);
 err_t pl_pwm_set(uint8_t ch, uint32_t freq_hz, uint16_t duty_permille);
 err_t pl_pwm_set_duty(uint8_t ch, uint16_t duty_permille);
+err_t pl_pwm_set_duty_raw(uint8_t ch, uint16_t ccr);   /* 2026-11-09 新增：直写 CCR，14bit 口径 */
 err_t pl_pwm_set_freq(uint32_t freq_hz);         /* 影响全部 4 通道 */
 err_t pl_pwm_start(uint8_t ch);
 err_t pl_pwm_stop(uint8_t ch);
 uint32_t pl_pwm_min_freq_hz(void);
+uint16_t pl_pwm_max_ccr(void);                    /* 2026-11-09 新增：返回当前 ARR（分辨率上限） */
 
 /* Device */
 void    dev_pwm_init(void);
 err_t   dev_pwm_set(uint8_t ch, uint32_t freq_hz, uint16_t duty_permille);
 err_t   dev_pwm_set_duty(uint8_t ch, uint16_t duty_permille);
+err_t   dev_pwm_set_duty_raw(uint8_t ch, uint16_t ccr); /* 2026-11-09 新增 */
 ```
 
 **通道映射**
@@ -1303,9 +1314,13 @@ err_t   dev_pwm_set_duty(uint8_t ch, uint16_t duty_permille);
 1. 四通道共用 TIM2 时基，频率只能统一设置；`pl_pwm_set_freq()` 改变全部通道。分通道设置频率返回 `ERR_UNSUPPORTED`。
 2. 占空比单位千分比 `0..1000`；`0` 输出常低，`1000` 输出常高。
 3. 频率分辨率 = 定时器时钟 / (预分频 × 1000)；低于 `pl_pwm_min_freq_hz()` 返回 `ERR_PARAM`。
-4. TIM2 计数器位宽待确认；若为 16 位，200MHz 下最低频率约 3.05kHz，需要预分频时由驱动自动选择。
-5. 输出直出无缓冲，负载能力见数据手册 GPIO 电气参数。
-6. 停止通道后引脚保持当前电平；需要确定电平时先 `pl_pwm_set_duty()` 再 `pl_pwm_stop()`。
+4. **分辨率口径（2026-11-09，对应 08 §B.3 的 P1-4 裁决）**：TIM2 为 **16 位**计数器，**14bit 占空比只需 ARR=16383 + 预分频配置，不改硬件、不占引脚**——200MHz 时基下 f = 200MHz/(PSC+1)/16384：PSC=0 → ≈12.2kHz、PSC=1 → ≈6.1kHz。因此：
+   - **默认按 raw/14bit 使用**：`pl_pwm_set_duty_raw(ch, ccr)` 直写 CCR（0..16383），1.5A 满量程 **≈98µA/LSB**，与 DAC 通道（≈95µA/LSB 折算）等效；
+   - `pl_pwm_set_duty()` 的千分比是**兼容封装**（内部换算 ×16），1.5A 下 **≈1.5mA/LSB**（≈1% 满量程），**不得用于精度论证**；
+   - 若固件把 PWM 频率设为非 12.2kHz，须同步 `pl_pwm_max_ccr()` 返回值，以免 CCR 溢出。
+5. 定时器时钟：APB1 定时器时钟 = 200MHz（`pl_sys_pclk_hz()` 同源）；需要预分频时由驱动自动选择。
+6. 输出直出无缓冲，负载能力见数据手册 GPIO 电气参数。
+7. 停止通道后引脚保持当前电平；需要确定电平时先 `pl_pwm_set_duty()`/`_raw()` 再 `pl_pwm_stop()`。
 
 ## 8. DI / DO
 
@@ -1332,16 +1347,18 @@ uint16_t dev_di_get_stable(void);   /* 去抖后的有效位图，1=有效 */
 bool     dev_di_take_event(uint16_t *changed_mask);
 ```
 
-**通道映射**
+**通道映射**（2026-11-09 整表按 `docs/00` §7.1 替换；原表 12 行错 11 行——只改"连接器"列，端口/引脚列不变）：
 
 | 通道 | 端口 | 引脚 | 连接器 | 通道 | 端口 | 引脚 | 连接器 |
 |---|---|---|---|---|---|---|---|
-| DI1 | PA | 15 | CN1.13 | DI7 | PD | 2 | CN1.4 |
-| DI2 | PC | 10 | CN1.11 | DI8 | PD | 3 | CN1.6 |
-| DI3 | PC | 11 | CN1.9 | DI9 | PD | 4 | CN1.8 |
-| DI4 | PC | 12 | CN1.7 | DI10 | PD | 5 | CN1.10 |
-| DI5 | PD | 0 | CN1.5 | DI11 | PD | 6 | CN1.12 |
-| DI6 | PD | 1 | CN1.3 | DI12 | PD | 7 | CN1.14 |
+| DI1 | PA | 15 | CN1.13 | DI7 | PD | 2 | CN1.7 |
+| DI2 | PC | 10 | CN1.14 | DI8 | PD | 3 | CN1.8 |
+| DI3 | PC | 11 | CN1.11 | DI9 | PD | 4 | CN1.5 |
+| DI4 | PC | 12 | CN1.12 | DI10 | PD | 5 | CN1.6 |
+| DI5 | PD | 0 | CN1.9 | DI11 | PD | 6 | CN1.3 |
+| DI6 | PD | 1 | CN1.10 | DI12 | PD | 7 | CN1.4 |
+
+> **本表以 `docs/00` §7.1 与 07 网表（demo7 2026-11-08）为准**；08 §C.1/§H.2 已同步（V2.14 起）。规律：DI1/2=13/14，向下成对（DI3/4→11/12、DI5/6→9/10、DI7/8→7/8、DI9/10→5/6、DI11/12→3/4）。原表按 demo7 之前的"奇数逆序"排布书写，照它做排线会让 10 路物理通道与逻辑通道错位。
 
 **极性**
 
@@ -1825,7 +1842,7 @@ static const osMessageQueueAttr_t s_yn_queue_attr = {
 ### 12.7 设备层与网络层目录约定（裁决 5，裁决 12 扩充）[已落地]
 
 - **`dev_eth` 位于 `Device/Common/Network/`** 目录下（`Inc/dev_eth.h`、`Src/dev_eth.c`），定位为**板级基础资源**：任何功能子板通用，不随功能子板增减。App 与 Recovery 已于 2026-11-04 完成迁移（工作区 `git mv` 重命名，2026-11-05 随本批提交入库）；接口与职责边界不变（§6.2/§6.3）。
-- **裁决 12**：其余 `dev_*` 模块将来**同样**进入 `Device/Common/<类别>/` 结构，按功能归类——网络类已定 `Common/Network/`（`dev_eth`）；指示灯类已定 `Common/Led/`（`dev_led`，2026-11-05 落地，App 侧）；其余类别在模块落地时依功能命名（参数持久化 `dev_param`/`dev_bootmeta`、看门狗签到 `dev_wdg`、板载拨码/按键/DO/DI、串口复用 `dev_uart_port`、SPI 总线 `dev_spi_bus`、模拟量 `dev_adc`/`dev_dac`/`dev_pwm` 等各自归入对应 `<类别>` 目录）。`Device/Inc`、`Device/Src` 顶层目录不再承载新模块；旧路径提法（`Device/Inc/dev_*.h`）在迁移完成前仅为兼容口径。
+- **裁决 12**：其余 `dev_*` 模块将来**同样**进入 `Device/Common/<类别>/` 结构，按功能归类——网络类已定 `Common/Network/`（`dev_eth`）；指示灯类已定 `Common/Led/`（`dev_led`，2026-11-05 落地，App 侧）；拨码类 `Common/DipSwitch/`（`dev_dipswitch`，2026-11-09 落地，只读原始 mode，§3.3）；测试键类 `Common/TestKey/`（`dev_testkey`，2026-11-09 建框架，仅空桩待实现，§3.4）；其余类别在模块落地时依功能命名（参数持久化 `dev_param`/`dev_bootmeta`、看门狗签到 `dev_wdg`、DO/DI、串口复用 `dev_uart_port`、SPI 总线 `dev_spi_bus`、模拟量 `dev_adc`/`dev_dac`/`dev_pwm` 等各自归入对应 `<类别>` 目录）。`Device/Inc`、`Device/Src` 顶层目录不再承载新模块；旧路径提法（`Device/Inc/dev_*.h`）在迁移完成前仅为兼容口径。
 - `dev_eth` / `pl_net` 职责边界维持 §6.2 边界划分表：`pl_eth` 纯芯片语义（MAC/PHY/描述符）、`pl_net` netif/IP/轮询、`pl_net_adapt.c` 与 `pl_net_sock.c` 为全工程仅有的两个允许包含 LwIP 头文件的编译单元（裁决 9，§12.8）、`dev_eth` 板级策略（MAC 来源/链路策略/参数应用）。
 - 网络任务（docs/01 §9.1）只**消费** `dev_eth` + `pl_net`（+ `pl_net_sock`，§12.8）接口；Device/Platform 层内不建任务（§12.9）。
 

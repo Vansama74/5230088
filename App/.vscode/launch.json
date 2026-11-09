@@ -2,15 +2,49 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "cwd": "${workspaceRoot}",
+            "name": "App 独立调试 (app_test@0x0)",
             "type": "cortex-debug",
             "request": "launch",
-            "name": "OpenOCD",
+            "cwd": "${workspaceFolder}",
             "servertype": "openocd",
-            "executable": "../build/app/5230088_app.elf",
+            "serverpath": "/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/openocd",
+            "configFiles": [
+                "/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/wch-riscv.cfg"
+            ],
+            "serverArgs": ["-c", "adapter speed 6000"],
+            "executable": "${workspaceFolder}/../build/app/5230088_app_test.elf",
             "runToEntryPoint": "main",
-            "configFiles": [],
-            "toolchainPrefix": "riscv-wch-elf"
+            "gdbPath": "/opt/wch-gcc12/bin/riscv-wch-elf-gdb",
+            "armToolchainPath": "/opt/wch-gcc12/bin",
+            "toolchainPrefix": "riscv-wch-elf",
+            "loadFiles": [],
+            "postLaunchCommands": [
+                "file ${workspaceFolder}/../build/app/5230088_app_test.elf"
+            ]
+        },
+        {
+            "name": "三固件生产布局 (boot+recovery+app)",
+            "type": "cortex-debug",
+            "request": "launch",
+            "cwd": "${workspaceFolder}",
+            "servertype": "openocd",
+            "serverpath": "/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/openocd",
+            "configFiles": [
+                "/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/wch-riscv.cfg"
+            ],
+            "serverArgs": ["-c", "adapter speed 6000"],
+            "executable": "${workspaceFolder}/../build/app/5230088_app_prod.elf",
+            "runToEntryPoint": "Reset_Handler",
+            "gdbPath": "/opt/wch-gcc12/bin/riscv-wch-elf-gdb",
+            "armToolchainPath": "/opt/wch-gcc12/bin",
+            "toolchainPrefix": "riscv-wch-elf",
+            "loadFiles": [],
+            "postLaunchCommands": [
+                "file ${workspaceFolder}/../build/app/5230088_app_prod.elf",
+                "add-symbol-file ${workspaceFolder}/../build/boot/5230088_boot.elf 0",
+                "add-symbol-file ${workspaceFolder}/../build/recovery/5230088_recovery.elf 0xC000"
+            ],
+            "showDevDebugOutput": "none"
         }
     ]
 }
