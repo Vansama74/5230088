@@ -477,9 +477,10 @@ Bootloader 在跳转前把 `flags.APP_UNCONFIRMED` 写 `1`（已为 `1` 则不�
 | 可写 Flash | `BOOTMETA`、`PARAM`（0x02）、`STAGING` |
 | 禁止写 | 自身 `RECOVERY`、`APP`、`GOLDEN`、`BL` |
 
-**实现状态（2026-11-03 第二阶段）**：网口板级（`pl_eth`/`pl_net`/`dev_eth`/`ThirdParty/LwIP`）
-已与 app 逐字节同步并上板验证（ping 56/32/1472B 与加压 0% 丢包）；当前编入的 LwIP 协议集为
-IPv4 + ARP + ICMP（TCP/UDP 关闭），**UDP 10011 的传输层与 `rec_iap_poll()` 帧协议尚未实现**
+**实现状态（2026-11-09 更新）**：网口板级（`pl_eth`/`pl_net`/`dev_eth`/`ThirdParty/LwIP`）
+已与 app 同步并上板验证（ping 56/32/1472B 与加压 0% 丢包）；本工程编入的 LwIP 协议集为
+IPv4 + ARP + ICMP（TCP/UDP 关闭；App 于 2026-11-09 为测试模块扩为 TCP/UDP，与本工程的
+LwIP 目录差异属有意，见 `docs/02` §6 开篇），**UDP 10011 的传输层与 `rec_iap_poll()` 帧协议尚未实现**
 （待 `iap_core` 落地，见 `docs/06` §2.1）——在此之前 Recovery 可 ping 但不会应答 0E 帧。
 
 ### 7.2 启动与超时

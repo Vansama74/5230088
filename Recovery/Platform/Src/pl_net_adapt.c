@@ -18,11 +18,19 @@
 #include "lwip/pbuf.h"
 #include "lwip/timeouts.h"
 #include "netif/ethernet.h"
+#include "pl_log.h"
 
 /* ---- 前置声明（不包含 pl_eth.h/pl_tick.h，避免 err_t 冲突） ---- */
 int32_t  pl_eth_receive(void *buf, uint16_t *len);
 int32_t  pl_eth_transmit(const void *buf, uint16_t len);
+uint32_t pl_eth_rx_pending(void);
 uint32_t pl_tick_ms(void);
+
+/* 收包直接写 pbuf 池缓冲：池缓冲必须容得下一整帧，否则 pbuf_alloc 会返回链式 pbuf，
+   pl_eth_receive 写 p->payload 就会越界。App/Recovery 的 lwipopts 都必须是 1536。 */
+#if (PBUF_POOL_BUFSIZE) < (PL_NET_FRAME_BUF_SIZE)
+#error "PBUF_POOL_BUFSIZE must be >= PL_NET_FRAME_BUF_SIZE (zero-copy RX into pbuf pool)"
+#endif
 
 /* ---- LwIP 回调签名（netif_init_fn / netif_linkoutput_fn 用 lwip err_t） ---- */
 static err_t low_level_output(struct netif *netif, struct pbuf *p);
@@ -43,6 +51,7 @@ uint32_t sys_now(void)
 /**
  * @brief 发送一帧（netif->linkoutput 实现）。
  * @return ERR_OK；无空闲描述符/无链路返回 ERR_IF（上层按接口错误处理）。
+ * @note  单 pbuf 走零拷贝直通（省一次整帧拷贝）；链式 pbuf 才拼到整帧缓冲。
  */
 static err_t low_level_output(struct netif *netif, struct pbuf *p)
 {
@@ -55,6 +64,14 @@ static err_t low_level_output(struct netif *netif, struct pbuf *p)
 
     if (p->tot_len > PL_NET_FRAME_BUF_SIZE) {
         return ERR_IF;
+    }
+
+    /* 常见路径（TCP/UDP 头与载荷同块，lwIP 默认 TCP_OVERSIZE）：直接提交 */
+    if (p->next == NULL) {
+        if (pl_eth_transmit(p->payload, (uint16_t)p->tot_len) != 0) {
+            return ERR_IF;
+        }
+        return ERR_OK;
     }
 
     /* 串接 pbuf 链到整帧缓冲（rv32imac 无 dcache，拷贝后可直接提交） */
@@ -131,33 +148,54 @@ int32_t pl_net_adapt_create(const uint8_t mac[6], const uint8_t ip[4],
     return 0;
 }
 
+/** @brief RX 丢帧计数（pbuf 池不足 / 交付失败）；按 1、512、1024… 抽样打日志。 */
+static uint32_t s_rx_drop = 0U;
+
+static void net_adapt_drop(void)
+{
+    s_rx_drop++;
+    if ((s_rx_drop == 1U) || ((s_rx_drop % 512U) == 0U)) {
+        pl_log(PL_LOG_WARN, "net", "rx drop %lu (pbuf pool/input)", (unsigned long)s_rx_drop);
+    }
+}
+
 /**
- * @brief 收包：一次一帧，交给 netif->input；ISR 不进入本函数。
+ * @brief 批量收包的一步：取一帧直接收进 pbuf 池并交给 netif->input。
+ * @return true = RX 环前进了一格（收到/错误帧归还/交付失败），可继续批量；
+ *         false = 环里没有完成帧或 MAC 未 setup，本轮批量结束。
+ * @note  收包目标就是 pbuf 池缓冲，省掉「整帧缓冲 + pbuf_take」的第二次拷贝。
+ *        pbuf 池不足时把帧取走丢弃（不占着描述符堵死后续重传），并累加丢帧计数。
  */
-void pl_net_adapt_input(void)
+bool pl_net_adapt_input(void)
 {
     int32_t n = 0;
     uint16_t len = 0U;
     struct pbuf *p = NULL;
 
-    n = pl_eth_receive(s_frame_buf, &len);
-    if (n <= 0) {
-        return;
+    if (pl_eth_rx_pending() == 0U) {
+        return false;
     }
 
-    p = pbuf_alloc(PBUF_RAW, (u16_t)len, PBUF_POOL);
+    p = pbuf_alloc(PBUF_RAW, (u16_t)PL_NET_FRAME_BUF_SIZE, PBUF_POOL);
     if (p == NULL) {
-        return;     /* 内存不足丢帧，上层重传 */
+        n = pl_eth_receive(s_frame_buf, &len);  /* 池空：取走并丢弃，归还描述符 */
+        net_adapt_drop();
+        return (n > 0) || (n == PL_NET_ERR_IO);
     }
 
-    if (pbuf_take(p, s_frame_buf, (u16_t)len) != ERR_OK) {
+    n = pl_eth_receive(p->payload, &len);
+    if (n <= 0) {
         pbuf_free(p);
-        return;
+        return (n == PL_NET_ERR_IO);    /* 错误帧已归还描述符：批量继续 */
     }
 
+    pbuf_realloc(p, (u16_t)len);
     if (s_netif.input(p, &s_netif) != ERR_OK) {
         pbuf_free(p);
+        net_adapt_drop();
     }
+
+    return true;
 }
 
 /** @brief LwIP 定时器（ARP/ICMP 重传等），主循环每轮调用。 */

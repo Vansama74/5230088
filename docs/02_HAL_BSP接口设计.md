@@ -990,10 +990,14 @@ err_t dev_spi_set_hz(uint8_t bus, uint32_t hz);
 ## 6. 以太网
 
 > 网口板级（`pl_eth`/`pl_net`/`pl_net_adapt`/`dev_eth` 与 `ThirdParty/LwIP`，含 2026-11-03
-> 第一阶段 3 处缺陷修复）在 **app 与 recovery 两工程逐字节一致**（2026-11-03 第二阶段同步，
-> 由 `tool/check_sync.py` 白名单保证）；**boot 不编入网口**（`docs/05` §6.1）。当前编入的
-> LwIP 协议集为 **IPv4 + ARP + ICMP**（`lwipopts.h`：TCP/UDP/DHCP/DNS/IGMP 全关），
-> IAP 的 UDP 10011 传输层待 `iap_core` 落地后再开启 UDP 并补源文件（`docs/06` §2.1）。
+> 第一阶段 3 处缺陷修复）在 **app 与 recovery 两工程同步**（2026-11-03 第二阶段；两工程的
+> `pl_eth`/`pl_net`/`dev_eth` 仍逐字节一致，`ThirdParty/LwIP` 自 2026-11-09 起有意分叉，见下），
+> 由 `tool/check_sync.py` 白名单保证；**boot 不编入网口**（`docs/05` §6.1）。2026-11-09
+> 起 App 的 LwIP 协议集扩为 **IPv4 + ARP + ICMP + TCP + UDP**（`lwipopts.h`，为 §6.4 的
+> 临时测试模块开启；DHCP/DNS/IGMP/RAW 仍关闭）；**Recovery 维持 IPv4 + ARP + ICMP**，
+> 两工程的 `ThirdParty/LwIP` 因此存在**有意的**内容差异（`tool/check_sync.py` 会报告
+> `tcp.c/tcp_in.c/tcp_out.c/udp.c` 与 `lwipopts.h` 漂移）。IAP 的 UDP 10011 传输层仍待
+> `iap_core` 落地（`docs/06` §2.1）；测试模块对该端口的占用属临时行为。
 
 ### 6.1 pl_eth — MAC 与内置 PHY
 
@@ -1001,7 +1005,7 @@ err_t dev_spi_set_hz(uint8_t bus, uint32_t hz);
 |---|---|
 | 职责 | 内置 MAC + 10M/100M PHY 初始化、DMA 描述符环、收发、链路状态 |
 | 头文件 | `Platform/Inc/pl_eth.h` |
-| 初始化 | `void pl_eth_init(void)`，注册于 `.hw_initcall.1`（仅 recovery / app）；MAC 地址由 `pl_eth_setup()` 配置，描述符数量取 `board_config.h` 的 `BOARD_ETH_RX_DESC_COUNT`/`BOARD_ETH_TX_DESC_COUNT`（固定 8/4，`pl_eth_cfg_t` 不含描述符字段） |
+| 初始化 | `void pl_eth_init(void)`，注册于 `.hw_initcall.1`（仅 recovery / app）；MAC 地址由 `pl_eth_setup()` 配置，描述符数量取 `pl_eth.h` 的 `PL_ETH_RX_DESC_COUNT`/`PL_ETH_TX_DESC_COUNT`（2026-11-09 批量收发调优后经 RAM 缩减复测：RX 16 / TX 4，`pl_eth_cfg_t` 不含描述符字段）。`board_config.h` 的 `BOARD_ETH_RX_DESC_COUNT`/`BOARD_ETH_TX_DESC_COUNT`（8/4）降为**板级最小预留**，`pl_eth.c` 用编译期断言保证 BOARD ≤ PL；环深属驱动批量策略，只改 `pl_eth.h`（App/Recovery 同步），不牵动 Config 层与 boot |
 | 中断/DMA | RX/TX DMA 描述符环 + ETH 全局中断；ISR 仅清 DMA 标志，帧由主循环 `pl_eth_receive()` 轮询取走（NO_SYS 轮询模式，无信号量） |
 
 ```c
@@ -1013,7 +1017,7 @@ typedef enum {
 
 typedef struct {
     uint8_t mac[6];          /* MAC 地址，先导字节在前 */
-} pl_eth_cfg_t;              /* 描述符数量由 board_config.h 固定（BOARD_ETH_RX_DESC_COUNT=8 / TX=4） */
+} pl_eth_cfg_t;              /* 描述符数量由 pl_eth.h 固定（PL_ETH_RX_DESC_COUNT=16 / TX=4） */
 
 typedef void (*pl_eth_link_cb_t)(pl_eth_link_t link);
 typedef void (*pl_eth_rx_cb_t)(void *ctx);
@@ -1080,8 +1084,8 @@ void     pl_eth_poll_link(void);                                  /* 轮询链�
 
 | 项 | 取值 | 说明 |
 |---|---|---|
-| RX 描述符数 | 8（默认） | 每个指向 1536B 缓冲 |
-| TX 描述符数 | 4（默认） | 每个指向 1536B 缓冲 |
+| RX 描述符数 | 16（`PL_ETH_RX_DESC_COUNT`） | 每个指向 1536B 缓冲；批量取帧一轮最多抽干 16 帧（16×1460B ≈ 187 Mbps 载荷），并吸收一个 1ms 轮询周期内的线速突发（100M ≈ 8.75 帧/ms）。2026-11-09 峰值实测 RX pending 到 16；缩到 12 时 UDP 回显 35.75→33.51 Mbps（-6.3%），故保持 16 |
+| TX 描述符数 | 4（`PL_ETH_TX_DESC_COUNT`，2026-11-09 RAM 缩减由 16 降为 4） | 每个指向 1536B 缓冲；`pl_eth_transmit()` 连续调用依次占用连续空闲描述符。六场景峰值实测 TX 在途 ≤2（DMA 排空快于 CPU 提交），取 4 = 峰值×2；16→4 省 18 432B，全部场景 `tx busy=0`、吞吐不变 |
 | 描述符位置 | `.bss`，4 字节对齐 | 不得放 Flash；本芯片无 CCM |
 | 缓冲位置 | `.bss`，4 字节对齐 | 同上 |
 | 所有权切换 | 描述符 `own` 位 = `Status[31]`：**1 = DMA 所有，0 = CPU 所有**；RX 归还写 `Status = OWN`，TX 提交置 `FS|LS` 后置 `OWN`，随后清 `DMASR.TBUS` 并写 `DMATPDR=0` 唤醒发送轮询（官方 `ETH_TxPktChainMode` 惯例，已按 WCH EVT `ch32v4x7_eth.h` 确认） |
@@ -1106,7 +1110,7 @@ void     pl_eth_poll_link(void);                                  /* 轮询链�
    写 PHY 寄存器必须**先写 `MACMIIDR` 装数据、再写 `MACMIIAR`（含 `MB`）启动**；反序会让 PHY 收到上一次的残值（实测写无效）。SMI 读超时返回 `0xFFFF`，链路判定按 **DOWN** 处理，不得当成 link+AN 完成。
 3. PHY 无工作时钟时的现象：`ETHPLLRDY=0`、SMI 读回全 0/0xFFFF、`BCR` 停在 `0xB100`（复位位=1）。正常上电后 `PHY ID=0x7371/0x9011`；无网线时 `BCR≈0x1000`（ANEN=1，速率/双工位因未 link 读 0）、`BSR` 的 link/AN 位为 0。
 4. `pl_eth_transmit()` 不阻塞：无空闲描述符时返回 `ERR_BUSY`，由 LwIP 丢弃或重试。
-5. `pl_eth_receive()` 一次只取一帧；`buf` 至少 1536B。无完成帧（描述符仍归 DMA，`own`=1）返回 `ERR_NOT_FOUND`，调用方继续轮询；RBUS 挂起时内部清标志并写 `DMARPDR=0` 自愈（错误码语义见 §9.4）。
+5. `pl_eth_receive()` 一次只取一帧；`buf` 至少 1536B。无完成帧（描述符仍归 DMA，`own`=1）返回 `ERR_NOT_FOUND`，调用方继续轮询；RBUS 挂起时内部清标志并写 `DMARPDR=0` 自愈（错误码语义见 §9.4）。批量由上层 `pl_net_poll()` 循环调用完成（§6.2），`pl_eth_receive()` 的 OWN 位处理与错误恢复语义不变；`pl_eth_rx_pending()` 从 `s_rx_cur` 起连续数可消费描述符（FIFO 语义）。
 6. 描述符与缓冲不得跨 4GB 边界（32 位地址天然满足）。
 7. 链路断开时 `pl_eth_transmit()` 返回 `ERR_STATE`，不排队。
 8. 以太网要求 VDD 3.15–3.45V；demo7 板 VCC=3.300V（TPS560430X3FDBVR 固定版，见 `00` §2）满足。
@@ -1138,8 +1142,9 @@ void   pl_net_set_link(bool up);          /* 链路状态通知入口：netif up
 | `Platform/Inc/pl_eth.h` | MAC/PHY/描述符，纯芯片语义 | 否 |
 | `Platform/Inc/pl_net.h` | netif、IP、轮询接口声明（不暴露 LwIP 类型） | 否 |
 | `Platform/Inc/pl_net_sock.h` | socket 薄壳接口声明（不暴露 LwIP 类型，§12.8） | 否 |
-| `Platform/Src/pl_net_adapt.c` | `ethernetif_init`、收包提交、`linkoutput` 实现 | **是（全工程仅此与 `pl_net_sock.c` 两处）** |
+| `Platform/Src/pl_net_adapt.c` | `ethernetif_init`、收包提交、`linkoutput` 实现 | **是（Platform 层唯一常规入口）** |
 | `Platform/Src/pl_net_sock.c`（裁决 9，待实施） | UDP/TCP 最小原语薄壳、不透明句柄（§12.8） | **是（与 `pl_net_adapt.c` 并列）** |
+| `Application/Src/app_net_test.c`（临时测试模块，§6.4，2026-11-09） | TCP/UDP raw API 计数测试 | **是（临时例外；业务 channel 落地后移除）** |
 | `Device/Common/Network/Src/dev_eth.c` | MAC 地址来源、链路策略、参数应用 | 否 |
 
 **协议栈版本**：LwIP **2.2.1**（`STABLE-2_2_1_RELEASE`，2026-11-03 由 2.1.2 整体替换；
@@ -1155,14 +1160,58 @@ void   pl_net_set_link(bool up);          /* 链路状态通知入口：netif up
 **数据流**
 
 ```
-RX: 主循环/compat_task 的 pl_net_poll() → pl_net_adapt_input → pl_eth_receive（描述符取帧）→
-    pbuf_alloc + pbuf_take → netif->input(= ethernet_input，分流 ARP/IPv4)
-TX: LwIP → netif->linkoutput → low_level_output（pbuf 链拼整帧）→ pl_eth_transmit → TX 描述符 → MAC
+RX: pl_net_poll()（一轮最多 PL_ETH_RX_DESC_COUNT 帧，取完即返回）→ pl_net_adapt_input →
+    pbuf_alloc(PBUF_POOL,1536) → pl_eth_receive 直接写入 pbuf 载荷（省掉 s_frame_buf + pbuf_take
+    的第二次整帧拷贝）→ pbuf_realloc(len) → netif->input(= ethernet_input，分流 ARP/IPv4)
+TX: LwIP → netif->linkoutput → low_level_output（单 pbuf 直通；仅链式 pbuf 拼 s_frame_buf）→
+    pl_eth_transmit → TX 描述符 → MAC
 ```
+
+**批量收发策略（2026-11-09，`/tmp/5230088/网口批量优化_2026-11-09.md`）**
+
+- 背景：1ms 轮询节拍下「每轮只取 1 帧」把接收锁在 1000 帧/s，TCP 发送被 ACK 到达速率锁在
+  1 MSS/ms，UDP 发送被 4 个 TX 描述符锁在 4 帧/ms。
+- RX：`pl_net_poll()` 改为 `while (预算-- && pl_net_adapt_input())`，预算 = `PL_ETH_RX_DESC_COUNT`
+  （一圈环深），取完即返回，不阻塞、不饿死 compat_task 的喂狗/LED/日志。
+- TX：环深 4→16，连续 `pl_eth_transmit()` 自动填满连续空闲描述符；环满仍返回 `ERR_BUSY`，
+  LwIP 丢帧/重试语义不变。
+- pbuf 池不足：`pl_net_adapt_input()` 把帧取走丢弃并累加计数，满 1/512 条打 `W[net] rx drop N`，
+  不占着描述符堵死后续重传。
+- 参数（`App/ThirdParty/LwIP/lwipopts.h`，Recovery 不编 TCP/UDP，保持自身 ICMP-only 配置）：
+  `MEM_SIZE=28KB`、`PBUF_POOL_SIZE=8`、`MEMP_NUM_PBUF=4`、`MEMP_NUM_TCP_PCB=12`、
+  `MEMP_NUM_TCP_SEG=32`、`MEMP_NUM_SYS_TIMEOUT=6`、`TCP_MSS=1460`、`TCP_WND=8×MSS`、
+  `TCP_SND_BUF=16×MSS`、`TCP_SND_QUEUELEN=32`（满足 lwIP 规则 `QUEUELEN ≥ 2×SND_BUF/MSS`）。
+  定档依据见下方「RAM 安全缩减」。
+- 实测（100M 全双工，详见 §6.4 与报告）：TCP 发送 11.7→31.1 Mbps、TCP 回显 11.5→27.6 Mbps、
+  UDP 发送 3428→4000 pps、UDP 回显 1000→3000 pps、连接风暴 330→500 次/s。新瓶颈见 §6.4。
+
+**RAM 安全缩减（2026-11-09 第二轮，`/tmp/5230088/RAM安全缩减_2026-11-09.md`）**
+
+- 方法：临时开 `LWIP_STATS/MEM_STATS/MEMP_STATS` 读 `lwip_stats.mem/memp` 的 `max/err`，
+  并在 `pl_eth.c` 采样 RX pending / TX 在途描述符峰值（测完移除，恢复 `LWIP_STATS=0`）。
+- 六场景峰值（a=TCP 发送 b=TCP 回显 c=UDP 发送 d=UDP 回显 e=连接风暴 f=正常 10ms）：
+
+  | 资源 | a | b | c | d | e | f | 旧档 | 新档（峰值×余量） |
+  |---|---:|---:|---:|---:|---:|---:|---:|---|
+  | `mem.max`（堆，B） | 22 000 | 20 712 | 2 960 | 68 | 164 | 152 | 32 KB | **28 KB**（22 000×1.25=27 500） |
+  | `PBUF_POOL.max` | 1 | 1 | 1 | 2 | 1 | 1 | 16 | **8**（须满足 `TCP_WND ≤ 池容量` 校验） |
+  | `TCP_SEG.max` | 14 | 14 | 0 | 0 | 2 | 1 | 40 | **32**（不得小于 `TCP_SND_QUEUELEN`） |
+  | `TCP_PCB.max` | 1 | 1 | 0 | 0 | 12 | 1 | 12 | **12**（风暴用满，不缩） |
+  | `UDP_PCB.max` | 0 | 0 | 1 | 1 | 0 | 0 | 2 | **2**（预留 1 条给 IAP） |
+  | `PBUF.max` | 0 | 0 | 0 | 0 | 0 | 0 | 16 | **4**（最小安全下限） |
+  | `SYS_TIMEOUT.max` | 2 | 2 | 1 | 1 | 2 | 2 | 16 | **6**（3 倍余量） |
+  | RX pending 峰值 | 16 | 16 | 16 | 16 | 9 | 7 | 16 | **16**（缩到 12 时 UDP 回显 -6.3%） |
+  | TX 在途峰值 | 2 | 2 | 1 | 2 | 1 | 1 | 16 | **4**（峰值×2，`tx busy` 全 0） |
+
+- 逐项回退记录：`PBUF_POOL_SIZE=4` 被 lwIP 编译期校验拒绝（`TCP_WND` 大于池容量）→ 定 8；
+  `MEMP_NUM_TCP_SEG=20` 被 `init.c` 校验拒绝（必须 ≥ `TCP_SND_QUEUELEN`）→ 定 32；
+  `PL_ETH_RX_DESC_COUNT=12` 实测 UDP 回显 35.75→33.51 Mbps（-6.3%，超 ±3% 门限）→ 回退 16。
+- 结果：lwIP 61 250→44 226 B、ETH DMA 49 694→31 070 B；App RAM 131 488→95 840 B
+  （64.20%→46.80%，省 35 648 B）。全部场景与 ping 复测无劣化、`rx drop`/`tx busy` 保持 0。
 
 **使用约束**
 
-1. 只有 `pl_net_adapt.c` 与 `pl_net_sock.c` 两个 Platform 编译单元可以 `#include "lwip/*.h"`；`pl_eth.h`、`pl_net.h`、`pl_net_sock.h` 与 Device 层不得出现 LwIP 类型。Application/channel 只消费 `pl_net_*` 接口、不直用 LwIP（工程 `err_t` 与 LwIP `err_t` 类型冲突，直用必然编译冲突）。
+1. 常规约束：只有 `pl_net_adapt.c` 与 `pl_net_sock.c` 两个 Platform 编译单元可以 `#include "lwip/*.h"`；`pl_eth.h`、`pl_net.h`、`pl_net_sock.h` 与 Device 层不得出现 LwIP 类型。Application/channel 只消费 `pl_net_*` 接口、不直用 LwIP（工程 `err_t` 与 LwIP `err_t` 类型冲突，直用必然编译冲突）。**临时例外**：`Application/Src/app_net_test.c`（§6.4）直接使用 lwIP raw API，且不包含 `pl_tick.h`/`pl_net.h`（改为前置声明 `pl_tick_ms()`/`pl_net_link_up()`）以避开 `err_t` 冲突；该例外随测试模块一起移除。
 2. app 目标 `NO_SYS=1`（当前）：compat_task 循环体内调用 `pl_net_poll()`，不得阻塞；任务拆分后按 docs/01 §9.1 定 `tcpip_thread`/轮询任务与 `NO_SYS=0` 切换
    （`netif->input` 同步改 `tcpip_input`）。
 3. recovery 目标 `NO_SYS=1`：主循环调用 `pl_net_poll()`，不得阻塞。
@@ -1196,6 +1245,84 @@ void  dev_eth_poll_link(void);                     /* 任务上下文，1s 周�
 3. `dev_eth_poll_link()` 只在任务上下文调用；链路变化时更新 netif 状态并记录日志。
 4. `dev_param` **尚未落地**：当前 `dev_eth_init()` 一律用 UID 派生（代码内 `TODO(next)` 标注）；dev_param 落地后需先 `dev_param_load()`，`mac` 非全 0 才用，参数无效时回退 UID 派生。
 5. 启动 bring-up 失败降级（裁决 8+14，**已实施** 2026-11-04）：`dev_eth_start()` 返回非 `ERR_OK`——**含 `ERR_TIMEOUT`**（裁决 14：3s 内未插线计入 bring-up 失败，`dev_eth_start()` 不再吞掉 `ERR_TIMEOUT` 而是原样返回；netif 由重建路径 `dev_eth_restart()` 补建）——时，Application 侧在失败分支调用一次 `app_eth_rebuild()`（自愈钩子），自动复用 `s_eth_rebuild_pending` 的「5s 非阻塞无限重试」机制；不照搬 3833024 的「挂死 + 看门狗整机重启」式做法。重建触发条件清单见 docs/01 §9.1。
+
+### 6.4 app_net_test — 拨码选择的 TCP/UDP 链路测试（临时模块）
+
+| 项 | 内容 |
+|---|---|
+| 职责 | 按拨码 mode 启动/停止 TCP 服务端或 UDP 定频发送，每 10ms 发一帧计数报文 |
+| 头文件 | `Application/Inc/app_net_test.h` |
+| 初始化 | `void app_net_test_init(void)`，注册于 `.sw_initcall.3`（init_task 内、`dev_eth_start()` 之后） |
+| 轮询 | `void app_net_test_poll(void)`，compat_task 循环内、`pl_net_poll()` 之后；非阻塞 |
+| 模式 | mode 0 = TCP 服务端（监听 9528）；mode 1 = UDP 发送（`192.168.114.27:10011`）；mode 2..15 = 空闲并停止全部测试。模式默认来自拨码，可用编译期 `APP_NET_TEST_MODE_OVERRIDE` 强制（见下） |
+| 报文 | ASCII `TCP seq=%08lu\n` / `UDP seq=%08lu\n`，共 17 字节；内部序号 32 位递增，报文显示低 8 位十进制（≥1e8 后显示回绕），模式切换或新 TCP 连接时归零 |
+| 统计 | 每 10s 一条 `tx/fail/seq` 日志；TCP accept/断开/异常、UDP 首帧成功均记录 |
+
+```c
+void app_net_test_init(void);   /* .sw_initcall.3，一次 */
+void app_net_test_poll(void);   /* compat_task 每轮，1ms 节拍 */
+```
+
+**行为约定**
+
+1. **mode 变化**：`app_net_test_poll()` 每轮读当前 mode（`net_test_mode_read()`：override 优先，
+   否则直读 `dev_dipswitch_get_mode()`）；变化时先停止旧测试
+   （TCP：`tcp_abort()` 已建连接 + `tcp_close()` 监听 PCB；UDP：`udp_remove()`），再按新模式启动。
+   override 生效时 mode 恒为常量，拨码毛刺不会再打断测试。
+2. **TCP**：单连接策略，新对端接入时断开旧连接；接受任意对端并记录 IP/端口，`192.168.114.27`
+   标注 `(expected)`，其它标注 `(unexpected, accepted)`；连接建立后关闭 Nagle，保证 10ms 小报文即时出队。
+   只有已连接时发送；`tcp_sndbuf` 不足时跳过该节拍（不阻塞）。
+3. **UDP**：本地端口由 lwIP 临时分配（不占 10011），目标固定 `192.168.114.27:10011`；ARP 未解析期间
+   `udp_sendto()` 失败计入 `fail`，首帧成功后记录补偿条数。
+4. **链路 down**：断开当前 TCP 连接；监听 PCB 保留，链路恢复后可重新接入。
+5. **节拍**：`pl_tick_ms()` 绝对时刻 + 10ms 递增；落后 ≥1 个周期时重新对齐，不补发风暴。
+6. **内存代价**：`lwipopts.h` 开启 TCP/UDP 后新增 `.bss` 约 9.1KB（`MEM_SIZE` 8KB→16KB 及 PCB/段/超时池），
+   实测数据见 docs/04 §14.4。
+7. **lwIP 头文件边界例外（临时）**：`Application/Src/app_net_test.c` 直接使用 lwIP raw API，是 Platform 层之外
+   唯一允许包含 lwip 头的编译单元；为避开 Kernel `err_code.h` 与 lwIP `err_t` 冲突，该文件不包含
+   `pl_tick.h`/`pl_net.h`，只前置声明 `pl_tick_ms()`/`pl_net_link_up()`。业务 channel/`pl_net_sock` 落地时
+   应把测试模块移除或下沉，恢复「仅 Platform 两个编译单元」的边界。
+
+**编译期开关（2026-11-09 新增；默认值 = 原行为）**
+
+| 宏（`app_net_test.h`） | 默认 | 取值与含义 |
+|---|---|---|
+| `APP_NET_TEST_MODE_OVERRIDE` | `0xFF` | `0xFF` = 直读拨码（原逻辑，拨码读取代码保留）；`0..15` = 强制该 mode，忽略拨码读数。用于拨码未焊接/读数悬空的联调板 |
+| `APP_NET_TEST_BENCH` | `0` | `0` = 正常 10ms 计数测试；`1` = TCP 发送洪泛；`2` = TCP 回显；`3` = UDP 发送洪泛；`4` = UDP 回显；`5` = TCP 连接风暴。非 0 时忽略拨码与 `MODE_OVERRIDE` |
+
+- 两个宏都是 `#ifndef` 保护，改宏即改行为，不需要动拨码；启动日志打印来源：
+  `init: mode 1 from override (dip raw 0)` / `init: mode 0 from dip (dip raw 0)`；
+  压测构建打印 `bench N start (dip raw X ignored)`。
+- **压测构建（`BENCH != 0`）不是出厂固件**：场景 1/3 会持续灌满链路，场景 5 会立即关闭
+  accept 的连接，仅供台架测吞吐。恢复默认 = 把两个宏改回 `0xFF` / `0` 重新构建。
+- 压测节拍仍在 compat_task 的 `app_net_test_poll()` 内，非阻塞：TCP 洪泛每轮最多 32 个 1KB 块
+  （先被 `tcp_sndbuf` 截断）、UDP 洪泛每轮最多 24 个 1400B 数据报（先被 4 个 TX 描述符截断）。
+  每 5s 一条串口速率日志（KB/s、pkt/s、累计、失败数）。
+- **回显的 pbuf 纪律**：`tcp_recv` 回调把 pbuf 挂到待回写链，`tcp_write`（`TCP_WRITE_FLAG_COPY`）
+  成功一个节点才 `tcp_recved()` 并释放该节点；**不能用 `pbuf_dechain()` 摘链头**——它会
+  `pbuf_free()` 剩余链（引用计数），会把还没回写的数据整条释放掉（2026-11-09 实测踩到，
+  8×MSS 窗口下一次回调交付多个 pbuf 时必现）。UDP 回显复用收到的 pbuf 调 `udp_sendto()`，
+  返回后 `pbuf_free()`。
+- **实测极限（2026-11-09 批量优化后，详见 `/tmp/5230088/网口批量优化_2026-11-09.md`）**：
+  100M 全双工链路，app_test 构建（`-O0`，软件校验和）：
+
+  | 场景 | 批量优化前 | 批量优化后 |
+  |---|---|---|
+  | TCP 发送（板→主机） | 11.7 Mbps | **31.1 Mbps**（3.8 MB/s，CPU 忙 ~79%） |
+  | TCP 回显（双向） | 11.5 Mbps | **27.6 Mbps**（8 MB 逐字节校验 OK） |
+  | UDP 发送 | 38.4 Mbps / 3428 pps | **44.8 Mbps / 4000 pps**（主机侧 44.8 Mbps、0 丢包） |
+  | UDP 回显 | 1000 pps / 10.2 Mbps | **3000 pps / 30 Mbps**（100% 回显，饱和 ≈2850 pps） |
+  | TCP 连接风暴 | 330 次/s | **500 次/s**（500/500 成功，p50 1.99 ms） |
+
+- **新瓶颈判断**：接收侧不再受「1 帧/ms」限制；剩余吞吐受 **CPU** 约束——`-O0` 下软件校验和
+  （`inet_chksum` 逐字节）+ pbuf 拷贝约 20~35 周期/字节，UDP 发送 4000 pps 时 compat_task 循环
+  忙时占比 83%，TCP 发送 31 Mbps 时 79%。次要因素：compat_task 每轮 `osDelay(1)` 的 1ms 空转
+  （满载时约占 15~40% 时间）、`TCP_SND_BUF` 决定每轮最多推送的字节数（16×MSS 已使发送缓冲不再是
+  第一瓶颈）。PHY/描述符/pbuf 池均有余量（ping 56B/1472B 0% 丢包，`rx drop` 计数为 0）。
+- 后续提升路径（按性价比排序，均未在本轮实施）：① 打开 CH32V407 MAC 硬件校验和卸载
+  （`CHKSUM_CR` + 描述符 CIC，`lwipopts.h` 注释里预留的路径）；② 构建切 `-O2`（`-O0` 是当前
+  主要 CPU 成本来源）；③ 网络任务去掉空转 `osDelay(1)`（改为事件/中断驱动）；④ `TCP_WND/SND_BUF`
+  继续加大需同时增加 `PBUF_POOL/MEM_SIZE`，收益受 CPU 限制。
 
 ## 7. 模拟与 PWM
 
@@ -1843,7 +1970,7 @@ static const osMessageQueueAttr_t s_yn_queue_attr = {
 
 - **`dev_eth` 位于 `Device/Common/Network/`** 目录下（`Inc/dev_eth.h`、`Src/dev_eth.c`），定位为**板级基础资源**：任何功能子板通用，不随功能子板增减。App 与 Recovery 已于 2026-11-04 完成迁移（工作区 `git mv` 重命名，2026-11-05 随本批提交入库）；接口与职责边界不变（§6.2/§6.3）。
 - **裁决 12**：其余 `dev_*` 模块将来**同样**进入 `Device/Common/<类别>/` 结构，按功能归类——网络类已定 `Common/Network/`（`dev_eth`）；指示灯类已定 `Common/Led/`（`dev_led`，2026-11-05 落地，App 侧）；拨码类 `Common/DipSwitch/`（`dev_dipswitch`，2026-11-09 落地，只读原始 mode，§3.3）；测试键类 `Common/TestKey/`（`dev_testkey`，2026-11-09 建框架，仅空桩待实现，§3.4）；其余类别在模块落地时依功能命名（参数持久化 `dev_param`/`dev_bootmeta`、看门狗签到 `dev_wdg`、DO/DI、串口复用 `dev_uart_port`、SPI 总线 `dev_spi_bus`、模拟量 `dev_adc`/`dev_dac`/`dev_pwm` 等各自归入对应 `<类别>` 目录）。`Device/Inc`、`Device/Src` 顶层目录不再承载新模块；旧路径提法（`Device/Inc/dev_*.h`）在迁移完成前仅为兼容口径。
-- `dev_eth` / `pl_net` 职责边界维持 §6.2 边界划分表：`pl_eth` 纯芯片语义（MAC/PHY/描述符）、`pl_net` netif/IP/轮询、`pl_net_adapt.c` 与 `pl_net_sock.c` 为全工程仅有的两个允许包含 LwIP 头文件的编译单元（裁决 9，§12.8）、`dev_eth` 板级策略（MAC 来源/链路策略/参数应用）。
+- `dev_eth` / `pl_net` 职责边界维持 §6.2 边界划分表：`pl_eth` 纯芯片语义（MAC/PHY/描述符）、`pl_net` netif/IP/轮询、`pl_net_adapt.c` 与 `pl_net_sock.c` 为常规情况下仅有的两个允许包含 LwIP 头文件的编译单元（裁决 9，§12.8）、`dev_eth` 板级策略（MAC 来源/链路策略/参数应用）。**临时例外**：`Application/Src/app_net_test.c` 为 2026-11-09 的拨码 TCP/UDP 测试模块，直接使用 lwIP raw API（§6.4），随测试模块移除而恢复原边界。
 - 网络任务（docs/01 §9.1）只**消费** `dev_eth` + `pl_net`（+ `pl_net_sock`，§12.8）接口；Device/Platform 层内不建任务（§12.9）。
 
 ### 12.8 `pl_net_sock` 薄壳（裁决 9）[待实施]
@@ -1855,7 +1982,7 @@ Platform 层新增 `pl_net_sock.c`（+ `pl_net_sock.h`），只做 LwIP socket/n
 - **调用方提供缓冲**：收发缓冲由调用方提供、长度由调用方保证（§0.2），库内不做动态分配；
 - **规模**：约 300~400 行（符合 docs/03 §9 单文件上限）；
 - **仅 App 编入**：netconn 依赖 `tcpip_thread`（NO_SYS=0），裸机 recovery 维持 raw 轮询（`pl_net_poll` + `pl_net_adapt` 路径），不编入 `pl_net_sock`；
-- **lwIP include 纪律**：全工程仅 `pl_net_adapt.c` 与 `pl_net_sock.c` 两个 Platform 文件允许 `#include "lwip/*.h"`（§6.2 边界划分表与原「`pl_net_adapt.c` 唯一」条款同步修订）。Application/channel 只消费 `pl_net_*` 接口、不直用 LwIP（背景：工程 `err_t` 与 LwIP `err_t` 类型冲突，直用必然编译冲突）。
+- **lwIP include 纪律**：常规情况下仅 `pl_net_adapt.c` 与 `pl_net_sock.c` 两个 Platform 文件允许 `#include "lwip/*.h"`（§6.2 边界划分表与原「`pl_net_adapt.c` 唯一」条款同步修订）。Application/channel 只消费 `pl_net_*` 接口、不直用 LwIP（背景：工程 `err_t` 与 LwIP `err_t` 类型冲突，直用必然编译冲突）。**临时例外**见 §6.4 第 7 条（`app_net_test.c`，测试模块移除时一并撤销）。
 
 ### 12.9 channel 门控与网络任务职责分割（裁决 11）[待实施]
 

@@ -24,7 +24,12 @@ err_t pl_net_up(void);
 /** @brief 置 netif down；幂等。 */
 err_t pl_net_down(void);
 
-/** @brief 主循环轮询：pl_eth 收包 → ethernetif_input → sys_check_timeouts。 */
+/**
+ * @brief 主循环轮询：批量收包（一轮最多 RX 环深度帧）→ ethernetif_input →
+ *        sys_check_timeouts。
+ * @note  批量取帧是本轮吞吐的关键（2026-11-09）：单轮只取 1 帧时接收上限
+ *        1000 帧/s、TCP 发送上限 1 MSS/ms。批量有界，不阻塞、不饿死其它任务。
+ */
 void pl_net_poll(void);
 
 /** @brief 运行期修改 IP/掩码/网关，立即生效（无需重启 netif）。 */

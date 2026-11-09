@@ -38,8 +38,8 @@ void pl_eth_init(void);
 
 /**
  * @brief  配置并初始化 MAC/PHY 与描述符环；不启动收发、不等待链路。
- * @param  cfg  配置，非 NULL；mac 为以太网字节序。描述符数量由 board_config.h
- *              的 BOARD_ETH_RX_DESC_COUNT / BOARD_ETH_TX_DESC_COUNT 固定。
+ * @param  cfg  配置，非 NULL；mac 为以太网字节序。描述符数量取本文件的
+ *              PL_ETH_RX_DESC_COUNT / PL_ETH_TX_DESC_COUNT（批量收发策略）。
  * @return ERR_OK / ERR_PARAM / ERR_IO（HSE 超时或 PHY 无响应）。
  * @note   重复调用幂等（已 setup 直接返回 ERR_OK）。
  */
@@ -94,6 +94,8 @@ int32_t pl_eth_receive(void *buf, uint16_t *len);
  * @param  buf  帧数据（不含 FCS），调用方所有。
  * @param  len  帧长 14..1518。
  * @return ERR_OK / ERR_PARAM / ERR_BUSY（无空闲描述符）/ ERR_STATE（无链路）。
+ * @note   连续调用依次占用连续的空闲描述符，同一轮最多可在途
+ *         PL_ETH_TX_DESC_COUNT 帧；环满即返回 ERR_BUSY，由上层丢帧或重试。
  */
 err_t pl_eth_transmit(const void *buf, uint16_t len);
 
@@ -108,3 +110,23 @@ void pl_eth_poll_link(void);
 
 /** @brief 以太网接收缓冲单帧容量；帧超长截断。 */
 #define PL_ETH_FRAME_BUF_SIZE   (1536U)
+
+/**
+ * @brief DMA 描述符环深度（Platform 批量收发策略，docs/02 §6.1）。
+ *
+ * 2026-11-09 实测：1ms 轮询节拍下「每轮只取 1 帧」把接收锁在 1000 帧/s，
+ * TCP 发送又被「每轮 1 个 ACK」锁在 1 MSS/ms；批量取帧改为按环深一轮抽干。
+ *   - RX 16：一轮最多抽干 16 帧，并让 DMA 环吸收一个轮询周期内的突发
+ *     （100M 线速 ≈ 8.75 帧/ms）。峰值实测 RX pending 到 16；缩到 12 时
+ *     UDP 回显 35.75→33.51 Mbps（-6.3%，超出 ±3% 门限），故保持 16。
+ *   - TX 4：2026-11-09 峰值实测 TX 在途描述符 ≤2（TCP 洪泛/回显、UDP 洪泛/
+ *     回显均如此，DMA 排空快于 CPU 提交），取 4（峰值×2）。16→4 省 18 432B；
+ *     全部场景 tx busy=0、吞吐不变。
+ *
+ * board_config.h 的 BOARD_ETH_*_DESC_COUNT（8/4）是板级最小预留，三工程
+ * 共享且 boot 不编入网口栈；环深属驱动批量策略，只在本头文件定义，
+ * 改动只需同步 Recovery（check_sync.py 规则），不牵动 Config 层。
+ * 编译期断言见 pl_eth.c：BOARD_* 不得超过本宏。
+ */
+#define PL_ETH_RX_DESC_COUNT    (16U)
+#define PL_ETH_TX_DESC_COUNT    (4U)

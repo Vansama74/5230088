@@ -48,7 +48,16 @@ err_t pl_net_down(void)
 
 void pl_net_poll(void)
 {
-    pl_net_adapt_input();
+    uint32_t budget = PL_ETH_RX_DESC_COUNT;
+
+    /* 批量取帧（docs/02 §6.2）：把 DMA 环里已完成的帧在同一轮取完，上限一圈环深。
+       1ms 轮询节拍下每轮只取 1 帧会把接收锁在 1000 帧/s，TCP 发送又被
+       「每轮 1 个 ACK」锁在 1 MSS/ms（2026-11-09 实测瓶颈）；批量后一轮最多
+       PL_ETH_RX_DESC_COUNT 帧，仍保证 compat_task 的喂狗/LED/日志不被饿死。 */
+    while ((budget > 0U) && pl_net_adapt_input()) {
+        budget--;
+    }
+
     pl_net_adapt_periodic();
 }
 

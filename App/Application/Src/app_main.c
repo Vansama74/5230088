@@ -10,8 +10,9 @@
  *                    pl_delay_ms 让出）→ sw 段 initcall（含 SysTick 节拍联动回调
  *                    注册）→ 创建兼容任务 → 退出；
  *   compat_task      临时形态：单一任务承接原裸机主循环全部职责（时钟服务、
- *                    网口轮询/链路/重建、IWDG 喂、LED 心跳、日志出环），
- *                    下一阶段按 docs/01 §9 拆网络任务/周期维护任务。
+ *                    网口轮询/链路/重建、拨码选择的 TCP/UDP 测试、IWDG 喂、
+ *                    LED 心跳、日志出环），下一阶段按 docs/01 §9 拆网络任务/
+ *                    周期维护任务。
  *
  * 分区指示灯（docs/02 §3.2）：app 阶段 LED_STAT 常亮、LED_RUN 1s 周期心跳，
  * 模式经 Device 层 dev_led 在 init_task 一次性段设置，翻转由兼容任务循环体内
@@ -22,6 +23,7 @@
 #include <stddef.h>
 
 #include "FreeRTOS.h"
+#include "app_net_test.h"
 #include "app_rtos.h"
 #include "board_config.h"
 #include "cmsis_os2.h"
@@ -155,6 +157,25 @@ static void app_clk_event(uint32_t events)
     }
 }
 
+/* CPU 周期计数（RISC-V mcycle，机器模式可直接读）：用于循环体忙时统计。
+   32 位在 200MHz 下约 21.5s 回绕，单轮/单窗口差值远小于该范围，无符号相减即可。
+   pl_tick_us() 在 ISR 被推迟时会跳 1ms（s_ms 与 CNT 不同步），不适合 µs 级测量。 */
+static uint32_t app_cpu_cycles(void)
+{
+    uint32_t cycles = 0U;
+
+    __asm__ volatile("csrr %0, mcycle" : "=r"(cycles));
+
+    return cycles;
+}
+
+static uint32_t app_cycles_to_us(uint32_t cycles)
+{
+    uint32_t mhz = pl_sys_clk_hz() / 1000000U;
+
+    return (mhz == 0U) ? 0U : (cycles / mhz);
+}
+
 /*
  * 临时兼容任务（docs/01 §9.4 迁移前的过渡形态）：承接原裸机主循环全部职责，
  * 1 tick 节拍循环。IWDG 喂狗在这里而非 idle hook：本任务即系统最低优先级
@@ -166,6 +187,9 @@ static void compat_task(void *arg)
 {
     TickType_t last_tick = 0U;
     uint32_t last_ms = 0U;
+    uint32_t busy_sum_cy = 0U;      /* 循环体忙时累计（CPU 周期），每 10s 归零 */
+    uint32_t busy_max_cy = 0U;      /* 单轮循环体忙时最大值（CPU 周期） */
+    uint32_t busy_cnt = 0U;         /* 忙时样本数（= 轮数） */
 
     (void)arg;
 
@@ -179,6 +203,7 @@ static void compat_task(void *arg)
 
     for (;;)
     {
+        uint32_t loop_t0_cy = app_cpu_cycles();
         uint32_t clk_events = 0U;
 
         /* 看门狗签到（docs/02 §1.4 约束 2：只在最低优先级任务喂狗） */
@@ -202,6 +227,7 @@ static void compat_task(void *arg)
         }
 
         pl_net_poll();
+        app_net_test_poll();    /* 拨码模式选择的 TCP/UDP 测试（mode 0/1），须在收包之后 */
         dev_eth_poll_link();
 
         /* LED 存活心跳（docs/02 §3.2）：翻转由 dev_led_poll() 在任务循环体
@@ -217,11 +243,35 @@ static void compat_task(void *arg)
         {
             uint32_t ms_now = pl_tick_ms();
             TickType_t tick_now = xTaskGetTickCount();
+            uint32_t span_ms = ms_now - last_ms;
+            uint32_t busy_avg = (busy_cnt == 0U) ? 0U : app_cycles_to_us(busy_sum_cy / busy_cnt);
+            uint32_t permille = (span_ms == 0U) ? 0U : (app_cycles_to_us(busy_sum_cy) / span_ms);
 
-            pl_log(PL_LOG_INFO, "os", "tick %lu ms %lu (delta %lu / %lu, expect ~1000/1s)", (unsigned long)tick_now,
-                   (unsigned long)ms_now, (unsigned long)(tick_now - last_tick), (unsigned long)(ms_now - last_ms));
+            pl_log(PL_LOG_INFO, "os", "tick %lu ms %lu (delta %lu / %lu, expect ~1000/1s) stack %u",
+                   (unsigned long)tick_now, (unsigned long)ms_now, (unsigned long)(tick_now - last_tick),
+                   (unsigned long)(ms_now - last_ms), (unsigned)uxTaskGetStackHighWaterMark(NULL));
+            /* 循环体忙时/CPU 占用（mcycle 实测）：压测时判断瓶颈是节拍、描述符
+               还是算力的直接证据。busy_*_cy 是周期数，/主频 换算成 µs；
+               busy_sum_cy/span_ms 的单位是 µs/ms，数值即千分比（‰） */
+            pl_log(PL_LOG_INFO, "os", "loop busy avg %lu max %lu us, load ~%lu.%lu%%",
+                   (unsigned long)busy_avg, (unsigned long)app_cycles_to_us(busy_max_cy),
+                   (unsigned long)(permille / 10U), (unsigned long)(permille % 10U));
             last_tick = tick_now;
             last_ms = ms_now;
+            busy_sum_cy = 0U;
+            busy_max_cy = 0U;
+            busy_cnt = 0U;
+        }
+
+        {
+            uint32_t dt_cy = app_cpu_cycles() - loop_t0_cy;
+
+            busy_sum_cy += dt_cy;
+            if (dt_cy > busy_max_cy)
+            {
+                busy_max_cy = dt_cy;
+            }
+            busy_cnt++;
         }
 
         (void)osDelay(MAIN_LOOP_PERIOD_MS);

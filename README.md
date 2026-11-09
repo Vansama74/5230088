@@ -21,7 +21,7 @@ CH32V407VET6（青稞 RISC-V3V，200MHz，992KB CodeFlash / 200KB SRAM）的底�
 ```
 5230088/                   ← 纯容器目录，本身不是任何工程
 ├── App/                   ← EIDE 工程 5230088_app（target = app）
-│   ├── Application/       ← 角色层：Inc/ + Src/app_main.c
+│   ├── Application/       ← 角色层：Inc/ + Src/app_main.c、app_rtos.c、app_net_test.c
 │   ├── Compiler/  Config/  Core/  Kernel/  Platform/  Device/  ThirdParty/
 │   ├── App.code-workspace
 │   └── .eide/eide.yml
@@ -119,6 +119,37 @@ HSE 扰动→网口自动重建→链路恢复路径上板验证通过）。
 RUN 1s 心跳；模式在 init_task 一次性段设置、翻转由 compat_task 循环体的
 `dev_led_poll()` 驱动（存活语义：任务卡死即停闪）。上板验证：三态时序与停闪语义
 逐项通过。详见 docs/02 §3.2、docs/01 §9.4。
+
+**App TCP/UDP 链路测试模块（2026-11-09，临时件）**：拨码 `mode 0` = TCP 服务端（监听
+9528；对端连上后每 10ms 发 `TCP seq=00000000\n` 形式的计数报文），`mode 1` = UDP 每 10ms
+发往 `192.168.114.27:10011`（`UDP seq=00000000\n`），其它 mode 停止全部测试；运行中切 mode
+会断开旧 TCP 连接并重建。模块挂在 compat_task 循环体内非阻塞轮询（`app_net_test_poll()`，
+`pl_net_poll()` 之后）。为它仅在 App 开启 LwIP TCP/UDP（`core/tcp*.c`、`udp.c` 补入，
+`MEM_SIZE` 28KB、`PBUF_POOL_SIZE` 8、`TCP_SND_BUF=16×MSS`）；Recovery 仍 ICMP-only。
+详见 `docs/02` §6.4、`docs/04` §14.4。
+
+**App 测试模块的编译期开关（2026-11-09）**：`app_net_test.h` 新增两个 `#ifndef` 宏，默认值等于原行为——
+`APP_NET_TEST_MODE_OVERRIDE`（`0xFF`=拨码，`0..15`=强制 mode；用于拨码未焊接的板子，启动日志打印
+`from override` / `from dip`）与 `APP_NET_TEST_BENCH`（`0`=正常 10ms；`1` TCP 洪泛、`2` TCP 回显、
+`3` UDP 洪泛、`4` UDP 回显、`5` 连接风暴，压测构建不可出厂）。
+
+**网口批量收发优化（2026-11-09，Platform 层）**：`pl_eth` 描述符环 RX/TX 8/4→**16/16**（`pl_eth.h` 的
+`PL_ETH_RX/TX_DESC_COUNT`，`board_config.h` 的 BOARD_* 降为板级最小预留），`pl_net_poll()` 一轮抽干
+RX 环（上限一圈环深）、收包直接落 pbuf 池（省一次整帧拷贝）、发送单 pbuf 直通；`pl_net_adapt_input()`
+返回 bool 供批量循环。实测极限：TCP 单向 11.7→**31.1 Mbps**、TCP 回显 11.5→**27.6 Mbps**、UDP 发送
+3428→**4000 pps / 44.8 Mbps**、UDP 回显 1000→**3000 pps / 30 Mbps**、连接风暴 330→**500 次/s**。
+新瓶颈是 CPU（`-O0` 下软件校验和 ~20–35 周期/字节，满载时 compat_task 忙时 79–84%），不是描述符或
+PHY；后续路径见 `docs/02` §6.4 末段。App RAM 69632→131488 B（34%→64%），Flash 102468 B（39.1%）。
+详见 `/tmp/5230088/网口批量优化_2026-11-09.md`（过程性报告）。
+
+**lwIP / ETH DMA RAM 安全缩减（2026-11-09 第二轮）**：按六场景实测峰值 + ≥25% 余量重新定档——
+`MEM_SIZE` 32→**28KB**（峰值 22000B）、`PBUF_POOL_SIZE` 16→**8**（峰值 2，受 `TCP_WND` 校验下限）、
+`MEMP_NUM_PBUF` 16→**4**、`MEMP_NUM_SYS_TIMEOUT` 16→**6**（峰值 2）、`MEMP_NUM_TCP_SEG` 40→**32**
+（不得小于 `TCP_SND_QUEUELEN`）；`PL_ETH_TX_DESC_COUNT` 16→**4**（TX 在途峰值 2，`tx busy` 全 0）。
+`TCP_WND`/`TCP_SND_BUF`/RX 环 16 不变（RX 缩到 12 时 UDP 回显 -6.3%）。结果：App RAM
+131488→**95840 B（64.2%→46.8%，-27.1%）**，Recovery 74740→**56112 B**；全部基准场景重测无劣化、
+`rx drop`=0，ping 56B/1472B 0% 丢包。详见 `docs/02` §6.2、`docs/04` §14.4 与
+`/tmp/5230088/RAM安全缩减_2026-11-09.md`。
 
 设备头使用 WCH 官方 EVT（三个工程各自的 `ThirdParty/CH32V407_EVT/`，`ch32v4x7.h` V1.0.3），来源与待验证项见 `docs/04` §14。
 

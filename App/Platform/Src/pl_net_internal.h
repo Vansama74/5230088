@@ -14,6 +14,8 @@
 
 /* 工程错误码的本地具名引用；值必须与 Kernel/Inc/err_code.h 一致 */
 #define PL_NET_ERR_NOMEM    (-5)    /**< 同 ERR_NOMEM */
+#define PL_NET_ERR_IO       (-4)    /**< 同 ERR_IO（错误帧已丢弃并归还描述符） */
+#define PL_NET_ERR_NOT_FOUND (-7)   /**< 同 ERR_NOT_FOUND（环里没有完成帧） */
 #define PL_NET_ERR_STATE    (-9)    /**< 同 ERR_STATE */
 
 /** @brief 以太网帧缓冲单帧容量，与 pl_eth.h 的 PL_ETH_FRAME_BUF_SIZE 一致。 */
@@ -23,8 +25,14 @@
 int32_t pl_net_adapt_create(const uint8_t mac[6], const uint8_t ip[4],
                             const uint8_t mask[4], const uint8_t gw[4]);
 
-/** @brief 把收到的帧交给 LwIP（主循环调用）。 */
-void pl_net_adapt_input(void);
+/**
+ * @brief  取一帧交给 LwIP（主循环调用）。
+ * @return true = 本轮环前进了一格（收到/丢弃/交付失败），调用方可继续批量取；
+ *         false = 环里没有完成帧（或 MAC 未 setup），本轮批量结束。
+ * @note   收包直接落到 pbuf 池缓冲（省一次整帧拷贝）；pbuf 池不足时丢帧并计数，
+ *         由上层协议重传。批量的轮数上限由 pl_net.c 控制。
+ */
+bool pl_net_adapt_input(void);
 
 /** @brief LwIP 定时器推进（主循环调用，替代 TCPIP 线程）。 */
 void pl_net_adapt_periodic(void);

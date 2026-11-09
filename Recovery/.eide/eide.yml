@@ -26,12 +26,18 @@ virtualFolder:
         - path: Platform/Src/pl_sys.c
         - path: Platform/Src/pl_tick.c
         - path: Platform/Src/pl_gpio.c
+        - path: Platform/Src/pl_irq.c
+        - path: Platform/Src/pl_iwdg.c
         - path: Platform/Src/pl_uart.c
         - path: Platform/Src/pl_flash.c
+        - path: Platform/Src/pl_crc.c
+        - path: Platform/Src/pl_assert.c
         - path: Platform/Src/pl_log.c
         - path: Platform/Src/pl_eth.c
+        - path: Platform/Src/pl_eth_phy.c
         - path: Platform/Src/pl_net.c
         - path: Platform/Src/pl_net_adapt.c
+        - path: Platform/Src/pl_rtt.c
       folders: []
     - name: Recovery
       files:

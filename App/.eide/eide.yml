@@ -43,6 +43,7 @@ virtualFolder:
       files:
         - path: Application/Src/app_main.c
         - path: Application/Src/app_rtos.c
+        - path: Application/Src/app_net_test.c
       folders: []
     - name: Device
       files: []
@@ -88,7 +89,11 @@ virtualFolder:
                 - path: ThirdParty/LwIP/core/pbuf.c
                 - path: ThirdParty/LwIP/core/stats.c
                 - path: ThirdParty/LwIP/core/sys.c
+                - path: ThirdParty/LwIP/core/tcp.c
+                - path: ThirdParty/LwIP/core/tcp_in.c
+                - path: ThirdParty/LwIP/core/tcp_out.c
                 - path: ThirdParty/LwIP/core/timeouts.c
+                - path: ThirdParty/LwIP/core/udp.c
               folders:
                 - name: ipv4
                   files:

@@ -88,11 +88,20 @@ typedef struct {
     volatile uint32_t next_desc_addr;       /**< 下一描述符地址（链式） */
 } eth_desc_t;
 
-/* 描述符与缓冲：.bss 静态分配、4 字节对齐；数量按 board_config.h 固定 */
-static __attribute__((aligned(4))) eth_desc_t s_rx_desc[BOARD_ETH_RX_DESC_COUNT];
-static __attribute__((aligned(4))) eth_desc_t s_tx_desc[BOARD_ETH_TX_DESC_COUNT];
-static __attribute__((aligned(4))) uint8_t s_rx_buf[BOARD_ETH_RX_DESC_COUNT][PL_ETH_FRAME_BUF_SIZE];
-static __attribute__((aligned(4))) uint8_t s_tx_buf[BOARD_ETH_TX_DESC_COUNT][PL_ETH_FRAME_BUF_SIZE];
+/* 描述符与缓冲：.bss 静态分配、4 字节对齐；环深取 Platform 批量策略宏
+   （pl_eth.h，RX/TX 各 16）。board_config 的 BOARD_ETH_*_DESC_COUNT 是板级
+   最小预留：大于环深说明容量预算与驱动策略不一致，编译期直接报错。 */
+#if ((BOARD_ETH_RX_DESC_COUNT) > (PL_ETH_RX_DESC_COUNT))
+#error "BOARD_ETH_RX_DESC_COUNT exceeds PL_ETH_RX_DESC_COUNT (pl_eth.h)"
+#endif
+#if ((BOARD_ETH_TX_DESC_COUNT) > (PL_ETH_TX_DESC_COUNT))
+#error "BOARD_ETH_TX_DESC_COUNT exceeds PL_ETH_TX_DESC_COUNT (pl_eth.h)"
+#endif
+
+static __attribute__((aligned(4))) eth_desc_t s_rx_desc[PL_ETH_RX_DESC_COUNT];
+static __attribute__((aligned(4))) eth_desc_t s_tx_desc[PL_ETH_TX_DESC_COUNT];
+static __attribute__((aligned(4))) uint8_t s_rx_buf[PL_ETH_RX_DESC_COUNT][PL_ETH_FRAME_BUF_SIZE];
+static __attribute__((aligned(4))) uint8_t s_tx_buf[PL_ETH_TX_DESC_COUNT][PL_ETH_FRAME_BUF_SIZE];
 
 static uint8_t s_mac[6];
 static pl_eth_link_t s_link = PL_ETH_LINK_DOWN;
@@ -203,18 +212,18 @@ static void desc_ring_init(void)
 {
     uint32_t i = 0U;
 
-    for (i = 0U; i < BOARD_ETH_RX_DESC_COUNT; i++) {
+    for (i = 0U; i < PL_ETH_RX_DESC_COUNT; i++) {
         s_rx_desc[i].status = ETH_DESC_OWN;
         s_rx_desc[i].ctrl_buf_size = ETH_DESC_RX_RCH | PL_ETH_FRAME_BUF_SIZE;
         s_rx_desc[i].buf1_addr = (uint32_t)&s_rx_buf[i][0];
-        s_rx_desc[i].next_desc_addr = (uint32_t)&s_rx_desc[(i + 1U) % BOARD_ETH_RX_DESC_COUNT];
+        s_rx_desc[i].next_desc_addr = (uint32_t)&s_rx_desc[(i + 1U) % PL_ETH_RX_DESC_COUNT];
     }
 
-    for (i = 0U; i < BOARD_ETH_TX_DESC_COUNT; i++) {
+    for (i = 0U; i < PL_ETH_TX_DESC_COUNT; i++) {
         s_tx_desc[i].status = ETH_DESC_TX_TCH | ETH_DESC_TX_IC;
         s_tx_desc[i].ctrl_buf_size = 0U;
         s_tx_desc[i].buf1_addr = (uint32_t)&s_tx_buf[i][0];
-        s_tx_desc[i].next_desc_addr = (uint32_t)&s_tx_desc[(i + 1U) % BOARD_ETH_TX_DESC_COUNT];
+        s_tx_desc[i].next_desc_addr = (uint32_t)&s_tx_desc[(i + 1U) % PL_ETH_TX_DESC_COUNT];
     }
 
     ETH->DMARDLAR = (uint32_t)&s_rx_desc[0];
@@ -520,6 +529,10 @@ err_t pl_eth_transmit(const void *buf, uint16_t len)
         return ERR_STATE;
     }
 
+    /* 每次调用占用一个空闲描述符并前移 s_tx_cur：连续调用即可在同一轮内
+       填满多个描述符（批量发送），环满后返回 ERR_BUSY 由上层丢帧/重试。
+       取描述符+提交状态放在临界区内，保证 s_tx_cur 与 OWN 位不会被并发推进
+       （NO_SYS=1 下发送只在 compat_task，临界区同时覆盖链路状态变化路径）。 */
     irq_state = pl_irq_save();
     if ((s_tx_cur->status & ETH_DESC_OWN) != 0U) {
         pl_irq_restore(irq_state);
@@ -541,13 +554,18 @@ err_t pl_eth_transmit(const void *buf, uint16_t len)
 
 uint32_t pl_eth_rx_pending(void)
 {
-    uint32_t i = 0U;
+    eth_desc_t *desc = s_rx_cur;
     uint32_t n = 0U;
 
-    for (i = 0U; i < BOARD_ETH_RX_DESC_COUNT; i++) {
-        if ((s_rx_desc[i].status & ETH_DESC_OWN) == 0U) {
-            n++;
-        }
+    if (!s_setup_done) {
+        return 0U;      /* 环未建立（HSE 失效回退路径）：.bss 全 0 不得当成完成帧 */
+    }
+
+    /* 环按 FIFO 推进：完成的描述符从 s_rx_cur 起连续，遇到仍归 DMA 的就停。
+       批量取帧用它决定本轮还能取几帧（比全环扫描更省，且语义就是「可消费数」）。 */
+    while ((n < PL_ETH_RX_DESC_COUNT) && ((desc->status & ETH_DESC_OWN) == 0U)) {
+        n++;
+        desc = (eth_desc_t *)(uint32_t)desc->next_desc_addr;
     }
 
     return n;
