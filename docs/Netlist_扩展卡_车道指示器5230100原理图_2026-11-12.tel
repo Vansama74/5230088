@@ -1,0 +1,311 @@
+$PACKAGES
+,
+        C0603 ! FCC0603B104K500CTC0603FCC0603B104K500CTC_bus2容值:100nF;精度:±10%;额定电压:50V;温度系数:X7R; ! 100nF ,
+        ; C_bus2 
+,
+        C0805 ! FCC0805B104K500DTC0805FCC0805B104K500DTC_swb容值:100nF;精度:±10%;额定电压:50V;温度系数:X7R; ! 100nF ,
+        ; C_swb 
+,
+        CAP-TH_BD10.0-P5.00-D1.0-FD ! 50PX470MEFC10X20CAP-TH_BD10.0-P5.00-D1.0-FD50PX470MEFC10X20C_bus1容值:470uF;精度:±20%;额定电压:50V;纹波电流:600mA@120Hz; ! 470uF ,
+        ; C_bus1 
+,
+        CAP-TH_BD10.0-P5.00-D1.0-FD ! 50PX470MEFC10X20CAP-TH_BD10.0-P5.00-D1.0-FD50PX470MEFC10X20C_swa容值:470uF;精度:±20%;额定电压:50V;纹波电流:600mA@120Hz; ! 470uF ,
+        ; C_swa 
+,
+        CAP-TH_L12.0-W6.0-P10.00-D0.7 ! C42Q310460P40002CAP-TH_L12.0-W6.0-P10.00-D0.7C42Q310460P40002X2容值:100nF;精度:±10%;工作电压(AC):275V；310V;防护等级:X2; ! 100nF ,
+        ; X2 
+,
+        CONN-TH_2P-P9.50_HB9500-9.5-2P ! HB9500-9.5-02P-13-00ACONN-TH_2P-P9.50_HB9500-9.5-2PHB9500-2P blackJ_DIR隔板类型:三面;间距:9.5mm;结构:1x2P;安装方式:直针;引脚位置:边脚;排数:1;每排PIN数:2;额定电流:32A;额定电压:750V;线规 - AWG:12~22;线规 - 平方毫米:4;工作温度:-40℃~+105℃;颜色:黑色; ! '{Value}' ,
+        ; J_DIR 
+,
+        CONN-TH_2P-P9.50_HB9500-9.5-2P ! HB9500-9.5-02P-13-00ACONN-TH_2P-P9.50_HB9500-9.5-2PHB9500-2P blackJ_PSU隔板类型:三面;间距:9.5mm;结构:1x2P;安装方式:直针;引脚位置:边脚;排数:1;每排PIN数:2;额定电流:32A;额定电压:750V;线规 - AWG:12~22;线规 - 平方毫米:4;工作温度:-40℃~+105℃;颜色:黑色; ! '{Value}' ,
+        ; J_PSU 
+,
+        CONN-TH_8P-P9.50_MXHB9500G-9.5-08P-BK01A-CU-S-A ! MXHB9500G-9.5-08P-BK01A-Cu-S-ACONN-TH_8P-P9.50_MXHB9500G-9.5-08P-BK01A-CU-S-AMXHB9500G-9.5-08P-BK01A-CU-S-AJ_SW隔板类型:三面;间距:9.5mm;结构:1x8P;安装方式:直插;排数:1;每排PIN数:8;额定电流:20A;额定电压:300V;线规 - 平方毫米:0.5~4;工作温度:-40℃~+105℃;颜色:黑色; ! '{Value}' ,
+        ; J_SW 
+,
+        CONN-TH_KF7.62-2P ! KF7.62-2PCONN-TH_KF7.62-2PKF7.62-2PJ_PWR隔板类型:两面;间距:7.62mm;结构:1x2P;安装方式:直插;引脚位置:边脚;排数:1;每排PIN数:2;额定电流:24A;额定电压:450V;线规 - AWG:12~22;线规 - 平方毫米:2.5;工作温度:-40℃~+105℃;颜色:黑色; ! '{Value}' ,
+        ; J_PWR 
+,
+        DO-27_BD5.3-L8.4-P12.40-D1.3-RD ! 1N5408_C6067472DO-27_BD5.3-L8.4-P12.40-D1.3-RD1N5408_C6067472D_dir二极管配置:独立式;正向压降(Vf):980mV@3A;直流反向耐压(Vr):1kV;整流电流:3A; ! '{Value}' ,
+        ; D_dir 
+,
+        DO-27_BD5.3-L8.4-P12.40-D1.3-RD ! 1N5408_C6067472DO-27_BD5.3-L8.4-P12.40-D1.3-RD1N5408_C6067472D_dirN二极管配置:独立式;正向压降(Vf):980mV@3A;直流反向耐压(Vr):1kV;整流电流:3A; ! '{Value}' ,
+        ; D_dirN 
+,
+        DO-27_BD5.3-L8.4-P12.40-D1.3-RD ! 1N5408_C6067472DO-27_BD5.3-L8.4-P12.40-D1.3-RD1N5408_C6067472D_or_1二极管配置:独立式;正向压降(Vf):980mV@3A;直流反向耐压(Vr):1kV;整流电流:3A; ! '{Value}' ,
+        ; D_or_1 
+,
+        DO-27_BD5.3-L8.4-P12.40-D1.3-RD ! 1N5408_C6067472DO-27_BD5.3-L8.4-P12.40-D1.3-RD1N5408_C6067472D_or_2二极管配置:独立式;正向压降(Vf):980mV@3A;直流反向耐压(Vr):1kV;整流电流:3A; ! '{Value}' ,
+        ; D_or_2 
+,
+        DO-27_BD5.3-L8.4-P12.40-D1.3-RD ! 1N5408_C6067472DO-27_BD5.3-L8.4-P12.40-D1.3-RD1N5408_C6067472D_or_3二极管配置:独立式;正向压降(Vf):980mV@3A;直流反向耐压(Vr):1kV;整流电流:3A; ! '{Value}' ,
+        ; D_or_3 
+,
+        DO-27_BD5.3-L8.4-P12.40-D1.3-RD ! 1N5408_C6067472DO-27_BD5.3-L8.4-P12.40-D1.3-RD1N5408_C6067472D_or_4二极管配置:独立式;正向压降(Vf):980mV@3A;直流反向耐压(Vr):1kV;整流电流:3A; ! '{Value}' ,
+        ; D_or_4 
+,
+        DO-27_BD5.3-L8.4-P12.40-D1.3-RD ! 1N5408_C6067472DO-27_BD5.3-L8.4-P12.40-D1.3-RD1N5408_C6067472D_or_5二极管配置:独立式;正向压降(Vf):980mV@3A;直流反向耐压(Vr):1kV;整流电流:3A; ! '{Value}' ,
+        ; D_or_5 
+,
+        DO-27_BD5.3-L8.4-P12.40-D1.3-RD ! 1N5408_C6067472DO-27_BD5.3-L8.4-P12.40-D1.3-RD1N5408_C6067472D_or_6二极管配置:独立式;正向压降(Vf):980mV@3A;直流反向耐压(Vr):1kV;整流电流:3A; ! '{Value}' ,
+        ; D_or_6 
+,
+        DO-27_BD5.3-L8.4-P12.40-D1.3-RD ! 1N5408_C6067472DO-27_BD5.3-L8.4-P12.40-D1.3-RD1N5408_C6067472D_orN_1二极管配置:独立式;正向压降(Vf):980mV@3A;直流反向耐压(Vr):1kV;整流电流:3A; ! '{Value}' ,
+        ; D_orN_1 
+,
+        DO-27_BD5.3-L8.4-P12.40-D1.3-RD ! 1N5408_C6067472DO-27_BD5.3-L8.4-P12.40-D1.3-RD1N5408_C6067472D_orN_2二极管配置:独立式;正向压降(Vf):980mV@3A;直流反向耐压(Vr):1kV;整流电流:3A; ! '{Value}' ,
+        ; D_orN_2 
+,
+        DO-27_BD5.3-L8.4-P12.40-D1.3-RD ! 1N5408_C6067472DO-27_BD5.3-L8.4-P12.40-D1.3-RD1N5408_C6067472D_orN_3二极管配置:独立式;正向压降(Vf):980mV@3A;直流反向耐压(Vr):1kV;整流电流:3A; ! '{Value}' ,
+        ; D_orN_3 
+,
+        DO-27_BD5.3-L8.4-P12.40-D1.3-RD ! 1N5408_C6067472DO-27_BD5.3-L8.4-P12.40-D1.3-RD1N5408_C6067472D_orN_4二极管配置:独立式;正向压降(Vf):980mV@3A;直流反向耐压(Vr):1kV;整流电流:3A; ! '{Value}' ,
+        ; D_orN_4 
+,
+        DO-27_BD5.3-L8.4-P12.40-D1.3-RD ! 1N5408_C6067472DO-27_BD5.3-L8.4-P12.40-D1.3-RD1N5408_C6067472D_orN_5二极管配置:独立式;正向压降(Vf):980mV@3A;直流反向耐压(Vr):1kV;整流电流:3A; ! '{Value}' ,
+        ; D_orN_5 
+,
+        DO-27_BD5.3-L8.4-P12.40-D1.3-RD ! 1N5408_C6067472DO-27_BD5.3-L8.4-P12.40-D1.3-RD1N5408_C6067472D_orN_6二极管配置:独立式;正向压降(Vf):980mV@3A;直流反向耐压(Vr):1kV;整流电流:3A; ! '{Value}' ,
+        ; D_orN_6 
+,
+        F2920 ! 2920L260/33GRF29202920L260/33GRF_CH1耐压(Vmax):33V;最大电流(Imax):40A;保持电流(Ihold):2.6A;跳闸电流(Itrip):5A; ! '{Value}' ,
+        ; F_CH1 
+,
+        F2920 ! 2920L260/33GRF29202920L260/33GRF_CH2耐压(Vmax):33V;最大电流(Imax):40A;保持电流(Ihold):2.6A;跳闸电流(Itrip):5A; ! '{Value}' ,
+        ; F_CH2 
+,
+        F2920 ! 2920L260/33GRF29202920L260/33GRF_CH3耐压(Vmax):33V;最大电流(Imax):40A;保持电流(Ihold):2.6A;跳闸电流(Itrip):5A; ! '{Value}' ,
+        ; F_CH3 
+,
+        F2920 ! 2920L260/33GRF29202920L260/33GRF_CH4耐压(Vmax):33V;最大电流(Imax):40A;保持电流(Ihold):2.6A;跳闸电流(Itrip):5A; ! '{Value}' ,
+        ; F_CH4 
+,
+        F2920 ! 2920L260/33GRF29202920L260/33GRF_CH5耐压(Vmax):33V;最大电流(Imax):40A;保持电流(Ihold):2.6A;跳闸电流(Itrip):5A; ! '{Value}' ,
+        ; F_CH5 
+,
+        F2920 ! 2920L260/33GRF29202920L260/33GRF_CH6耐压(Vmax):33V;最大电流(Imax):40A;保持电流(Ihold):2.6A;跳闸电流(Itrip):5A; ! '{Value}' ,
+        ; F_CH6 
+,
+        FUSE-SMD_L20.0-W5.0 ! 02153.15MXPFUSE-SMD_L20.0-W5.002153.15MXPF_dir类型:陶瓷管保险丝;额定电流:3.15A;额定电压:250V;分断能力:1.5kA@250VAC; ! '{Value}' ,
+        ; F_dir 
+,
+        FUSE-SMD_L20.0-W5.0 ! 02153.15MXPFUSE-SMD_L20.0-W5.002153.15MXPF_pwrn_1类型:陶瓷管保险丝;额定电流:3.15A;额定电压:250V;分断能力:1.5kA@250VAC; ! '{Value}' ,
+        ; F_pwrn_1 
+,
+        FUSE-SMD_L20.0-W5.0 ! 02153.15MXPFUSE-SMD_L20.0-W5.002153.15MXPF_pwrn_2类型:陶瓷管保险丝;额定电流:3.15A;额定电压:250V;分断能力:1.5kA@250VAC; ! '{Value}' ,
+        ; F_pwrn_2 
+,
+        FUSE-SMD_L20.0-W5.0 ! 02153.15MXPFUSE-SMD_L20.0-W5.002153.15MXPF_pwrn_3类型:陶瓷管保险丝;额定电流:3.15A;额定电压:250V;分断能力:1.5kA@250VAC; ! '{Value}' ,
+        ; F_pwrn_3 
+,
+        FUSE-SMD_L20.0-W5.0 ! 02153.15MXPFUSE-SMD_L20.0-W5.002153.15MXPF_pwrn_4类型:陶瓷管保险丝;额定电流:3.15A;额定电压:250V;分断能力:1.5kA@250VAC; ! '{Value}' ,
+        ; F_pwrn_4 
+,
+        FUSE-SMD_L20.0-W5.0 ! 02153.15MXPFUSE-SMD_L20.0-W5.002153.15MXPF_pwrn_5类型:陶瓷管保险丝;额定电流:3.15A;额定电压:250V;分断能力:1.5kA@250VAC; ! '{Value}' ,
+        ; F_pwrn_5 
+,
+        FUSE-SMD_L20.0-W5.0 ! 02153.15MXPFUSE-SMD_L20.0-W5.002153.15MXPF_pwrn_6类型:陶瓷管保险丝;额定电流:3.15A;额定电压:250V;分断能力:1.5kA@250VAC; ! '{Value}' ,
+        ; F_pwrn_6 
+,
+        FUSE-SMD_L20.0-W5.0 ! 02153.15MXPFUSE-SMD_L20.0-W5.002153.15MXPF1类型:陶瓷管保险丝;额定电流:3.15A;额定电压:250V;分断能力:1.5kA@250VAC; ! '{Value}' ,
+        ; F1 
+,
+        FUSE-SMD_L20.0-W5.2-1 ! 5.250.2150AFUSE-SMD_L20.0-W5.2-15.250.2150AF_MAIN类型:陶瓷管保险丝;额定电流:15A;额定电压:250V;分断能力:300A@250VAC；300A@250VDC; ! '{Value}' ,
+        ; F_MAIN 
+,
+        FUSE-TH_L22.0-W9.0-P22.60 ! PTF-15FUSE-TH_L22.0-W9.0-P22.60PTF-15F_dir_S保险丝座类型:-;保险丝类型:-; ! '{Value}' ,
+        ; F_dir_S 
+,
+        FUSE-TH_L22.0-W9.0-P22.60 ! PTF-15FUSE-TH_L22.0-W9.0-P22.60PTF-15F_MAIN_S保险丝座类型:-;保险丝类型:-; ! '{Value}' ,
+        ; F_MAIN_S 
+,
+        FUSE-TH_L22.0-W9.0-P22.60 ! PTF-15FUSE-TH_L22.0-W9.0-P22.60PTF-15F_pwrn_S_1保险丝座类型:-;保险丝类型:-; ! '{Value}' ,
+        ; F_pwrn_S_1 
+,
+        FUSE-TH_L22.0-W9.0-P22.60 ! PTF-15FUSE-TH_L22.0-W9.0-P22.60PTF-15F_pwrn_S_2保险丝座类型:-;保险丝类型:-; ! '{Value}' ,
+        ; F_pwrn_S_2 
+,
+        FUSE-TH_L22.0-W9.0-P22.60 ! PTF-15FUSE-TH_L22.0-W9.0-P22.60PTF-15F_pwrn_S_3保险丝座类型:-;保险丝类型:-; ! '{Value}' ,
+        ; F_pwrn_S_3 
+,
+        FUSE-TH_L22.0-W9.0-P22.60 ! PTF-15FUSE-TH_L22.0-W9.0-P22.60PTF-15F_pwrn_S_4保险丝座类型:-;保险丝类型:-; ! '{Value}' ,
+        ; F_pwrn_S_4 
+,
+        FUSE-TH_L22.0-W9.0-P22.60 ! PTF-15FUSE-TH_L22.0-W9.0-P22.60PTF-15F_pwrn_S_5保险丝座类型:-;保险丝类型:-; ! '{Value}' ,
+        ; F_pwrn_S_5 
+,
+        FUSE-TH_L22.0-W9.0-P22.60 ! PTF-15FUSE-TH_L22.0-W9.0-P22.60PTF-15F_pwrn_S_6保险丝座类型:-;保险丝类型:-; ! '{Value}' ,
+        ; F_pwrn_S_6 
+,
+        GBU_4P-L22.0-W3.5-P5.08 ! GBU406_C350446GBU_4P-L22.0-W3.5-P5.08GBU406(84MIL)BR_dir正向压降(Vf):1.1V@4A;直流反向耐压(Vr):600V;整流电流:4A;非重复峰值浪涌电流(Ifsm):135A; ! '{Value}' ,
+        ; BR_dir 
+,
+        GBU_4P-L22.0-W3.5-P5.08 ! GBU406_C350446GBU_4P-L22.0-W3.5-P5.08GBU406(84MIL)BR_pwrn_1正向压降(Vf):1.1V@4A;直流反向耐压(Vr):600V;整流电流:4A;非重复峰值浪涌电流(Ifsm):135A; ! '{Value}' ,
+        ; BR_pwrn_1 
+,
+        GBU_4P-L22.0-W3.5-P5.08 ! GBU406_C350446GBU_4P-L22.0-W3.5-P5.08GBU406(84MIL)BR_pwrn_2正向压降(Vf):1.1V@4A;直流反向耐压(Vr):600V;整流电流:4A;非重复峰值浪涌电流(Ifsm):135A; ! '{Value}' ,
+        ; BR_pwrn_2 
+,
+        GBU_4P-L22.0-W3.5-P5.08 ! GBU406_C350446GBU_4P-L22.0-W3.5-P5.08GBU406(84MIL)BR_pwrn_3正向压降(Vf):1.1V@4A;直流反向耐压(Vr):600V;整流电流:4A;非重复峰值浪涌电流(Ifsm):135A; ! '{Value}' ,
+        ; BR_pwrn_3 
+,
+        GBU_4P-L22.0-W3.5-P5.08 ! GBU406_C350446GBU_4P-L22.0-W3.5-P5.08GBU406(84MIL)BR_pwrn_4正向压降(Vf):1.1V@4A;直流反向耐压(Vr):600V;整流电流:4A;非重复峰值浪涌电流(Ifsm):135A; ! '{Value}' ,
+        ; BR_pwrn_4 
+,
+        GBU_4P-L22.0-W3.5-P5.08 ! GBU406_C350446GBU_4P-L22.0-W3.5-P5.08GBU406(84MIL)BR_pwrn_5正向压降(Vf):1.1V@4A;直流反向耐压(Vr):600V;整流电流:4A;非重复峰值浪涌电流(Ifsm):135A; ! '{Value}' ,
+        ; BR_pwrn_5 
+,
+        GBU_4P-L22.0-W3.5-P5.08 ! GBU406_C350446GBU_4P-L22.0-W3.5-P5.08GBU406(84MIL)BR_pwrn_6正向压降(Vf):1.1V@4A;直流反向耐压(Vr):600V;整流电流:4A;非重复峰值浪涌电流(Ifsm):135A; ! '{Value}' ,
+        ; BR_pwrn_6 
+,
+        IDC-TH_16P-P2.54_C3406 ! 2.54-2*8P简牛IDC-TH_16P-P2.54_C3406HDR-IDC-2.54-2X8PCN1连接器类型:简牛座;间距:2.54mm;结构:2x8P;额定电流:1A;安装方式:直插;行距:2.54mm;排数:2;每排PIN数:8;触头材质:黄铜;触头镀层:金;工作温度:-55℃~+105℃; ! '{Value}' ,
+        ; CN1 
+,
+        IDC-TH_16P-P2.54_C3406 ! 2.54-2*8P简牛IDC-TH_16P-P2.54_C3406HDR-IDC-2.54-2X8PCN3连接器类型:简牛座;间距:2.54mm;结构:2x8P;额定电流:1A;安装方式:直插;行距:2.54mm;排数:2;每排PIN数:8;触头材质:黄铜;触头镀层:金;工作温度:-55℃~+105℃; ! '{Value}' ,
+        ; CN3 
+,
+        IDC-TH_16P-P2.54_C3406 ! 2.54-2*8P简牛IDC-TH_16P-P2.54_C3406HDR-IDC-2.54-2X8PCN4连接器类型:简牛座;间距:2.54mm;结构:2x8P;额定电流:1A;安装方式:直插;行距:2.54mm;排数:2;每排PIN数:8;触头材质:黄铜;触头镀层:金;工作温度:-55℃~+105℃; ! '{Value}' ,
+        ; CN4 
+,
+        IDC-TH_16P-P2.54_C3406 ! 2.54-2*8P简牛IDC-TH_16P-P2.54_C3406HDR-IDC-2.54-2X8PCN5连接器类型:简牛座;间距:2.54mm;结构:2x8P;额定电流:1A;安装方式:直插;行距:2.54mm;排数:2;每排PIN数:8;触头材质:黄铜;触头镀层:金;工作温度:-55℃~+105℃; ! '{Value}' ,
+        ; CN5 
+,
+        R0603 ! 0603WAF1002T5ER06030603WAF1002T5ER_b1电阻类型:厚膜电阻;阻值:10kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃; ! '10kΩ' ,
+        ; R_b1 
+,
+        R0603 ! 0603WAF1002T5ER06030603WAF1002T5ER_be电阻类型:厚膜电阻;阻值:10kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃; ! '10kΩ' ,
+        ; R_be 
+,
+        R0603 ! 0603WAF1002T5ER06030603WAF1002T5ER_g1电阻类型:厚膜电阻;阻值:10kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃; ! '10kΩ' ,
+        ; R_g1 
+,
+        R0603 ! 0603WAF1003T5ER06030603WAF1003T5ER_gs1电阻类型:厚膜电阻;阻值:100kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃; ! '100kΩ' ,
+        ; R_gs1 
+,
+        R0603 ! 0603WAF1003T5ER06030603WAF1003T5ER_gs2电阻类型:厚膜电阻;阻值:100kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃; ! '100kΩ' ,
+        ; R_gs2 
+,
+        RES-TH_L12.0-W6.0-P7.50-D0.8-S5.20 ! 10D431K_C49072848RES-TH_L12.0-W6.0-P7.50-D0.8-S5.2010D431K_C49072848MOV压敏电压:387V~473V;钳位电压:710V;工作电压(DC):350V;工作电压(AC):275V; ! 230pF ,
+        ; MOV 
+,
+        RES-TH_L13.0-W6.0-P7.50-D0.9-S6.00 ! 10D-11RES-TH_L13.0-W6.0-P7.50-D0.9-S6.0010D-11_C2839614NTC阻值:10Ω;B值(25℃/50℃):2800K;功率:-;B值精度:-;最大稳态电流(25℃):3A; ! '{Value}' ,
+        ; NTC 
+,
+        SMB_L4.6-W3.6-LS5.4-BI ! SMBJ30CA_C19077585SMB_L4.6-W3.6-LS5.4-BISMBJ30CA_C19077585D_TVS极性:双向;反向工作电压(Vrwm):30V;钳位电压:48.4V;峰值脉冲电流(Ipp):12.4A@10/1000us;峰值脉冲功率(Ppp):600W@10/1000us;击穿电压(VBR):36.8V; ! '{Value}' ,
+        ; D_TVS 
+,
+        SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR ! MMBT3904_C7420353SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BRMMBT3904_C7420353Q_DRV晶体管类型:NPN;集电极电流(Ic):200mA;集射极击穿电压(Vceo):40V;耗散功率(Pd):200mW;直流电流增益(hFE):100; ! '{Value}' ,
+        ; Q_DRV 
+,
+        SOT-23-3_L2.9-W1.3-P1.90-LS2.4-TL ! BZX84C10_C19077470SOT-23-3_L2.9-W1.3-P1.90-LS2.4-TLBZX84C10_C19077470D_zg1二极管配置:独立式;稳压值(标称值):10V;稳压值(范围):9.4V~10.6V;耗散功率(Pd):300mW; ! '{Value}' ,
+        ; D_zg1 
+,
+        SOT-23-3_L2.9-W1.3-P1.90-LS2.4-TL ! BZX84C10_C19077470SOT-23-3_L2.9-W1.3-P1.90-LS2.4-TLBZX84C10_C19077470D_zg2二极管配置:独立式;稳压值(标称值):10V;稳压值(范围):9.4V~10.6V;耗散功率(Pd):300mW; ! '{Value}' ,
+        ; D_zg2 
+,
+        TO-252-2_L6.6-W6.1-P4.57-LS9.9-BR-CW ! AOD4185(UMW)TO-252-2_L6.6-W6.1-P4.57-LS9.9-BR-CWAOD4185(UMW)Q_REV数量:1个P沟道;漏源电压(Vdss):40V;连续漏极电流(Id):40A;导通电阻(RDS(on)):12.5mΩ@10V;耗散功率(Pd):62.5W;阈值电压(Vgs(th)):1.9V; ! '{Value}' ,
+        ; Q_REV 
+,
+        TO-252-2_L6.6-W6.1-P4.57-LS9.9-BR-CW ! AOD4185(UMW)TO-252-2_L6.6-W6.1-P4.57-LS9.9-BR-CWAOD4185(UMW)Q_SW数量:1个P沟道;漏源电压(Vdss):40V;连续漏极电流(Id):40A;导通电阻(RDS(on)):12.5mΩ@10V;耗散功率(Pd):62.5W;阈值电压(Vgs(th)):1.9V; ! '{Value}' ,
+        ; Q_SW 
+$A_PROPERTIES
+$NETS
+'$1N10' ; D_zg1.1 Q_REV.1 R_gs1.2 
+'$1N170' ; D_zg2.1 Q_SW.1 R_g1.2 R_gs2.1 
+'$1N18' ; Q_DRV.3 R_g1.1 
+'$1N183' ; BR_pwrn_2.1 D_orN_2.1 
+'$1N184' ; BR_pwrn_2.4 D_or_2.2 
+'$1N186' ; BR_pwrn_2.2 F_pwrn_2.2 F_pwrn_S_2.2 
+'$1N19' ; Q_DRV.1 R_b1.1 R_be.2 
+'$1N211' ; BR_pwrn_3.1 D_orN_3.1 
+'$1N212' ; BR_pwrn_3.4 D_or_3.2 
+'$1N214' ; BR_pwrn_3.2 F_pwrn_3.2 F_pwrn_S_3.2 
+'$1N218' ; BR_pwrn_4.1 D_orN_4.1 
+'$1N219' ; BR_pwrn_4.4 D_or_4.2 
+'$1N221' ; BR_pwrn_4.2 F_pwrn_4.2 F_pwrn_S_4.2 
+'$1N225' ; BR_pwrn_5.1 D_orN_5.1 
+'$1N226' ; BR_pwrn_5.4 D_or_5.2 
+'$1N228' ; BR_pwrn_5.2 F_pwrn_5.2 F_pwrn_S_5.2 
+'$1N232' ; BR_pwrn_6.1 D_orN_6.1 
+'$1N233' ; BR_pwrn_6.4 D_or_6.2 
+'$1N235' ; BR_pwrn_6.2 F_pwrn_6.2 F_pwrn_S_6.2 
+'$1N73' ; BR_pwrn_1.2 F_pwrn_1.2 F_pwrn_S_1.2 
+'$1N76' ; BR_pwrn_1.4 D_or_1.2 
+'$1N77' ; BR_pwrn_1.1 D_orN_1.1 
+'$1N78' ; BR_dir.2 F_dir_S.2 F_dir.2 
+'$1N80' ; BR_dir.4 D_dir.2 
+'$1N82' ; BR_dir.1 D_dirN.1 
+'DAC1_OUT' ; CN5.15 
+'DAC2_OUT' ; CN5.13 
+'DC-' ; D_dirN.2 D_orN_1.2 D_orN_2.2 D_orN_3.2 D_orN_4.2 D_orN_5.2 D_orN_6.2 ,
+        J_PSU.2 X2.1 
+'DC+' ; D_dir.1 D_or_1.1 D_or_2.1 D_or_3.1 D_or_4.1 D_or_5.1 D_or_6.1 MOV.2 ,
+        NTC.1 
+'L_DIR' ; F_dir_S.1 F_dir.1 J_DIR.1 
+'LED_A_1' ; F_CH1.2 
+'LED_A_2' ; F_CH2.2 
+'LED_A_3' ; F_CH3.2 
+'LED_A_4' ; F_CH4.2 
+'LED_A_5' ; F_CH5.2 
+'LED_A_6' ; F_CH6.2 
+'PSU_L' ; J_PSU.1 NTC.2 X2.2 
+'USART3_RX' ; CN4.10 
+'USART3_TX' ; CN4.8 
+'USART7_RX' ; CN4.9 
+'USART7_TX' ; CN4.11 
+'USART8_DE' ; CN4.6 
+'USART8_RX' ; CN4.3 
+'USART8_TX' ; CN4.5 
+'VIN_24V' ; C_bus1.1 C_bus2.1 D_TVS.1 D_zg1.3 D_zg2.3 Q_REV.3 Q_SW.3 R_gs2.2 
+'VIN_24V+' ; F_MAIN_S.1 F_MAIN.1 J_PWR.1 
+'VIN_F' ; F_MAIN_S.2 F_MAIN.2 Q_REV.2 
+'VLED_SW' ; C_swa.1 C_swb.1 F_CH1.1 F_CH2.1 F_CH3.1 F_CH4.1 F_CH5.1 F_CH6.1 ,
+        Q_SW.2 
+ADC1 ; CN5.2 
+ADC2 ; CN5.4 
+ADC3 ; CN5.6 
+ADC4 ; CN5.8 
+CH1 ; F_pwrn_1.1 F_pwrn_S_1.1 J_SW.1 
+CH2 ; F_pwrn_2.1 F_pwrn_S_2.1 J_SW.2 
+CH3 ; F_pwrn_3.1 F_pwrn_S_3.1 J_SW.3 
+CH4 ; F_pwrn_4.1 F_pwrn_S_4.1 J_SW.4 
+CH5 ; F_pwrn_5.1 F_pwrn_S_5.1 J_SW.5 
+CH6 ; F_pwrn_6.1 F_pwrn_S_6.1 J_SW.6 
+COM ; BR_dir.3 BR_pwrn_1.3 BR_pwrn_2.3 BR_pwrn_3.3 BR_pwrn_4.3 BR_pwrn_5.3 ,
+        BR_pwrn_6.3 J_DIR.2 J_SW.7 MOV.1 
+DI1 ; CN1.13 
+DI10 ; CN1.6 
+DI11 ; CN1.3 
+DI12 ; CN1.4 
+DI2 ; CN1.14 
+DI3 ; CN1.11 
+DI4 ; CN1.12 
+DI5 ; CN1.9 
+DI6 ; CN1.10 
+DI7 ; CN1.7 
+DI8 ; CN1.8 
+DI9 ; CN1.5 
+DO1 ; CN3.13 
+DO10 ; CN3.10 
+DO11 ; CN3.12 
+DO12 ; CN3.14 
+DO2 ; CN3.11 
+DO3 ; CN3.9 
+DO4 ; CN3.7 
+DO5 ; CN3.5 
+DO6 ; CN3.3 
+DO7 ; CN3.4 R_b1.2 
+DO8 ; CN3.6 
+DO9 ; CN3.8 
+FG ; J_SW.8 
+GND ; C_bus1.2 C_bus2.2 C_swa.2 C_swb.2 CN1.15 CN1.16 CN3.1 CN3.2 CN3.15 ,
+        CN3.16 CN4.1 CN4.2 CN4.4 CN4.7 CN5.7 CN5.9 CN5.11 D_TVS.2 J_PWR.2 ,
+        Q_DRV.2 R_be.1 R_gs1.1 
+PWM1 ; CN5.10 
+PWM2 ; CN5.12 
+PWM3 ; CN5.14 
+PWM4 ; CN5.16 
+VCC ; CN1.1 CN1.2 CN4.12 CN4.13 CN4.14 CN4.15 CN4.16 CN5.1 CN5.3 CN5.5 
+$SCHEDULE
+$END
