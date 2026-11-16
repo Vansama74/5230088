@@ -126,7 +126,7 @@ virtualFolder:
                 - path: ThirdParty/FreeRTOS/portable/MemMang/heap_4.c
               folders: []
 dependenceList: []
-outDir: ../build
+outDir: ..\build
 miscInfo:
   uid: ddc7f97d64185ecb99dd9c1fcf0a800a
 targets:

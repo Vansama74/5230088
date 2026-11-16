@@ -1,10 +1,20 @@
 CompileFlags:
   CompilationDatabase: ./../build/recovery
-  Compiler: /opt/wch-gcc12/bin/riscv-wch-elf-gcc
+  Compiler: C:\wch-gcc12\bin\riscv-wch-elf-gcc.exe
   Add:
     - --target=riscv32-unknown-elf
     - -isystem
-    - /opt/wch-gcc12/riscv-wch-elf/include
+    - C:/wch-gcc12/riscv-wch-elf/include
+    - -isystem
+    - C:/wch-gcc12/riscv-wch-elf/include/c++/12.2.0
+    - -isystem
+    - C:/wch-gcc12/riscv-wch-elf/include/c++/12.2.0/riscv-wch-elf
+    - -isystem
+    - C:/wch-gcc12/riscv-wch-elf/include/c++/12.2.0/backward
+    - -isystem
+    - C:/wch-gcc12/lib/gcc/riscv-wch-elf/12.2.0/include
+    - -isystem
+    - C:/wch-gcc12/lib/gcc/riscv-wch-elf/12.2.0/include-fixed
     - -Wno-unknown-attributes
     - -Wno-unknown-warning-option
     - -Wno-ignored-attributes

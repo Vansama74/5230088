@@ -21,9 +21,9 @@
         "files.autoGuessEncoding": true,
         "C_Cpp.default.configurationProvider": "cl.eide",
         "C_Cpp.errorSquiggles": "disabled",
-        "EIDE.RISCV.InstallDirectory": "/opt/wch-gcc12",
+        "EIDE.RISCV.InstallDirectory": "C:/wch-gcc12",
         "EIDE.RISCV.ToolPrefix": "riscv-wch-elf-",
-        "EIDE.OpenOCD.ExePath": "/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/openocd",
+        "EIDE.OpenOCD.ExePath": "C:/wch-openocd/OpenOCD/bin/openocd.exe",
         "files.associations": {
             "*.c": "c",
             "*.h": "c",

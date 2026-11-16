@@ -71,7 +71,7 @@ virtualFolder:
             - path: ThirdParty/LwIP/netif/ethernet.c
           folders: []
 dependenceList: []
-outDir: ../build
+outDir: ..\build
 miscInfo:
   uid: 037d824fd684cb9b93d34b800798f452
 targets:
