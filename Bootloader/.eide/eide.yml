@@ -26,9 +26,14 @@ virtualFolder:
         - path: Platform/Src/pl_sys.c
         - path: Platform/Src/pl_tick.c
         - path: Platform/Src/pl_gpio.c
+        - path: Platform/Src/pl_irq.c
+        - path: Platform/Src/pl_iwdg.c
         - path: Platform/Src/pl_uart.c
         - path: Platform/Src/pl_flash.c
+        - path: Platform/Src/pl_crc.c
+        - path: Platform/Src/pl_assert.c
         - path: Platform/Src/pl_log.c
+        - path: Platform/Src/pl_rtt.c
       folders: []
     - name: Bootloader
       files:
@@ -65,10 +70,13 @@ targets:
           afterBuildTasks:
             - name: delivery-name
               abortAfterFailed: false
-              command: test -s ${OutDir}/${ProjectName}.elf && test -s ${OutDir}/${ProjectName}.bin && test -s ${OutDir}/${ProjectName}.hex && ls -l ${OutDir}/${ProjectName}.elf ${OutDir}/${ProjectName}.hex ${OutDir}/${ProjectName}.bin
+              command: 'cmd /c dir "${OutDirRoot}\${ConfigName}\${ProjectName}.elf" && dir "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" && dir "${OutDirRoot}\${ConfigName}\${ProjectName}.bin"'
             - name: size
               abortAfterFailed: false
               command: ${ToolchainRoot}/bin/riscv-wch-elf-size -A ${OutDir}/${ProjectName}.elf
+            - name: copy hex to build root
+              abortAfterFailed: false
+              command: 'cmd /c if exist "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" copy /y "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" "${OutDirRoot}\${ProjectName}.hex"'
           asm-compiler:
             ASM_FLAGS: ""
           beforeBuildTasks: []
@@ -97,7 +105,7 @@ targets:
     uploadConfigMap:
       Custom:
         bin: ""
-        commandLine: '"/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/openocd" -f "/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/wch-riscv.cfg" -c "adapter speed 1000" -c "program \"${OutDir}/${ProjectName}.elf\" verify reset exit"'
+        commandLine: '"C:/wch-openocd/OpenOCD/bin/openocd.exe" -f "C:/wch-openocd/OpenOCD/bin/wch-riscv.cfg" -c "adapter speed 1000" -c "program \"${OutDir}/${ProjectName}.elf\" verify reset exit"'
         eraseChipCommand: ""
       OpenOCD:
         baseAddr: "0x08000000"

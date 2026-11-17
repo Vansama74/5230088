@@ -171,6 +171,9 @@ targets:
             - name: size
               abortAfterFailed: false
               command: ${ToolchainRoot}/bin/riscv-wch-elf-size -A ${OutDir}/${ProjectName}.elf
+            - name: copy hex to build root
+              abortAfterFailed: false
+              command: 'cmd /c if exist "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" copy /y "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" "${OutDirRoot}\${ProjectName}.hex"'
           asm-compiler:
             ASM_FLAGS: -IThirdParty/FreeRTOS/portable/GCC/RISC-V/chip_specific_extensions/RV32I_PFIC_no_extensions
           beforeBuildTasks: []
@@ -199,7 +202,7 @@ targets:
     uploadConfigMap:
       Custom:
         bin: ""
-        commandLine: '"/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/openocd" -f "/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/wch-riscv.cfg" -c "adapter speed 6000" -c "program \"${OutDir}/${ProjectName}.elf\" verify reset exit"'
+        commandLine: '"C:/wch-openocd/OpenOCD/bin/openocd.exe" -f "C:/wch-openocd/OpenOCD/bin/wch-riscv.cfg" -c "adapter speed 6000" -c "program \"${OutDir}/${ProjectName}.elf\" verify reset exit"'
         eraseChipCommand: ""
       OpenOCD:
         baseAddr: "0x00034000"

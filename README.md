@@ -54,6 +54,16 @@ CH32V407VET6（青稞 RISC-V3V，200MHz，992KB CodeFlash / 200KB SRAM）的底�
 
    同目录还有 `.obj/`（逐文件 `.o` / `.d`）、`builder.params`、`compile_commands.json`、`compiler.log`、`.lnp`、`.objlist`。要清理就直接删 `build/`，工程目录不受影响。
 
+   构建成功后，各工程 target 的 `afterBuildTasks` 会把 hex 另存一份到仓库根，便于直接取用：
+
+   ```
+   build/5230088_boot.hex
+   build/5230088_recovery.hex
+   build/5230088_app.hex
+   ```
+
+   根下这份是**副本**（= 该工程最后一次构建），要锁定具体构建配置时仍以 `build/<target>/` 里的原文件为准。
+
 没有 `切换目标` 这一步：每个工程只有一个构建配置，构建哪个固件就是构建哪个工程。仓库不提供 `Makefile`，也没有以 make 为入口的脚本。
 
 工具链设置落在每个 `.code-workspace` 的 `settings` 里（三个子工程的 workspace 只保留这三项，保证单独打开也能构建烧录）：

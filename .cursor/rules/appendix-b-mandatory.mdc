@@ -27,7 +27,7 @@ alwaysApply: true
 - 脚序有争议先问用户（反例：`1N5408` 是 2=A/1=K、`GBU406` 是 1=−/4=+、`AOD4185` 是 1=G/2=D/3=S）。
 - 网表只读，不手改；不符改原理图重导出，不反向改文档迁就网表。
 - 改代码、网表或器件参数后同步 `docs/` 对应章节；暂不能确认标 `[待更新: 说明]`。
-- 构建只经 EIDE；不建 Makefile、不手改 `.eide/eide.yml`。
+- 构建只经 EIDE；不建 Makefile；`.eide/eide.yml` 可手改（2026-11-17 授权，改完必须让 EIDE 重新加载、不得改 `miscInfo.uid`）。
 - 公共层 A 类三处同改，并跑 `python3 tool/check_sync.py`；A 类漂移不得提交。
 - Git 网络操作加一次性 `-c http.proxy=http://127.0.0.1:7897`，严禁 `git config`；禁 `pull`/`merge`/`reset --hard`/`push --force`；`commit`/`push` 只在用户明确要求时执行。
 - 报告写 `/tmp/5230088/<主题>_<YYYY-MM-DD>.md`，不写桌面、不污染工程目录。
