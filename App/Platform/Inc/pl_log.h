@@ -12,6 +12,10 @@
 
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef enum {
     PL_LOG_NONE = 0,    /**< 关闭 */
     PL_LOG_ERR = 1,     /**< 硬件错误、校验失败、状态机非法 */
@@ -54,3 +58,7 @@ pl_log_level_t pl_log_get_level(void);
 
 /** @brief 返回因通道满或级别过滤而丢弃的条数。 */
 uint32_t pl_log_dropped(void);
+
+#ifdef __cplusplus
+}
+#endif

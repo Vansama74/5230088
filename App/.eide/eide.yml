@@ -18,8 +18,8 @@ virtualFolder:
       folders: []
     - name: Kernel
       files:
-        - path: Kernel/Src/initcall.c
-        - path: Kernel/Src/crc_utils.c
+        - path: Kernel/Src/initcall.cpp
+        - path: Kernel/Src/crc_utils.cpp
       folders: []
     - name: Platform
       files:

@@ -1,6 +1,6 @@
 /**
- * @file    crc_utils.c
- * @brief   CRC32-MPEG2 的 word MSB-first 口径；契约见 crc_utils.h
+ * @file    crc_utils.cpp
+ * @brief   CRC32-MPEG2 的 word MSB-first 口径（C++ 实现，C 链接边界）；契约见 crc_utils.h
  *
  * 详见 docs/02_HAL_BSP接口设计.md §10.2
  */
