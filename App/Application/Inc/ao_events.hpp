@@ -17,7 +17,17 @@ namespace ao_evt {
 
 /* ---- 信号（与 docs/10 §2.1 对齐） ---- */
 static constexpr QP::QSignal SIG_TIMEOUT  = QP::Q_USER_SIG;  /**< 4：TimeEvt 到期 */
+static constexpr QP::QSignal SIG_HEARTBEAT = 0x0005U;        /**< 5：AO 心跳（→Diag） */
+static constexpr QP::QSignal SIG_DIP_CHANGED = 0x0100U;      /**< Supervisor 拨码变化 */
+static constexpr QP::QSignal SIG_MODE_SET = 0x0101U;         /**< 模式路由 */
 static constexpr QP::QSignal SIG_LED_SET  = 0x0120U;         /**< LedAO 模式设置 */
+
+/** @brief AO 编号（心跳载荷 src）。 */
+enum class AoId : std::uint8_t { Supervisor = 0U, Led = 1U, Test = 2U, Net = 3U, Diag = 4U };
+
+struct EvtHeartbeat : QP::QEvt {
+    std::uint8_t src;       /**< AoId 数值 */
+};
 
 /* ---- 载荷 ---- */
 struct EvtLed : QP::QEvt {

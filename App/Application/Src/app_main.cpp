@@ -194,11 +194,8 @@ static void compat_task(void *arg)
 
     (void)arg;
 
-    /* IWDG 启动（docs/02 §1.0/§1.4）：放在网口 bring-up（init_task 已跑完，
-       最长阻塞 ≈5.2s）之后、本任务首轮——启动路径不被误杀；此后每轮喂狗，
-       单次迭代最坏阻塞 ≈2.2s < 5s 超时（board_config.h）。 */
-    (void)pl_iwdg_start();
-
+    /* IWDG 已移交 DiagAO（M3-2）：启动与喂狗均由活动对象完成，
+       本任务不再触碰看门狗。 */
     last_tick = xTaskGetTickCount();
     last_ms = pl_tick_ms();
 
@@ -206,9 +203,6 @@ static void compat_task(void *arg)
     {
         uint32_t loop_t0_cy = app_cpu_cycles();
         uint32_t clk_events = 0U;
-
-        /* 看门狗签到（docs/02 §1.4 约束 2：只在最低优先级任务喂狗） */
-        pl_iwdg_feed();
 
         /* ISR 日志事件出环（UART 通道）；RTT 单通道时为空操作 */
         pl_log_poll();

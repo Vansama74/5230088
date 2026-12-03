@@ -64,6 +64,9 @@ virtualFolder:
         - path: Application/Src/app_uart_test.cpp
         - path: Application/Src/ao_pool.cpp
         - path: Application/Src/app_led_ao.cpp
+        - path: Application/Src/app_supervisor_ao.cpp
+        - path: Application/Src/app_diag_ao.cpp
+        - path: Application/Src/app_ao_start.cpp
       folders: []
     - name: Config
       files:

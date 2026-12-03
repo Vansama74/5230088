@@ -1,0 +1,27 @@
+/**
+ * @file    app_ao_start.cpp
+ * @brief   AO 启动编排：固定顺序创建所有活动对象（M3-2）
+ *
+ * 顺序即契约：LedAO（被依赖）→ Supervisor（路由）→ DiagAO（最后启动 IWDG）。
+ * 全部在 sw initcall 内、调度器运行后执行；QF::init 与事件池已在 main 中完成。
+ */
+
+#include "app_ao_start.h"
+
+#include "app_diag_ao.h"
+#include "app_led_ao.h"
+#include "app_supervisor_ao.h"
+#include "initcall.h"
+
+namespace {
+
+void ao_boot()
+{
+    app::LedAO::start_ao();
+    app::Supervisor::start_ao();
+    app::DiagAO::start_ao();
+}
+
+sw_app_initcall(ao_boot);
+
+} // namespace
