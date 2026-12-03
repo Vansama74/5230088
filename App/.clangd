@@ -1,21 +1,22 @@
 CompileFlags:
-  CompilationDatabase: ./../build/app
-  Compiler: C:\wch-gcc12\bin\riscv-wch-elf-gcc.exe
+  CompilationDatabase: ./../build/app_debug
   Add:
     - --target=riscv32-unknown-elf
-    - -isystem
-    - C:/wch-gcc12/riscv-wch-elf/include
-    - -isystem
-    - C:/wch-gcc12/riscv-wch-elf/include/c++/12.2.0
-    - -isystem
-    - C:/wch-gcc12/riscv-wch-elf/include/c++/12.2.0/riscv-wch-elf
-    - -isystem
-    - C:/wch-gcc12/riscv-wch-elf/include/c++/12.2.0/backward
-    - -isystem
-    - C:/wch-gcc12/lib/gcc/riscv-wch-elf/12.2.0/include
-    - -isystem
-    - C:/wch-gcc12/lib/gcc/riscv-wch-elf/12.2.0/include-fixed
     - -Wno-unknown-attributes
     - -Wno-unknown-warning-option
     - -Wno-ignored-attributes
+    - -isystem
+    - C:/wch-gcc12/riscv-wch-elf/include
+    - C:/wch-gcc12/riscv-wch-elf/include/c++/12.2.0
+    - C:/wch-gcc12/riscv-wch-elf/include/c++/12.2.0/riscv-wch-elf
+    - C:/wch-gcc12/riscv-wch-elf/include/c++/12.2.0/backward
+    - C:/wch-gcc12/lib/gcc/riscv-wch-elf/12.2.0/include
+    - C:/wch-gcc12/lib/gcc/riscv-wch-elf/12.2.0/include-fixed
+    - -isystemc:\users\yy\.eide\tools\wch-gcc12\riscv-wch-elf\include\c++\12.2.0
+    - -isystemc:\users\yy\.eide\tools\wch-gcc12\riscv-wch-elf\include\c++\12.2.0\riscv-wch-elf
+    - -isystemc:\users\yy\.eide\tools\wch-gcc12\riscv-wch-elf\include\c++\12.2.0\backward
+    - -isystemc:\users\yy\.eide\tools\wch-gcc12\lib\gcc\riscv-wch-elf\12.2.0\include
+    - -isystemc:\users\yy\.eide\tools\wch-gcc12\lib\gcc\riscv-wch-elf\12.2.0\include-fixed
+    - -isystemc:\users\yy\.eide\tools\wch-gcc12\riscv-wch-elf\include
   Remove: []
+  Compiler: C:\Users\yy\.eide\tools\wch-gcc12\bin\riscv-wch-elf-gcc.exe

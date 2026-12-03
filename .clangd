@@ -1,22 +1,4 @@
 # 多根工作区无法为三个子工程指定各自的编译数据库；
 # 单独打开任一子工程时，以该子工程目录下的 .clangd 为准（App/、Bootloader/、Recovery/ 各一份）。
 #
-# 本工程是 CH32V407（RISC-V RV32IMAC）。WCH 的 riscv-wch-elf-gcc 打印的目标名
-# "riscv-wch-elf" 不是合法 LLVM triple，clangd 无法自动识别目标，会按宿主 x86_64
-# 解析命令行，报 "unknown target CPU 'rv32imac'"，导致整份编译数据库不可用。
-# 因此必须显式给 clang 一个 RISC-V 32 位 triple。
-CompileFlags:
-  CompilationDatabase: ./build/app
-  Compiler: /opt/wch-gcc12/bin/riscv-wch-elf-gcc
-  Add:
-    - --target=riscv32-unknown-elf
-    # clangd 查询 GCC 系统头时会给 GCC 传 -target，GCC 不认识该参数、查询失败，
-    # 导致 <string.h>/<stdio.h> 等 newlib 头找不到。这里直接显式补上工具链的 newlib 头目录。
-    - -isystem
-    - /opt/wch-gcc12/riscv-wch-elf/include
-    - -Wno-unknown-attributes
-    - -Wno-unknown-warning-option
-    # WCH 的 ISR 宏用了 GCC 方言 interrupt("WCH-Interrupt-fast")，clang 会报 -Wignored-attributes，
-    # 叠加编译库里的 -Werror 会变成红色错误。仅为编辑器展示抑制，不影响跳转。
-    - -Wno-ignored-attributes
-  Remove: []
+# 本文件不再提供 CompileFlags，避免根目录的 Linux 路径影响子工程。

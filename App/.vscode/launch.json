@@ -2,24 +2,24 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "App 独立调试 (app_test@0x0)",
+            "name": "App 独立调试 (0x34000)",
             "type": "cortex-debug",
             "request": "launch",
             "cwd": "${workspaceFolder}",
             "servertype": "openocd",
-            "serverpath": "/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/openocd",
+            "serverpath": "${env:WCH_OPENOCD_ROOT}/OpenOCD/bin/openocd.exe",
             "configFiles": [
-                "/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/wch-riscv.cfg"
+                "${env:WCH_OPENOCD_ROOT}/OpenOCD/bin/wch-riscv.cfg"
             ],
-            "serverArgs": ["-c", "adapter speed 6000"],
-            "executable": "${workspaceFolder}/../build/app/5230088_app_test.elf",
+            "serverArgs": ["-c", "two_wires", "-c", "adapter speed 6000"],
+            "executable": "${workspaceFolder}/../build/app/5230088_app.elf",
             "runToEntryPoint": "main",
-            "gdbPath": "/opt/wch-gcc12/bin/riscv-wch-elf-gdb",
-            "armToolchainPath": "/opt/wch-gcc12/bin",
+            "gdbPath": "${env:WCH_GCC_ROOT}/bin/riscv-wch-elf-gdb.exe",
+            "armToolchainPath": "${env:WCH_GCC_ROOT}/bin",
             "toolchainPrefix": "riscv-wch-elf",
             "loadFiles": [],
             "postLaunchCommands": [
-                "file ${workspaceFolder}/../build/app/5230088_app_test.elf"
+                "file ${workspaceFolder}/../build/app/5230088_app.elf"
             ]
         },
         {
@@ -28,19 +28,19 @@
             "request": "launch",
             "cwd": "${workspaceFolder}",
             "servertype": "openocd",
-            "serverpath": "/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/openocd",
+            "serverpath": "${env:WCH_OPENOCD_ROOT}/OpenOCD/bin/openocd.exe",
             "configFiles": [
-                "/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/wch-riscv.cfg"
+                "${env:WCH_OPENOCD_ROOT}/OpenOCD/bin/wch-riscv.cfg"
             ],
-            "serverArgs": ["-c", "adapter speed 6000"],
-            "executable": "${workspaceFolder}/../build/app/5230088_app_prod.elf",
+            "serverArgs": ["-c", "two_wires", "-c", "adapter speed 6000"],
+            "executable": "${workspaceFolder}/../build/app/5230088_app.elf",
             "runToEntryPoint": "Reset_Handler",
-            "gdbPath": "/opt/wch-gcc12/bin/riscv-wch-elf-gdb",
-            "armToolchainPath": "/opt/wch-gcc12/bin",
+            "gdbPath": "${env:WCH_GCC_ROOT}/bin/riscv-wch-elf-gdb.exe",
+            "armToolchainPath": "${env:WCH_GCC_ROOT}/bin",
             "toolchainPrefix": "riscv-wch-elf",
             "loadFiles": [],
             "postLaunchCommands": [
-                "file ${workspaceFolder}/../build/app/5230088_app_prod.elf",
+                "file ${workspaceFolder}/../build/app/5230088_app.elf",
                 "add-symbol-file ${workspaceFolder}/../build/boot/5230088_boot.elf 0",
                 "add-symbol-file ${workspaceFolder}/../build/recovery/5230088_recovery.elf 0xC000"
             ],
