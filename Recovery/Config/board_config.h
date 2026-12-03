@@ -72,7 +72,7 @@
 #define BOARD_ETH_IP_ADDR0      (192U)
 #define BOARD_ETH_IP_ADDR1      (168U)
 #define BOARD_ETH_IP_ADDR2      (114U)
-#define BOARD_ETH_IP_ADDR3      (117U)
+#define BOARD_ETH_IP_ADDR3      (100U)
 #define BOARD_ETH_MASK0         (255U)
 #define BOARD_ETH_MASK1         (255U)
 #define BOARD_ETH_MASK2         (255U)
