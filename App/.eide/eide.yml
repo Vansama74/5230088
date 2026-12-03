@@ -31,7 +31,7 @@ virtualFolder:
         - path: Platform/Src/pl_flash.cpp
         - path: Platform/Src/pl_iwdg.cpp
         - path: Platform/Src/pl_rtt.cpp
-        - path: Platform/Src/pl_uart.c
+        - path: Platform/Src/pl_uart.cpp
       folders: []
     - name: L4_Drivers
       files:
@@ -190,7 +190,7 @@ targets:
             ASM_FLAGS: -IThirdParty/FreeRTOS/portable/GCC/RISC-V/chip_specific_extensions/RV32I_PFIC_no_extensions
           beforeBuildTasks: []
           c/cpp-compiler:
-            CXX_FLAGS: -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-use-cxa-atexit -Wextra -Wshadow -Wconversion -Wpointer-arith -fno-common -g3 -isystem ThirdParty/CH32V407_EVT -isystem ThirdParty/FreeRTOS/include -isystem ThirdParty/FreeRTOS/CMSIS_RTOS_V2 -isystem ThirdParty/QP/include
+            CXX_FLAGS: -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-use-cxa-atexit -Wno-missing-field-initializers -Wextra -Wshadow -Wconversion -Wpointer-arith -fno-common -g3 -isystem ThirdParty/CH32V407_EVT -isystem ThirdParty/FreeRTOS/include -isystem ThirdParty/FreeRTOS/CMSIS_RTOS_V2 -isystem ThirdParty/QP/include
             C_FLAGS: -Wextra -Wshadow -Wconversion -Wpointer-arith -Wstrict-prototypes -Wmissing-prototypes -fno-common -g3 -isystem ThirdParty/CH32V407_EVT -isystem ThirdParty/FreeRTOS/include -isystem ThirdParty/FreeRTOS/CMSIS_RTOS_V2
             language-c: gnu17
             language-cpp: gnu++17
@@ -283,7 +283,7 @@ targets:
             ASM_FLAGS: -IThirdParty/FreeRTOS/portable/GCC/RISC-V/chip_specific_extensions/RV32I_PFIC_no_extensions
           beforeBuildTasks: []
           c/cpp-compiler:
-            CXX_FLAGS: -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-use-cxa-atexit -Wextra -Wshadow -Wconversion -Wpointer-arith -fno-common -g3 -isystem ThirdParty/CH32V407_EVT -isystem ThirdParty/FreeRTOS/include -isystem ThirdParty/FreeRTOS/CMSIS_RTOS_V2 -isystem ThirdParty/QP/include
+            CXX_FLAGS: -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-use-cxa-atexit -Wno-missing-field-initializers -Wextra -Wshadow -Wconversion -Wpointer-arith -fno-common -g3 -isystem ThirdParty/CH32V407_EVT -isystem ThirdParty/FreeRTOS/include -isystem ThirdParty/FreeRTOS/CMSIS_RTOS_V2 -isystem ThirdParty/QP/include
             C_FLAGS: -Wextra -Wshadow -Wconversion -Wpointer-arith -Wstrict-prototypes -Wmissing-prototypes -fno-common -g3 -isystem ThirdParty/CH32V407_EVT -isystem ThirdParty/FreeRTOS/include -isystem ThirdParty/FreeRTOS/CMSIS_RTOS_V2
             language-c: gnu17
             language-cpp: gnu++17

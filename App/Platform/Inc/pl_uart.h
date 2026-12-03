@@ -17,6 +17,10 @@
 
 #include "err_code.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef enum {
     PL_UART1 = 0,   /**< USART1，日志口，PA9=TX / PA10=RX */
     PL_UART3,       /**< USART3，PB10=TX / PB11=RX（RS232 通道 TTL 侧） */
@@ -140,3 +144,7 @@ err_t pl_uart_autobaud(pl_uart_handle_t h, uint32_t *baud_out, uint32_t timeout_
 
 /** @brief 停止发送/接收并使能位清零。 */
 err_t pl_uart_stop(pl_uart_handle_t h);
+
+#ifdef __cplusplus
+}
+#endif
