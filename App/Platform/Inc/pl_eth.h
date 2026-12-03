@@ -115,7 +115,7 @@ err_t pl_eth_transmit(const void *buf, uint16_t len);
 /** @brief 返回 RX 环中已完成描述符个数（诊断用）。 */
 uint32_t pl_eth_rx_pending(void);
 
-/** @brief 注册收到帧回调；ctx 可为 NULL。 */
+/** @brief 注册收到帧回调（ISR 上下文，只允许投事件）；ctx 可为 NULL。 */
 err_t pl_eth_set_rx_cb(pl_eth_rx_cb_t cb, void *ctx);
 
 /** @brief 轮询链路状态；变化时更新缓存并调用链路回调。任务上下文 1s 周期。 */

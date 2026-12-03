@@ -619,12 +619,17 @@ uint32_t pl_eth_rx_pending(void)
     return n;
 }
 
+/* RX 事件桥（M3-3）：ISR 帧到达时回调，供 NetAO 投 SIG_RX_READY。
+   回调在 ISR 上下文，只允许投事件。 */
+static volatile pl_eth_rx_cb_t s_rx_cb = NULL;
+static void *volatile s_rx_ctx = NULL;
+
 err_t pl_eth_set_rx_cb(pl_eth_rx_cb_t cb, void *ctx)
 {
-    (void)cb;   /* 本设计收包由主循环轮询 pl_eth_receive()，无需回调 */
-    (void)ctx;
+    s_rx_cb = cb;
+    s_rx_ctx = ctx;
 
-    return ERR_UNSUPPORTED;
+    return ERR_OK;
 }
 
 pl_eth_health_t pl_eth_health_poll(void)
@@ -693,7 +698,10 @@ extern "C" void ETH_IRQHandler(void)
     uint32_t stat = ETH->DMASR;
 
     if ((stat & ETH_DMA_FLAG_R) != 0U) {
-        ETH->DMASR = ETH_DMA_FLAG_R;    /* 帧由主循环 pl_eth_receive() 取走 */
+        ETH->DMASR = ETH_DMA_FLAG_R;    /* 帧由 NetAO 的 pl_net_poll 批量取走 */
+        if (s_rx_cb != NULL) {
+            s_rx_cb(s_rx_ctx);          /* ISR 上下文：只允许投事件 */
+        }
     }
     if ((stat & ETH_DMA_FLAG_T) != 0U) {
         ETH->DMASR = ETH_DMA_FLAG_T;

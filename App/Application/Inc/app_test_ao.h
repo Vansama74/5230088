@@ -1,0 +1,31 @@
+/**
+ * @file    app_test_ao.h
+ * @brief   TestAO：链路/串口测试活动对象（M3-4，包住既有测试模块）
+ *
+ * 契约（改错静默致现场故障）：① 10ms QTimeEvt 驱动 app_net_test_poll 与
+ * app_uart_test_poll（两模块内部仍按拨码 mode 自管理）；② 每 1s 心跳给 DiagAO；
+ * ③ AO 内不阻塞（测试模块自身非阻塞）。
+ */
+
+#pragma once
+
+#include "qp_port.hpp"
+
+namespace app {
+
+/** @brief TestAO 单例。 */
+class TestAO final : public QP::QActive {
+public:
+    static TestAO &instance();
+    static void start_ao();
+
+private:
+    TestAO();
+    Q_STATE_DECL(initial);
+    Q_STATE_DECL(running);
+
+    QP::QTimeEvt tick_;
+    std::uint32_t hb_ticks_{0U};
+};
+
+} // namespace app

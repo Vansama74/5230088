@@ -18,6 +18,10 @@ namespace ao_evt {
 /* ---- 信号（与 docs/10 §2.1 对齐） ---- */
 static constexpr QP::QSignal SIG_TIMEOUT  = QP::Q_USER_SIG;  /**< 4：TimeEvt 到期 */
 static constexpr QP::QSignal SIG_HEARTBEAT = 0x0005U;        /**< 5：AO 心跳（→Diag） */
+static constexpr QP::QSignal SIG_RX_READY = 0x0007U;         /**< 7：以太网帧到达（ISR） */
+static constexpr QP::QSignal SIG_NET_TICK = 0x0143U;         /**< NetAO 10ms 节拍 */
+static constexpr QP::QSignal SIG_NET_LINK_POLL = 0x0144U;    /**< NetAO 1s 链路轮询 */
+static constexpr QP::QSignal SIG_NET_REBUILD = 0x0149U;      /**< 请求重建网口 */
 static constexpr QP::QSignal SIG_DIP_CHANGED = 0x0100U;      /**< Supervisor 拨码变化 */
 static constexpr QP::QSignal SIG_MODE_SET = 0x0101U;         /**< 模式路由 */
 static constexpr QP::QSignal SIG_LED_SET  = 0x0120U;         /**< LedAO 模式设置 */

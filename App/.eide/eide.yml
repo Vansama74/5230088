@@ -65,6 +65,8 @@ virtualFolder:
         - path: Application/Src/ao_pool.cpp
         - path: Application/Src/app_led_ao.cpp
         - path: Application/Src/app_supervisor_ao.cpp
+        - path: Application/Src/app_net_ao.cpp
+        - path: Application/Src/app_test_ao.cpp
         - path: Application/Src/app_diag_ao.cpp
         - path: Application/Src/app_ao_start.cpp
       folders: []

@@ -16,6 +16,11 @@
 namespace app {
 
 namespace {
+
+/* 调试观测开关（M3 看门狗专项）：调试器写 0 可模拟“AO 停喂”，
+   验证 IWDG 在 5s 后复位；正常运行恒为 1。 */
+volatile std::uint8_t g_diag_feed_enable = 1U;
+
 constexpr std::uint32_t k_tick_ms = 100U;
 constexpr std::uint32_t k_grace_ms = 3000U;
 constexpr std::uint32_t k_fresh_ms = 2000U;
@@ -75,6 +80,8 @@ Q_STATE_DEF(DiagAO, running)
         }
         case ao_evt::SIG_TIMEOUT: {
             const std::uint32_t now = hal::Tick::ms();
+
+            pl_log_poll(); /* ISR 日志事件出环（UART 通道） */
             const std::uint32_t sup_ms = last_ms_[static_cast<std::uint8_t>(ao_evt::AoId::Supervisor)];
             const std::uint32_t led_ms = last_ms_[static_cast<std::uint8_t>(ao_evt::AoId::Led)];
             bool fresh = false;
@@ -86,7 +93,7 @@ Q_STATE_DEF(DiagAO, running)
                 fresh = ((now - sup_ms) <= k_fresh_ms) && ((now - led_ms) <= k_fresh_ms);
             }
 
-            if (fresh) {
+            if (fresh && (g_diag_feed_enable != 0U)) {
                 pl_iwdg_feed();
             }
 

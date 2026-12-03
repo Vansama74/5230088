@@ -43,23 +43,13 @@
 #include "pl_uart.h"
 #include "task.h"
 
-#define MAIN_LOOP_PERIOD_MS   (1U)
-#define UART_RESYNC_WAIT_MS   (20U)
-#define ETH_REBUILD_PERIOD_MS (5000U)
-
-#define TICK_CHECK_PERIOD_MS (10000U) /**< 调度器 tick 核验日志周期（验收 b/c） */
-
-/* 静态任务内存（静态分配纪律，docs/01 §8）：init_task 与兼容任务各 512 字栈。
-   兼容任务承接原主循环（含 lwip 轮询调用链），栈按裸机主栈同量级预留。 */
+/* 静态任务内存（静态分配纪律，docs/01 §8）：init_task 512 字栈 */
 #define APP_TASK_STACK_WORDS (512U)
 
 static StaticTask_t s_init_tcb;
 static uint32_t s_init_stack[APP_TASK_STACK_WORDS];
-static StaticTask_t s_compat_tcb;
-static uint32_t s_compat_stack[APP_TASK_STACK_WORDS];
 
 static void init_task(void *arg);
-static void compat_task(void *arg);
 
 /* CRC 自检：Kernel 固定向量由 crc_utils_selftest() 完成；这里只补 Platform
    硬件 CRC（pl_crc32）的字节流口径验证（docs/02 §2.2、§10.2） */
@@ -84,194 +74,6 @@ static bool app_crc_selftest(void)
     }
 
     return true;
-}
-
-static bool s_eth_rebuild_pending = false;
-static uint32_t s_eth_rebuild_due_ms = 0U;
-
-/* 网口重建：成功即清待办；失败置待办并由兼容任务每 5s 重试（非阻塞，不占死循环）。 */
-static void app_eth_rebuild(void)
-{
-    if (dev_eth_restart() == ERR_OK)
-    {
-        s_eth_rebuild_pending = false;
-        return;
-    }
-
-    s_eth_rebuild_pending = true;
-    s_eth_rebuild_due_ms = pl_tick_ms() + ETH_REBUILD_PERIOD_MS;
-    pl_log(PL_LOG_ERR, "net", "eth rebuild failed, retry in %u ms", (unsigned)ETH_REBUILD_PERIOD_MS);
-}
-
-/* 时钟变化后按新 PCLK 重算 USART1 BRR。发送忙时最多等 20ms（一帧日志量级），
-   仍在忙说明上一帧被时钟切换打断，直接重建 USART 丢弃残余字节——否则波特率
-   会一直停在旧 PCLK 上，后续日志全部乱码。调度器运行后 pl_delay_ms 让出。 */
-static void app_uart_resync(void)
-{
-    pl_uart_handle_t uart = pl_uart_get(PL_UART1);
-    uint32_t start = pl_tick_ms();
-
-    while (pl_uart_set_baud(uart, BOARD_UART_BAUD) == ERR_BUSY)
-    {
-        if ((int32_t)(pl_tick_ms() - start) >= (int32_t)UART_RESYNC_WAIT_MS)
-        {
-            (void)pl_uart_stop(uart);
-            pl_uart_init();
-            return;
-        }
-        pl_delay_ms(1U);
-    }
-}
-
-/* 时钟事件处理：先修波特率再打日志（顺序不能反），恢复事件还要重建网口。
-   失效期间 pl_sys 已把频率按硬件实际状态解码并重配 TIM6/SysTick（后者经
-   app_rtos 回调），这里只面向用户态。 */
-static void app_clk_event(uint32_t events)
-{
-    bool recovered = (events & PL_SYS_EV_HSE_RECOVERED) != 0U;
-
-    app_uart_resync();
-
-    if ((events & PL_SYS_EV_CSS_TRIGGERED) != 0U)
-    {
-        pl_log(PL_LOG_ERR, "clk", "css triggered #%lu, hse lost via hardware fallback",
-               (unsigned long)pl_sys_css_events());
-    }
-    if ((events & PL_SYS_EV_HSE_LOST) != 0U)
-    {
-        pl_log(PL_LOG_ERR, "clk", "hse lost, adopt %lu Hz pclk %lu", (unsigned long)pl_sys_clk_hz(),
-               (unsigned long)pl_sys_pclk_hz(0U));
-    }
-    if (recovered)
-    {
-        pl_log(PL_LOG_INFO, "clk", "hse recovered, sysclk %lu Hz", (unsigned long)pl_sys_clk_hz());
-    }
-    else if (((events & PL_SYS_EV_CLK_CHANGED) != 0U) && ((events & PL_SYS_EV_HSE_LOST) == 0U))
-    {
-        pl_log(PL_LOG_WARN, "clk", "clock changed, sysclk %lu Hz", (unsigned long)pl_sys_clk_hz());
-    }
-
-    if (recovered)
-    {
-        /* ETHPLL 在 HSE 失效期间失锁、PHY 无时钟：必须重建 MAC/PHY 才能恢复上网口 */
-        app_eth_rebuild();
-    }
-}
-
-/* CPU 周期计数（RISC-V mcycle，机器模式可直接读）：用于循环体忙时统计。
-   32 位在 200MHz 下约 21.5s 回绕，单轮/单窗口差值远小于该范围，无符号相减即可。
-   pl_tick_us() 在 ISR 被推迟时会跳 1ms（s_ms 与 CNT 不同步），不适合 µs 级测量。 */
-static uint32_t app_cpu_cycles(void)
-{
-    uint32_t cycles = 0U;
-
-    __asm__ volatile("csrr %0, mcycle" : "=r"(cycles));
-
-    return cycles;
-}
-
-static uint32_t app_cycles_to_us(uint32_t cycles)
-{
-    uint32_t mhz = pl_sys_clk_hz() / 1000000U;
-
-    return (mhz == 0U) ? 0U : (cycles / mhz);
-}
-
-/*
- * 临时兼容任务（docs/01 §9.4 迁移前的过渡形态）：承接原裸机主循环全部职责，
- * 1 tick 节拍循环。IWDG 喂狗在这里而非 idle hook：本任务即系统最低优先级
- * 用户任务（init_task 已退出），与 3833024 的「最低优先级周期任务喂狗」一致，
- * 保留「主路径卡死 → 停喂 → 复位」的裸机等价语义；HSE 停振期间本任务在 HSI
- * 下照常运行（TIM6/SysTick 均由回调重配），喂狗不中断，不会形成复位循环。
- */
-static void compat_task(void *arg)
-{
-    TickType_t last_tick = 0U;
-    uint32_t last_ms = 0U;
-    uint32_t busy_sum_cy = 0U;      /* 循环体忙时累计（CPU 周期），每 10s 归零 */
-    uint32_t busy_max_cy = 0U;      /* 单轮循环体忙时最大值（CPU 周期） */
-    uint32_t busy_cnt = 0U;         /* 忙时样本数（= 轮数） */
-
-    (void)arg;
-
-    /* IWDG 已移交 DiagAO（M3-2）：启动与喂狗均由活动对象完成，
-       本任务不再触碰看门狗。 */
-    last_tick = xTaskGetTickCount();
-    last_ms = pl_tick_ms();
-
-    for (;;)
-    {
-        uint32_t loop_t0_cy = app_cpu_cycles();
-        uint32_t clk_events = 0U;
-
-        /* ISR 日志事件出环（UART 通道）；RTT 单通道时为空操作 */
-        pl_log_poll();
-
-        /* 时钟服务：ISR 只检测，真正的自适应/重试/恢复在这里做（会改 TIM6
-           时基并经 app_rtos 回调重算 SysTick CMP，tick 保持 1kHz） */
-        pl_sys_clk_service();
-        clk_events = pl_sys_clk_events_take();
-        if (clk_events != 0U)
-        {
-            app_clk_event(clk_events);
-        }
-
-        if (s_eth_rebuild_pending && ((int32_t)(pl_tick_ms() - s_eth_rebuild_due_ms) >= 0))
-        {
-            app_eth_rebuild();
-        }
-
-        pl_net_poll();
-        app_net_test_poll();    /* 拨码模式选择的 TCP/UDP 测试（mode 0/1），须在收包之后 */
-        app_uart_test_poll();   /* 拨码模式选择的串口底层测试（mode 2..6，RTT 口径） */
-        dev_eth_poll_link();
-
-        /* LED 存活心跳（docs/02 §3.2）：翻转由 dev_led_poll() 在任务循环体
-           驱动（模式在 init_task 已 set，内部 tick 累计、非阻塞）。本调用点
-           即存活语义锚点——任务卡死在本节之前则不再 poll，LED 停闪 */
-        /* LED 翻转由 LedAO 的 100ms QTimeEvt 驱动，本任务不再轮询 */
-
-        /* 调度器运行证据（验收 b/c）：每 10s 打一次 xTaskGetTickCount 增量与
-           pl_tick_ms 增量。两者名义同为 1kHz，正常应 tickd ≈ msd（±2%）；
-           HSE 注入失效期间若 SysTick 联动失效（CMP 未重算），tickd 会掉到
-           msd 的 1/9 或 1/10，此日志直接暴露问题。 */
-        if ((int32_t)(pl_tick_ms() - last_ms) >= (int32_t)TICK_CHECK_PERIOD_MS)
-        {
-            uint32_t ms_now = pl_tick_ms();
-            TickType_t tick_now = xTaskGetTickCount();
-            uint32_t span_ms = ms_now - last_ms;
-            uint32_t busy_avg = (busy_cnt == 0U) ? 0U : app_cycles_to_us(busy_sum_cy / busy_cnt);
-            uint32_t permille = (span_ms == 0U) ? 0U : (app_cycles_to_us(busy_sum_cy) / span_ms);
-
-            pl_log(PL_LOG_INFO, "os", "tick %lu ms %lu (delta %lu / %lu, expect ~1000/1s) stack %u",
-                   (unsigned long)tick_now, (unsigned long)ms_now, (unsigned long)(tick_now - last_tick),
-                   (unsigned long)(ms_now - last_ms), (unsigned)uxTaskGetStackHighWaterMark(NULL));
-            /* 循环体忙时/CPU 占用（mcycle 实测）：压测时判断瓶颈是节拍、描述符
-               还是算力的直接证据。busy_*_cy 是周期数，/主频 换算成 µs；
-               busy_sum_cy/span_ms 的单位是 µs/ms，数值即千分比（‰） */
-            pl_log(PL_LOG_INFO, "os", "loop busy avg %lu max %lu us, load ~%lu.%lu%%",
-                   (unsigned long)busy_avg, (unsigned long)app_cycles_to_us(busy_max_cy),
-                   (unsigned long)(permille / 10U), (unsigned long)(permille % 10U));
-            last_tick = tick_now;
-            last_ms = ms_now;
-            busy_sum_cy = 0U;
-            busy_max_cy = 0U;
-            busy_cnt = 0U;
-        }
-
-        {
-            uint32_t dt_cy = app_cpu_cycles() - loop_t0_cy;
-
-            busy_sum_cy += dt_cy;
-            if (dt_cy > busy_max_cy)
-            {
-                busy_max_cy = dt_cy;
-            }
-            busy_cnt++;
-        }
-
-        (void)osDelay(MAIN_LOOP_PERIOD_MS);
-    }
 }
 
 /*
@@ -310,7 +112,7 @@ static void init_task(void *arg)
            ERR_TIMEOUT（3s 未插线）同样计入失败；调用一次 app_eth_rebuild()
            进入 5s 非阻塞无限重试——重建成功即清待办，失败由兼容任务每 5s 重试 */
         pl_log(PL_LOG_ERR, "eth", "bring-up failed %d", (int)err);
-        app_eth_rebuild();
+        /* 网口重建由 NetAO 的链路轮询按 5s 间隔自动重试 */
     }
     else if (pl_net_get_ip(ip, mask, gw) == ERR_OK)
     {
@@ -321,28 +123,6 @@ static void init_task(void *arg)
     /* sw 段 initcall：调度器运行后的软件初始化（本阶段含 SysTick 节拍联动
        回调注册；后续 §9 任务拆分时扩展） */
     initcall_run(__sw_initcall_start, __sw_initcall_end);
-
-    {
-        const osThreadAttr_t compat_attr = {
-            .name = "compat",
-            .attr_bits = 0U,
-            .cb_mem = &s_compat_tcb,
-            .cb_size = sizeof(s_compat_tcb),
-            .stack_mem = s_compat_stack,
-            .stack_size = sizeof(s_compat_stack),
-            .priority = osPriorityNormal,
-            .tz_module = 0U,
-            .reserved = 0U,
-        };
-
-        if (osThreadNew(compat_task, NULL, &compat_attr) == NULL)
-        {
-            taskDISABLE_INTERRUPTS();
-            for (;;)
-            {
-            }
-        }
-    }
 
     osThreadExit();
 }
