@@ -13,6 +13,9 @@ CH32V407VET6（青稞 RISC-V3V，200MHz，992KB CodeFlash / 200KB SRAM）的底�
 | [`docs/04_构建与环境.md`](docs/04_构建与环境.md) | EIDE 单一构建入口、三个自包含子工程的组织、`outDir` 与产物落点、工具链填法、链接选项、链接脚本分区、烧录调试、跨分区同步策略 |
 | [`docs/05_Flash分区与Bootloader.md`](docs/05_Flash分区与Bootloader.md) | Flash 分区表、配置区记录格式、Bootloader 决策与安装/回滚、Golden、IWDG、版本兼容 |
 | [`docs/06_远程升级协议.md`](docs/06_远程升级协议.md) | 0E 协议帧格式、命令表、升级时序、分片补发、校验、错误码、上位机对接 |
+| [`docs/08_车道指示器功能子板硬件详情.md`](docs/08_车道指示器功能子板硬件详情.md) | 车道指示器功能子板（J-26）硬件事实源与连接表 |
+| [`docs/09_活动对象架构与实现方案.md`](docs/09_活动对象架构与实现方案.md) | AO 事件驱动架构（方案稿）：分层、七条纪律、资源预算、迁移路线 |
+| [`docs/10_AO架构接口设计.md`](docs/10_AO架构接口设计.md) | AO 架构全部层间接口契约（契约先行，单一来源） |
 
 ## 工程组织：三个自包含子工程 + 一个工作区
 
@@ -207,3 +210,16 @@ EIDE 3.27.2 把 post-build / 输出任务的命令交给 `bash -c` 时会丢掉�
 | App | `build/app/5230088_app.elf` | `0x00034000` |
 
 在 EIDE 里对当前工程点 `烧录`（`eide.project.uploadToDevice`），走工程 `uploader = Custom` 里的 OpenOCD 命令行；OpenOCD 的路径与参数见 `docs/04` §6。
+
+## 开源许可
+
+本项目以 **GPL-3.0-or-later** 发布（见 [`LICENSE`](LICENSE)）。
+
+- 自研代码（三个子工程全部源码、docs/、tool/）：GPL-3.0-or-later。
+- 第三方组件保持各自许可证，全文见 [`THIRD_PARTY_LICENSES/`](THIRD_PARTY_LICENSES/)：
+  FreeRTOS 内核（MIT）、LwIP（BSD-3-Clause）、CMSIS-RTOS2 包装（Apache-2.0）、
+  WCH CH32V407 外设头文件（沁恒官方声明，仅限沁恒微控制器使用）。
+- **不入库的本地存档**：WCH 完整 EVT 发布包与立创元件规格书 PDF 存放在本机
+  `5230088-extras/`（与仓库同级的本地目录，不随仓库分发；EVT 可从沁恒官网
+  https://www.wch.cn 下载，元件规格书可从立创商城下载）。选型、换型、建库仍以
+  本地存档原厂 PDF 为前提（docs/00 §13 规格书优先规则）。
