@@ -14,6 +14,10 @@
 
 #include "err_code.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define PL_TICK_TIMER_HZ    (1000000U)   /**< 节拍定时器计数频率，1MHz（实例见 board_pins.h） */
 #define PL_TICK_MS_PERIOD   (1000U)      /**< 自动重装值：1000 计数 = 1ms */
 
@@ -69,3 +73,7 @@ err_t pl_tick_register_1ms(pl_tick_cb_t cb);
  * @note   纯寄存器写、无等待；当前由 pl_sys 的停振自适应/恢复流程调用。
  */
 void pl_tick_reconfig(void);
+
+#ifdef __cplusplus
+}
+#endif

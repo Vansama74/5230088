@@ -16,6 +16,10 @@
 
 #include "err_code.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /** @brief 时钟事件：HSE 失效（首次进入失效态，或启动兜底后首次上报）。 */
 #define PL_SYS_EV_HSE_LOST       (0x1U)
 /** @brief 时钟事件：HSE 已恢复并回到 HSE-PLL 200MHz。 */
@@ -132,3 +136,7 @@ void pl_sys_jump(uint32_t entry);
 
 /** @brief 关闭本工程使能的外设时钟并把 SYSCLK 切回 HSI。 */
 void pl_sys_deinit(void);
+
+#ifdef __cplusplus
+}
+#endif

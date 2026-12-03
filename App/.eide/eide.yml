@@ -8,74 +8,99 @@ virtualFolder:
   name: <virtual_root>
   files: []
   folders:
-    - name: Compiler
+    - name: L1_Kernel
       files:
-        - path: Compiler/startup_ch32v407.c
-      folders: []
-    - name: Core
-      files:
-        - path: Core/Src/system_ch32v407.c
-      folders: []
-    - name: Kernel
-      files:
+        - path: Application/Src/app_qp.cpp
         - path: Kernel/Src/initcall.cpp
         - path: Kernel/Src/crc_utils.cpp
       folders: []
-    - name: Platform
+    - name: L2_Core
       files:
+        - path: Compiler/startup_ch32v407.c
+        - path: Core/Src/system_ch32v407.c
+      folders: []
+    - name: L3_HAL
+      files:
+        - path: Platform/Src/pl_irq.cpp
+        - path: Platform/Src/pl_tick.cpp
+        - path: Platform/Src/pl_gpio.cpp
         - path: Platform/Src/pl_sys.c
-        - path: Platform/Src/pl_tick.c
-        - path: Platform/Src/pl_gpio.c
-        - path: Platform/Src/pl_irq.c
-        - path: Platform/Src/pl_iwdg.c
-        - path: Platform/Src/pl_uart.c
-        - path: Platform/Src/pl_flash.c
-        - path: Platform/Src/pl_crc.c
-        - path: Platform/Src/pl_assert.c
         - path: Platform/Src/pl_log.c
+        - path: Platform/Src/pl_assert.c
+        - path: Platform/Src/pl_crc.c
+        - path: Platform/Src/pl_flash.c
+        - path: Platform/Src/pl_iwdg.c
+        - path: Platform/Src/pl_rtt.c
+        - path: Platform/Src/pl_uart.c
+      folders: []
+    - name: L4_Drivers
+      files:
         - path: Platform/Src/pl_eth.c
         - path: Platform/Src/pl_eth_phy.c
+        - path: Device/Common/Network/Src/dev_eth.c
+        - path: Device/Common/Network/Inc/dev_eth.h
+        - path: Device/Common/Led/Src/dev_led.c
+        - path: Device/Common/Led/Inc/dev_led.h
+        - path: Device/Common/DipSwitch/Src/dev_dipswitch.c
+        - path: Device/Common/DipSwitch/Inc/dev_dipswitch.h
+        - path: Device/Common/TestKey/Src/dev_testkey.c
+        - path: Device/Common/TestKey/Inc/dev_testkey.h
+      folders: []
+    - name: L5_Services
+      files:
         - path: Platform/Src/pl_net.c
         - path: Platform/Src/pl_net_adapt.c
-        - path: Platform/Src/pl_rtt.c
       folders: []
-    - name: Application
+    - name: L6_Application
       files:
         - path: Application/Src/app_main.c
         - path: Application/Src/app_rtos.c
         - path: Application/Src/app_net_test.c
         - path: Application/Src/app_uart_test.c
-        - path: Application/Src/app_qp.cpp
       folders: []
-    - name: Device
-      files: []
-      folders:
-        - name: Common
-          files: []
-          folders:
-            - name: Network
-              files:
-                - path: Device/Common/Network/Src/dev_eth.c
-                - path: Device/Common/Network/Inc/dev_eth.h
-              folders: []
-            - name: Led
-              files:
-                - path: Device/Common/Led/Src/dev_led.c
-                - path: Device/Common/Led/Inc/dev_led.h
-              folders: []
-            - name: DipSwitch
-              files:
-                - path: Device/Common/DipSwitch/Src/dev_dipswitch.c
-                - path: Device/Common/DipSwitch/Inc/dev_dipswitch.h
-              folders: []
-            - name: TestKey
-              files:
-                - path: Device/Common/TestKey/Src/dev_testkey.c
-                - path: Device/Common/TestKey/Inc/dev_testkey.h
-              folders: []
+    - name: Config
+      files:
+        - path: Config/board_config.h
+        - path: Config/board_pins.h
+        - path: Config/boot_record.h
+        - path: Config/flash_map.h
+        - path: Config/fw_version.h
+        - path: Config/iap_proto.h
+      folders: []
     - name: ThirdParty
       files: []
       folders:
+        - name: QP
+          files:
+            - path: ThirdParty/QP/qp_config.hpp
+            - path: ThirdParty/QP/src/qf/qep_hsm.cpp
+            - path: ThirdParty/QP/src/qf/qf_act.cpp
+            - path: ThirdParty/QP/src/qf/qf_defer.cpp
+            - path: ThirdParty/QP/src/qf/qf_mem.cpp
+            - path: ThirdParty/QP/src/qf/qf_ps.cpp
+            - path: ThirdParty/QP/src/qf/qf_qact.cpp
+            - path: ThirdParty/QP/src/qf/qf_qeq.cpp
+            - path: ThirdParty/QP/src/qf/qf_time.cpp
+            - path: ThirdParty/QP/ports/freertos/qf_port.cpp
+          folders: []
+        - name: FreeRTOS
+          files:
+            - path: ThirdParty/FreeRTOS/event_groups.c
+            - path: ThirdParty/FreeRTOS/list.c
+            - path: ThirdParty/FreeRTOS/queue.c
+            - path: ThirdParty/FreeRTOS/tasks.c
+            - path: ThirdParty/FreeRTOS/timers.c
+          folders:
+            - name: CMSIS_RTOS_V2
+              files:
+                - path: ThirdParty/FreeRTOS/CMSIS_RTOS_V2/cmsis_os2.c
+              folders: []
+            - name: portable
+              files:
+                - path: ThirdParty/FreeRTOS/portable/GCC/RISC-V/port.c
+                - path: ThirdParty/FreeRTOS/portable/GCC/RISC-V/portASM.S
+                - path: ThirdParty/FreeRTOS/portable/MemMang/heap_4.c
+              folders: []
         - name: LwIP
           files: []
           folders:
@@ -109,37 +134,6 @@ virtualFolder:
               files:
                 - path: ThirdParty/LwIP/netif/ethernet.c
               folders: []
-        - name: FreeRTOS
-          files:
-            - path: ThirdParty/FreeRTOS/event_groups.c
-            - path: ThirdParty/FreeRTOS/list.c
-            - path: ThirdParty/FreeRTOS/queue.c
-            - path: ThirdParty/FreeRTOS/tasks.c
-            - path: ThirdParty/FreeRTOS/timers.c
-          folders:
-            - name: CMSIS_RTOS_V2
-              files:
-                - path: ThirdParty/FreeRTOS/CMSIS_RTOS_V2/cmsis_os2.c
-              folders: []
-            - name: portable
-              files:
-                - path: ThirdParty/FreeRTOS/portable/GCC/RISC-V/port.c
-                - path: ThirdParty/FreeRTOS/portable/GCC/RISC-V/portASM.S
-                - path: ThirdParty/FreeRTOS/portable/MemMang/heap_4.c
-              folders: []
-        - name: QP
-          files:
-            - path: ThirdParty/QP/qp_config.hpp
-            - path: ThirdParty/QP/src/qf/qep_hsm.cpp
-            - path: ThirdParty/QP/src/qf/qf_act.cpp
-            - path: ThirdParty/QP/src/qf/qf_defer.cpp
-            - path: ThirdParty/QP/src/qf/qf_mem.cpp
-            - path: ThirdParty/QP/src/qf/qf_ps.cpp
-            - path: ThirdParty/QP/src/qf/qf_qact.cpp
-            - path: ThirdParty/QP/src/qf/qf_qeq.cpp
-            - path: ThirdParty/QP/src/qf/qf_time.cpp
-            - path: ThirdParty/QP/ports/freertos/qf_port.cpp
-          folders: []
 dependenceList: []
 outDir: ..\build
 miscInfo:

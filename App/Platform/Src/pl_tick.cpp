@@ -1,5 +1,5 @@
 /**
- * @file    pl_tick.c
+ * @file    pl_tick.cpp
  * @brief   节拍定时器 1MHz 计数、1ms 更新中断与延时；契约见 pl_tick.h
  *
  * 详见 docs/02_HAL_BSP接口设计.md §1.2
@@ -176,9 +176,9 @@ void pl_tick_reconfig(void)
     TIM6->CTLR1 |= TIM_CEN;
 }
 
-void TIM6_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void TIM6_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
 
-void TIM6_IRQHandler(void)
+extern "C" void TIM6_IRQHandler(void)
 {
     if ((TIM6->INTFR & TIM_UIF) != 0U) {
         TIM6->INTFR = (uint16_t)~TIM_UIF;

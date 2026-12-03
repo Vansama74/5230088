@@ -1,5 +1,5 @@
 /**
- * @file    pl_irq.c
+ * @file    pl_irq.cpp
  * @brief   PFIC 优先级映射与中断使能；契约见 pl_irq.h
  *
  * 本文件实现契约 ③④；详见 docs/02_HAL_BSP接口设计.md §1.3

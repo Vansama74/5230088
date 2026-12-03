@@ -1,5 +1,5 @@
 /**
- * @file    pl_gpio.c
+ * @file    pl_gpio.cpp
  * @brief   引脚配置与读写；契约见 pl_gpio.h
  *
  * 详见 docs/02_HAL_BSP接口设计.md §3.1
