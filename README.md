@@ -126,6 +126,27 @@ HSE 扰动→网口自动重建→链路恢复路径上板验证通过）。
 恢复后仍 1kHz、无复位循环。任务拆分（网络任务/周期维护任务）属下一阶段（docs/01 §9）。
 详见 docs/01 §8、docs/02 §12.10、docs/04 §5.3。
 
+**App QK 单栈内核迁移（2026-12-03，移除 FreeRTOS/CMSIS）**：AO 内核由
+QP+FreeRTOS 切换为 **QP/C++ 8.1.6 + QK 单栈抢占内核**——QP 官方无 RISC-V QK
+端口，自研 `App/ThirdParty/QP/ports/riscv-wch/qk/`（mstatus.MIE 保存-恢复临界区、
+WCH Software_IRQn 抢占触发、SW_Handler 汇编上下文切换，机制镜像 WCH FreeRTOS
+移植）；FreeRTOS/CMSIS-RTOS2 全部移出 App（源码树删除，回滚见 `freeRTOS` 分支）。
+要点：TIM6 1ms 辅助槽驱动 QTimeEvt（`pl_tick_register_1ms_aux`，主槽仍归 pl_sys
+停振监测）；main 栈即全部 AO/ISR 运行栈（约 53KB，Diag 日志 `stk N (single)`）；
+kernel-aware ISR 统一 `QK_ISR_ENTRY/EXIT`；EXTI ISR 除清 INTFR 外必须清 PFIC
+挂起位（WCH 手册要求）。上板验证（2026-12-03）：启动/四路心跳/喂狗、DMA 故障
+分段自愈、60s 长稳 ping 60/60、池/队列零丢弃；Flash 52.8%→**47.6%**、RAM
+73.8%→**68.5%**（text -13.2KB、bss -10.7KB）。待板复验：非阻塞 autobaud 完整
+链路、TCP/UDP 回归、24h 长稳（清单见 docs/09 §QK 验证清单）。
+
+**M4/M5：Bootloader/Recovery C++ 化（2026-12-03）**：Recovery 与 App 共享层
+**逐字节一致**（Platform 全部 .cpp + hal 类 + Kernel + dev_eth，check_sync 恢复
+全绿），角色层 `rec_main.cpp` 纯翻译——Recovery Flash 21.53%→**17.07%**；Bootloader
+按 32KB 分区约束走**最小 C++ 化**（纯翻译、自包含完整实现、不引入 hal 模板层——
+hal_usart 一项即 8.6KB text，docs/11 §2.3 实测论证），Flash 57.84% 持平。
+startup/app.ld 三副本同步（含 `__libc_init_array` 与 `.init_array` 段，空表零开销）。
+方案与验收见 docs/11；上板功能回归待板子接回后执行。
+
 **App 板载 LED 封装已落地（2026-11-05）**：`Device/Common/Led/{Inc,Src}/dev_led.{h,c}`
 （App 独有，boot/recovery 维持裸机主循环直驱，共源收口待用户裁决，check_sync 白名单
 豁免）：模式表 `OFF/SOLID/BLINK_500MS/BLINK_2S/HEARTBEAT_1S`，app 阶段 STAT 常亮、
@@ -217,9 +238,10 @@ EIDE 3.27.2 把 post-build / 输出任务的命令交给 `bash -c` 时会丢掉�
 
 - 自研代码（三个子工程全部源码、docs/、tool/）：GPL-3.0-or-later。
 - 第三方组件保持各自许可证，全文见 [`THIRD_PARTY_LICENSES/`](THIRD_PARTY_LICENSES/)：
-  FreeRTOS 内核（MIT）、LwIP（BSD-3-Clause）、CMSIS-RTOS2 包装（Apache-2.0）、
-  WCH CH32V407 外设头文件（沁恒官方声明，仅限沁恒微控制器使用）、
+  LwIP（BSD-3-Clause）、WCH CH32V407 外设头文件（沁恒官方声明，仅限沁恒微控制器使用）、
   QP/C++ 8.1.6（GPL-3.0-or-later，与项目许可一致；AO 架构内核，见 docs/09）。
+  FreeRTOS/CMSIS-RTOS2 已于 2026-12-03 QK 内核迁移中从 main 移除（历史版本见
+  `freeRTOS` 分支与其 MIT/Apache-2.0 许可文件）。
 - **不入库的本地存档**：WCH 完整 EVT 发布包与立创元件规格书 PDF 存放在本机
   `5230088-extras/`（与仓库同级的本地目录，不随仓库分发；EVT 可从沁恒官网
   https://www.wch.cn 下载，元件规格书可从立创商城下载）。选型、换型、建库仍以

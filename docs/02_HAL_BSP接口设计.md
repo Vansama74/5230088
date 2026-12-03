@@ -205,20 +205,20 @@ uint32_t pl_tick_ms(void);        /* 32 位毫秒，49.7 天回绕 */
 uint64_t pl_tick_ms64(void);      /* 软件扩展的 64 位毫秒 */
 uint32_t pl_tick_us(void);        /* 32 位微秒，200MHz 下约 21.5s 回绕 */
 void     pl_delay_us(uint32_t us);/* us < 1000 忙等；>= 1000 转 pl_delay_ms */
-void     pl_delay_ms(uint32_t ms);/* 未注册委托（裸机/boot/recovery）忙等；
-                                      注册委托后（App RTOS，pl_tick_set_delay_delegate）由委托
-                                      实现让出式延时（vTaskDelay，tick 粒度取整） */
-err_t    pl_tick_register_1ms(pl_tick_cb_t cb); /* 仅一个消费者；重复注册返回 ERR_BUSY */
+void     pl_delay_ms(uint32_t ms);/* 未注册委托（裸机/boot/recovery）忙等；注册委托后由委托
+                                      实现延时语义（QK 下 App 不注册委托，启动期忙等） */
+err_t    pl_tick_register_1ms(pl_tick_cb_t cb);     /* 主槽：仅一个消费者（pl_sys 停振监测占用）；
+                                                      重复注册返回 ERR_BUSY */
+err_t    pl_tick_register_1ms_aux(pl_tick_cb_t cb); /* 辅助槽：系统级框架挂点（QP QK tick 占用）；
+                                                      重复注册返回 ERR_BUSY */
 void     pl_tick_reconfig(void);      /* 时钟树变更后按 pl_sys_pclk_hz(0) 重配 TIM6 分频；s_ms 不重置 */
 void     pl_tick_set_delay_delegate(pl_tick_delay_fn_t fn); /* pl_delay_ms 委托（NULL 恢复忙等）。
-                                                      pl_tick 不依赖 FreeRTOS（boot/recovery 共用），
-                                                      让出语义完全由委托方实现；App 在 init_task 首行
-                                                      经 app_rtos_setup() 注册（先于 PHY 自协商等待） */
+                                                      QK 单栈内核不注册委托；boot/recovery 共用忙等 */
 ```
 
 **回绕比较**：所有超时判断写 `(int32_t)(pl_tick_ms() - start) >= (int32_t)timeout`，禁止直接比较大小。
 
-**节拍源**：基本定时器（TIM6 或 TIM7，实例在 `Config/board_pins.h` 固定）产生 1kHz 更新中断。FreeRTOS 的 SysTick 独立，二者不共用计数器。定时器实例与时钟频率待确认。
+**节拍源**：基本定时器（TIM6，实例在 `Config/board_pins.h` 固定）产生 1kHz 更新中断。QK 内核的 QTimeEvt tick 挂辅助槽（`pl_tick_register_1ms_aux`），与 pl_sys 停振监测（主槽）同源不同槽。
 
 **中断处理**：ISR 只做 `pl_tick_ms` 软件高位累加、调用已注册的 1ms 回调、清更新标志。回调内禁止阻塞与日志；`pl_sys` 的停振监测回调同样只读寄存器并置标志（不切换时钟、不重配 UART），实际自适应与恢复在主循环完成。
 
@@ -226,7 +226,7 @@ void     pl_tick_set_delay_delegate(pl_tick_delay_fn_t fn); /* pl_delay_ms 委�
 
 1. `pl_delay_us()` 只在 `us < 1000` 时保证微秒级精度；更长延时用 `pl_delay_ms()`。
 2. ISR 内禁止调用 `pl_delay_*`。
-3. `pl_tick_register_1ms()` 的回调运行在 ISR 上下文，执行时间 ≤ 50µs。
+3. `pl_tick_register_1ms()` / `pl_tick_register_1ms_aux()` 的回调运行在 ISR 上下文，执行时间 ≤ 50µs；主槽与辅助槽各自独立、互不覆盖。
 4. 微秒计数源（`mcycle` 或定时器差值）待 P0-4 确认；不可读时回退为定时器差值，接口不变。
 
 ### 1.3 pl_irq — 临界区与中断优先级
@@ -266,7 +266,7 @@ err_t    pl_irq_disable_irq(uint16_t irq);
 
 1. 临界区只用 `pl_irq_save/pl_irq_restore` 成对出现；禁止嵌套 `pl_irq_disable/enable` 代替保存恢复。
 2. 临界区内禁止 `pl_log`、`pl_delay_*`、Flash 擦写、任何可能等待的调用。
-3. 可调用 FreeRTOS API 的中断优先级阈值以 WCH 移植层 `configMAX_SYSCALL_INTERRUPT_PRIORITY` 为准，待 P0-4 实测。
+3. kernel-aware ISR（调用 QP `postx_`/`Q_NEW_X` 的中断）统一 `QK_ISR_ENTRY/EXIT`（docs/09 §3.9.3）；PFIC 无嵌套配置下各 ISR 优先级按 `PL_IRQ_PRIO_*` 等级排序（ETH 0 > UART 1 > tick 2），软件中断 0xF0 最低。
 4. `pl_irq_set_priority()` 只在初始化阶段调用；运行期改优先级需先关对应中断。
 
 ### 1.4 pl_iwdg — 独立看门狗 [已落地，2026-11-04 上板验证]
@@ -1912,9 +1912,13 @@ uint32_t crc32_words_be(const uint32_t *words, uint32_t count);
 | 11 | RTC 备份寄存器实际数量与复位保持范围 | `pl_rtc_bkp` 的 `PL_RTC_BKP_REG_COUNT`（当前 3） | 读 EVT 头文件；复位/掉电各测一次；本板 VBAT 接 VCC，掉电必丢 |
 | 12 | HSE 偶发失振（当前板既有硬件现象） | 运行中时钟与网口 | 自适应机制按设计兜底（2026-11-04 上板验证：180MHz 过渡→恢复 200MHz→网口重建，tick 恒 1kHz）；失振根因（晶振/负载/板级）待查，持续观察 |
 
-## 12. RTOS 契约与接口规范（2026-11-04 裁决；骨架已实施，任务拆分/pl_net_sock/channel 待实施）
+## 12. RTOS 契约与接口规范（2026-11-04 裁决历史；已被 QK/AO 取代）
 
-> **来源**：原 `docs/10_RTOS代码风格与结构规范.md` 已删除，其契约/接口层面内容按用户裁决并入本节；结构编排见 docs/01 §8、§9，编码增量见 docs/03 §14。`[3833024]` = 参考 3833024 Project-STD；`[裁决]` = 用户已裁决；`[待实施]` = 尚未落地代码。App 目标 FreeRTOS V10.4.6 + CMSIS-RTOS V2、tick 1kHz（docs/01 §8，骨架 2026-11-04 已落地，§12.6/§12.7/§12.10 标注已实施）；Bootloader / Recovery 维持裸机，不适用本节任务/队列契约。
+> **⚠ 历史存档**：本节是 FreeRTOS + CMSIS-RTOS V2 时代的任务/队列契约，2026-12-03
+> 起 FreeRTOS/CMSIS 已从 App 移除，内核切换为 QK 单栈（docs/09 §3.9）；AO 的
+> 活动对象契约、ISR 桥接与 tick 契约见 **docs/09、docs/10**。本节仅保留供追溯
+> （§12.6 FreeRTOS 钩子、§12.10 FreeRTOS 引入与 SysTick 联动等条目均已随
+> 迁移失效）。Bootloader / Recovery 维持裸机不变。
 
 ### 12.1 事件驱动任务骨架契约 [3833024]
 
