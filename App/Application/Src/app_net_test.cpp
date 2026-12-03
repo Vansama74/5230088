@@ -83,7 +83,7 @@ static uint8_t net_test_mode_read(void)
 #if NET_TEST_MODE_OVERRIDDEN
     return (uint8_t)(APP_NET_TEST_MODE_OVERRIDE);
 #else
-    return dev_dipswitch_get_mode();
+    return dev::DipSwitch::instance().mode();
 #endif
 }
 
@@ -463,7 +463,7 @@ void app_net_test_poll(void)
 void app_net_test_init(void)
 {
     uint8_t mode = net_test_mode_read();
-    uint8_t dip = dev_dipswitch_get_mode();
+    uint8_t dip = dev::DipSwitch::instance().mode();
 
     pl_log(PL_LOG_INFO, "nettest", "init: mode %u from %s (dip raw %u)", (unsigned)mode, net_test_mode_source(),
            (unsigned)dip);
@@ -941,7 +941,7 @@ static void net_bench_start(void)
 {
     uint32_t now = pl_tick_ms();
     bool ok = true;
-    uint8_t dip = dev_dipswitch_get_mode();
+    uint8_t dip = dev::DipSwitch::instance().mode();
 
     IP_ADDR4(&s_bench.peer, APP_NET_TEST_PEER_IP0, APP_NET_TEST_PEER_IP1, APP_NET_TEST_PEER_IP2,
              APP_NET_TEST_PEER_IP3);

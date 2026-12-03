@@ -1,14 +1,32 @@
 /**
  * @file    dev_testkey.cpp
- * @brief   测试键框架占位：仅空桩，功能待实现
+ * @brief   dev::TestKey 框架占位实现；契约见 dev_testkey.h
  *
- * 契约见 dev_testkey.h 文件头；本文件不注册 initcall。
- * 详见 docs/02_HAL_BSP接口设计.md §3.4
+ * 当前为空桩：不注册 initcall 硬件初始化之外的任何行为，pressed() 恒 false。
+ * 实现时按 docs/02 §3.4 补去抖与事件接口。
  */
 
 #include "dev_testkey.h"
 
-void dev_testkey_init(void)
+namespace dev {
+
+TestKey &TestKey::instance()
 {
-    /* 待实现：按下/释放去抖与事件接口，见 docs/02 §3.4 */
+    static TestKey s_instance;
+
+    return s_instance;
 }
+
+void TestKey::init_driver()
+{
+    /* 占位：引脚与去抖在实现阶段补齐 */
+}
+
+bool TestKey::pressed(std::uint8_t key) const
+{
+    (void)key;
+
+    return false;
+}
+
+} // namespace dev

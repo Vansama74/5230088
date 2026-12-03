@@ -1,37 +1,32 @@
 /**
  * @file    dev_dipswitch.h
- * @brief   4 位拨码 SW1 原始 mode 只读（位 1=bit3，ON=1）
+ * @brief   4 位拨码对象：上拉输入初始化与整端口读取（C++ 类接口）
  *
- * 契约（改错静默致现场故障）：① 只读，不提供任何写/设置接口；② 位序固定：
- * 位 1(SWITCH1/PE5)=bit3 … 位 4(SWITCH4/PE2)=bit0，ON=1；③ 每次直读引脚、
- * 不去抖；④ 不定义 mode 业务含义，由消费方设备封装。
- * 详见 docs/02_HAL_BSP接口设计.md §3.3、docs/00_主控板硬件详情.md §8
+ * 契约（改错静默致现场故障）：① 只读、无写接口；② 开关 ON 端接 GND，取反后 ON=1；
+ * ③ 不去抖（RC 硬件滤波），运行中拨动下一次读取即反映；④ 单例，禁止复制。
+ * 详见 docs/10_AO架构接口设计.md §4.2、docs/02_HAL_BSP接口设计.md §3.3
  */
 
 #pragma once
 
-#include <stdint.h>
+#include <cstdint>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+namespace dev {
 
-/** @brief 原始 mode 取值域：0..15（4 位，逐位独立） */
-#define DEV_DIPSWITCH_MODE_MAX (15U)
+/** @brief 4 位拨码（PE5..PE2 = SWITCH1..4）。 */
+class DipSwitch final {
+public:
+    /** @brief 单例（静态存储，零初始化）。 */
+    static DipSwitch &instance();
 
-/**
- * @brief  四位拨码 GPIO 初始化为上拉输入。
- * @note   注册于 .hw_initcall.2（hw_dev 段，docs/02 §1.0），RTOS 前执行。
- */
-void dev_dipswitch_init(void);
+    /** @brief hw_dev initcall：四位上拉输入（幂等）。 */
+    static void init_driver();
 
-/**
- * @brief  读当前拨码的原始 mode。
- * @return 0..15：bit3=位 1(SWITCH1) … bit0=位 4(SWITCH4)，拨到 ON 读 1。
- * @note   只读；每次调用直读 GPIO 输入寄存器，不去抖、不缓存。
- */
-uint8_t dev_dipswitch_get_mode(void);
+    /** @brief 读取当前模式：bit3=位1(SWITCH1) … bit0=位4(SWITCH4)，ON=1。 */
+    std::uint8_t mode() const;
 
-#ifdef __cplusplus
-}
-#endif
+private:
+    DipSwitch() = default;
+};
+
+} // namespace dev

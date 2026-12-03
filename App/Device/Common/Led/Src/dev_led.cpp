@@ -1,123 +1,118 @@
 /**
  * @file    dev_led.cpp
- * @brief   板载指示灯驱动：两灯独立模式状态机，poll 非阻塞翻转
+ * @brief   led::Led 对象实现：两灯独立模式状态机；契约见 dev_led.h
  *
- * 契约见 dev_led.h 文件头；本文件实现契约 ①②③④。
- * 详见 docs/02_HAL_BSP接口设计.md §3.2
+ * 详见 docs/10_AO架构接口设计.md §4.1、docs/02_HAL_BSP接口设计.md §3.2
  */
 
 #include "dev_led.h"
 
 #include "board_pins.h"
+#include "hal_gpio.hpp"
 #include "initcall.h"
-#include "pl_gpio.h"
 #include "pl_tick.h"
 
-/* 闪烁模式翻转间隔 = 周期/2（亮灭各半） */
-#define BLINK_500MS_TOGGLE_MS  (250U)
-#define BLINK_2S_TOGGLE_MS     (1000U)
-#define HEARTBEAT_1S_TOGGLE_MS (500U)
+namespace dev {
+namespace {
 
-typedef struct {
-    dev_led_mode_t mode;     /* 当前模式 */
-    uint32_t next_toggle_ms; /* 下次翻转时刻（pl_tick_ms 口径，仅闪烁模式有效） */
-} led_ctx_t;
+constexpr std::uint8_t mode_bit(LedMode m)
+{
+    return static_cast<std::uint8_t>(1U << static_cast<std::uint8_t>(m));
+}
 
-static led_ctx_t s_stat;
-static led_ctx_t s_run;
+constexpr std::uint8_t k_stat_mask = mode_bit(LedMode::Off) | mode_bit(LedMode::Solid) |
+                                     mode_bit(LedMode::Blink500ms) | mode_bit(LedMode::Blink2s);
+constexpr std::uint8_t k_run_mask = mode_bit(LedMode::Off) | mode_bit(LedMode::Heartbeat1s);
 
-/* 闪烁模式的翻转间隔；常亮/常灭返回 0（无翻转） */
-static uint32_t mode_toggle_ms(dev_led_mode_t mode)
+void led_initcall(void)
+{
+    Led::init_driver();
+}
+
+} // namespace
+
+Led &Led::stat()
+{
+    /* 函数内静态：构造私有、零初始化；无运行时构造副作用 */
+    static Led s_stat{static_cast<std::uint8_t>(BOARD_LED_STAT_PORT), BOARD_LED_STAT_PIN,
+                      k_stat_mask};
+
+    return s_stat;
+}
+
+Led &Led::run()
+{
+    static Led s_run{static_cast<std::uint8_t>(BOARD_LED_RUN_PORT), BOARD_LED_RUN_PIN,
+                     k_run_mask};
+
+    return s_run;
+}
+
+std::uint32_t Led::toggle_interval_ms(LedMode mode)
 {
     switch (mode) {
-    case DEV_LED_MODE_BLINK_500MS:
-        return BLINK_500MS_TOGGLE_MS;
-    case DEV_LED_MODE_BLINK_2S:
-        return BLINK_2S_TOGGLE_MS;
-    case DEV_LED_MODE_HEARTBEAT_1S:
-        return HEARTBEAT_1S_TOGGLE_MS;
-    default:
-        return 0U;
+        case LedMode::Blink500ms:
+            return 250U; /* 周期 500ms，亮灭各半 */
+        case LedMode::Blink2s:
+            return 1000U;
+        case LedMode::Heartbeat1s:
+            return 500U; /* 周期 1s */
+        default:
+            return 0U;
     }
 }
 
-/* 可用子集校验（契约④）：STAT 无 HEARTBEAT_1S，RUN 无 BLINK_*；越界/越子集归一为 OFF */
-static bool stat_mode_valid(dev_led_mode_t mode)
+void Led::set(LedMode mode)
 {
-    return (mode == DEV_LED_MODE_OFF) || (mode == DEV_LED_MODE_SOLID) ||
-           (mode == DEV_LED_MODE_BLINK_500MS) || (mode == DEV_LED_MODE_BLINK_2S);
-}
+    std::uint32_t interval = 0U;
 
-static bool run_mode_valid(dev_led_mode_t mode)
-{
-    return (mode == DEV_LED_MODE_OFF) || (mode == DEV_LED_MODE_HEARTBEAT_1S);
-}
+    /* 契约③：只接受本灯允许的模式子集，非法归一为 Off */
+    if ((valid_mask_ & mode_bit(mode)) == 0U) {
+        mode = LedMode::Off;
+    }
 
-static void led_set(led_ctx_t *ctx, pl_port_t port, uint8_t pin, dev_led_mode_t mode)
-{
-    uint32_t interval = mode_toggle_ms(mode);
+    mode_ = mode;
+    interval = toggle_interval_ms(mode);
 
-    ctx->mode = mode;
-
-    /* 即时生效（契约③）：常亮立即置高；常灭与闪烁模式先置灭，闪烁模式从
-       灭相起计时（interval 后首次翻亮，与原裸机主循环相位一致） */
-    pl_gpio_write(port, pin, (mode == DEV_LED_MODE_SOLID));
-    if (interval != 0U)
-    {
-        ctx->next_toggle_ms = pl_tick_ms() + interval;
+    /* 契约②：即时生效；常亮立即置亮，其余先置灭，闪烁从灭相起计时 */
+    hal::gpio_detail::write(port_, pin_, mode == LedMode::Solid);
+    if (interval != 0U) {
+        next_toggle_ms_ = pl_tick_ms() + interval;
     }
 }
 
-static void led_poll(led_ctx_t *ctx, pl_port_t port, uint8_t pin)
+void Led::poll()
 {
-    uint32_t interval = mode_toggle_ms(ctx->mode);
+    std::uint32_t interval = toggle_interval_ms(mode_);
 
-    if (interval == 0U)
-    {
+    if (interval == 0U) {
         return; /* 常亮/常灭：恒等操作 */
     }
-
-    if ((int32_t)(pl_tick_ms() - ctx->next_toggle_ms) < 0)
-    {
+    if (static_cast<std::int32_t>(pl_tick_ms() - next_toggle_ms_) < 0) {
         return; /* 未到点 */
     }
 
-    /* tick 累计维持相位（pl_tick 契约①）：晚到只翻转一次、下次再补 */
-    ctx->next_toggle_ms += interval;
-    pl_gpio_toggle(port, pin);
+    next_toggle_ms_ += interval;
+    hal::gpio_detail::toggle(port_, pin_);
 }
 
-void dev_led_init(void)
+void Led::init_driver()
 {
-    /* 契约①：先写目标电平再切输出模式，避免毛刺；两灯初始熄灭，分区模式
-       由 set_* 在 init_task 一次性段建立（docs/01 §9.4 迁移表） */
-    pl_gpio_write((pl_port_t)BOARD_LED_STAT_PORT, (uint8_t)BOARD_LED_STAT_PIN, false);
-    (void)pl_gpio_config((pl_port_t)BOARD_LED_STAT_PORT, (uint8_t)BOARD_LED_STAT_PIN,
-                         PL_GPIO_OUT_PP, PL_PULL_NONE);
-    pl_gpio_write((pl_port_t)BOARD_LED_RUN_PORT, (uint8_t)BOARD_LED_RUN_PIN, false);
-    (void)pl_gpio_config((pl_port_t)BOARD_LED_RUN_PORT, (uint8_t)BOARD_LED_RUN_PIN,
-                         PL_GPIO_OUT_PP, PL_PULL_NONE);
+    /* 契约①：先写目标电平再切输出模式，避免毛刺 */
+    Led &stat_led = stat();
+    Led &run_led = run();
 
-    s_stat.mode = DEV_LED_MODE_OFF;
-    s_run.mode = DEV_LED_MODE_OFF;
+    hal::gpio_detail::write(stat_led.port_, stat_led.pin_, false);
+    (void)hal::gpio_detail::config(stat_led.port_, stat_led.pin_, hal::GpioMode::OutPP,
+                                   hal::GpioPull::None);
+    hal::gpio_detail::write(run_led.port_, run_led.pin_, false);
+    (void)hal::gpio_detail::config(run_led.port_, run_led.pin_, hal::GpioMode::OutPP,
+                                   hal::GpioPull::None);
+
+    stat_led.mode_ = LedMode::Off;
+    run_led.mode_ = LedMode::Off;
 }
 
-void dev_led_set_stat(dev_led_mode_t mode)
-{
-    led_set(&s_stat, (pl_port_t)BOARD_LED_STAT_PORT, (uint8_t)BOARD_LED_STAT_PIN,
-            stat_mode_valid(mode) ? mode : DEV_LED_MODE_OFF);
-}
+hw_dev_initcall(led_initcall);
 
-void dev_led_set_run(dev_led_mode_t mode)
-{
-    led_set(&s_run, (pl_port_t)BOARD_LED_RUN_PORT, (uint8_t)BOARD_LED_RUN_PIN,
-            run_mode_valid(mode) ? mode : DEV_LED_MODE_OFF);
-}
-
-void dev_led_poll(void)
-{
-    led_poll(&s_stat, (pl_port_t)BOARD_LED_STAT_PORT, (uint8_t)BOARD_LED_STAT_PIN);
-    led_poll(&s_run, (pl_port_t)BOARD_LED_RUN_PORT, (uint8_t)BOARD_LED_RUN_PIN);
-}
-
-hw_dev_initcall(dev_led_init);
+} // namespace dev

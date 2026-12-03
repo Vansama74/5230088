@@ -1,25 +1,33 @@
 /**
  * @file    dev_testkey.h
- * @brief   三个测试键框架占位（未实现：不注册 initcall、不读引脚）
+ * @brief   三个测试键对象（框架占位：不读引脚、不注册事件）
  *
- * 契约（改错静默致现场故障）：① 当前仅框架，dev_testkey_init() 为空桩；
+ * 契约（改错静默致现场故障）：① 当前仅框架，init_driver() 为空桩；
  * ② 按键低有效，硬件 10k 上拉 + 100nF，软件去抖 10~20ms；③ 按网络名对脚：
  * TESTKEY1=PE6、TESTKEY2=PB9、TESTKEY3=PB8（与丝印 TEST3/TEST2/TEST1 反序）。
- * 详见 docs/02_HAL_BSP接口设计.md §3.4、docs/00_主控板硬件详情.md §8
+ * 详见 docs/10_AO架构接口设计.md §4.3、docs/02_HAL_BSP接口设计.md §3.4
  */
 
 #pragma once
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+#include <cstdint>
 
-/**
- * @brief  测试键初始化占位。
- * @note   当前为空桩，不注册 initcall；实现时按 docs/02 §3.4 补去抖与事件接口。
- */
-void dev_testkey_init(void);
+namespace dev {
 
-#ifdef __cplusplus
-}
-#endif
+/** @brief 三个测试键（单例；实现前只提供查询接口）。 */
+class TestKey final {
+public:
+    /** @brief 单例（静态存储）。 */
+    static TestKey &instance();
+
+    /** @brief hw_dev initcall：占位空桩。 */
+    static void init_driver();
+
+    /** @brief 按键当前是否按下（去抖后）；未实现时恒 false。key 0..2。 */
+    bool pressed(std::uint8_t key) const;
+
+private:
+    TestKey() = default;
+};
+
+} // namespace dev

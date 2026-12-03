@@ -76,7 +76,7 @@ static uint8_t ut_mode_read(void)
 #if UT_MODE_OVERRIDDEN
     return (uint8_t)(APP_UART_TEST_MODE_OVERRIDE);
 #else
-    return dev_dipswitch_get_mode();
+    return dev::DipSwitch::instance().mode();
 #endif
 }
 
