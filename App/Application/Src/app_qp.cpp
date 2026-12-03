@@ -10,6 +10,8 @@
 
 #include "qp_port.hpp"
 
+#include "ao_pool.hpp"
+
 /* 断言记录（pl_assert.c，C 链接）；Q_onError 可能在内核临界区被调用，
    只允许纯内存操作 + 复位，禁止日志/阻塞 */
 extern "C" void pl_assert_record(const char *file, unsigned short line);
@@ -21,6 +23,7 @@ extern "C" {
 void app_qp_init(void)
 {
     QP::QF::init();
+    ao::pool_init();   /* 三尺寸静态事件池，先于任何 Q_NEW */
 }
 
 /** @brief QP 断言/错误回调（qsafe.h 声明，C 链接，不得返回）。

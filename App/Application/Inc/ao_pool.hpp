@@ -1,0 +1,16 @@
+/**
+ * @file    ao_pool.hpp
+ * @brief   QP 事件池初始化（三尺寸静态池，docs/09 §3.2、docs/10 §1.2）
+ *
+ * 契约（改错静默致现场故障）：① 必须在 QF::init() 之后、任何 Q_NEW 之前调用；
+ * ② 池存储全部静态 .bss；③ 池满由 QP 返回 nullptr，调用方丢弃计数，绝不阻塞。
+ */
+
+#pragma once
+
+namespace ao {
+
+/** @brief 初始化 16/48/160 B 三个静态事件池（容量 32/16/8）；幂等。 */
+void pool_init();
+
+} // namespace ao

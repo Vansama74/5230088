@@ -235,8 +235,7 @@ static void compat_task(void *arg)
         /* LED 存活心跳（docs/02 §3.2）：翻转由 dev_led_poll() 在任务循环体
            驱动（模式在 init_task 已 set，内部 tick 累计、非阻塞）。本调用点
            即存活语义锚点——任务卡死在本节之前则不再 poll，LED 停闪 */
-        dev::Led::stat().poll();
-        dev::Led::run().poll();
+        /* LED 翻转由 LedAO 的 100ms QTimeEvt 驱动，本任务不再轮询 */
 
         /* 调度器运行证据（验收 b/c）：每 10s 打一次 xTaskGetTickCount 增量与
            pl_tick_ms 增量。两者名义同为 1kHz，正常应 tickd ≈ msd（±2%）；
@@ -300,8 +299,7 @@ static void init_task(void *arg)
 
     /* 分区指示灯（docs/02 §3.2，§9.4 迁移表「分区指示灯初始化 → init_task」）：
        STAT 常亮、RUN 1s 心跳；翻转由兼容任务循环体的 dev_led_poll() 驱动 */
-    dev::Led::stat().set(dev::LedMode::Solid);
-    dev::Led::run().set(dev::LedMode::Heartbeat1s);
+    /* 指示灯由 LedAO 活动对象接管（sw initcall 内启动，见 app_led_ao.cpp） */
 
     app_rtos_setup();
 

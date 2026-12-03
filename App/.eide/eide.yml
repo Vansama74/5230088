@@ -62,6 +62,8 @@ virtualFolder:
         - path: Application/Src/app_rtos.cpp
         - path: Application/Src/app_net_test.cpp
         - path: Application/Src/app_uart_test.cpp
+        - path: Application/Src/ao_pool.cpp
+        - path: Application/Src/app_led_ao.cpp
       folders: []
     - name: Config
       files:
@@ -81,6 +83,7 @@ virtualFolder:
             - path: ThirdParty/QP/src/qf/qep_hsm.cpp
             - path: ThirdParty/QP/src/qf/qf_act.cpp
             - path: ThirdParty/QP/src/qf/qf_defer.cpp
+            - path: ThirdParty/QP/src/qf/qf_dyn.cpp
             - path: ThirdParty/QP/src/qf/qf_mem.cpp
             - path: ThirdParty/QP/src/qf/qf_ps.cpp
             - path: ThirdParty/QP/src/qf/qf_qact.cpp
