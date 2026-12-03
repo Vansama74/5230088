@@ -70,13 +70,13 @@ targets:
           afterBuildTasks:
             - name: delivery-name
               abortAfterFailed: false
-              command: 'cmd /c dir "${OutDirRoot}\${ConfigName}\${ProjectName}.elf" && dir "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" && dir "${OutDirRoot}\${ConfigName}\${ProjectName}.bin"'
+              command: cmd /c dir "${OutDirRoot}\${ConfigName}\${ProjectName}.elf" && dir "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" && dir "${OutDirRoot}\${ConfigName}\${ProjectName}.bin"
             - name: size
               abortAfterFailed: false
               command: ${ToolchainRoot}/bin/riscv-wch-elf-size -A ${OutDir}/${ProjectName}.elf
             - name: copy hex to build root
               abortAfterFailed: false
-              command: 'cmd /c if exist "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" copy /y "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" "${OutDirRoot}\${ProjectName}.hex"'
+              command: cmd /c if exist "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" copy /y "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" "${OutDirRoot}\${ProjectName}.hex"
           asm-compiler:
             ASM_FLAGS: ""
           beforeBuildTasks: []
@@ -105,10 +105,10 @@ targets:
     uploadConfigMap:
       Custom:
         bin: ""
-        commandLine: '"C:/wch-openocd/OpenOCD/bin/openocd.exe" -f "C:/wch-openocd/OpenOCD/bin/wch-riscv.cfg" -c "adapter speed 1000" -c "program \"${OutDir}/${ProjectName}.elf\" verify reset exit"'
+        commandLine: '"%USERPROFILE%\.eide\tools\wch-openocd\OpenOCD\bin\openocd.exe" -f "%USERPROFILE%\.eide\tools\wch-openocd\OpenOCD\bin\wch-riscv.cfg" -c "two_wires" -c "adapter speed 1000" -c "program {${OutDir}/${ProjectName}.elf} verify reset exit"'
         eraseChipCommand: ""
       OpenOCD:
-        baseAddr: "0x08000000"
+        baseAddr: "0x00000000"
         bin: ""
         interface: ""
         target: ""
