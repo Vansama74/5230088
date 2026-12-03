@@ -1,0 +1,24 @@
+QP/C++ Real-Time Event Framework (RTEF)
+========================================
+
+Copyright (C) 2005 Quantum Leaps, LLC. All rights reserved.
+
+SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-QL-commercial
+
+本项目以开源版（GPL-3.0-or-later）引入 QP/C++ 8.1.6，GPLv3 全文见仓库根
+LICENSE（https://www.gnu.org/licenses/gpl-3.0.html）。
+
+上游：https://github.com/QuantumLeaps/qpcpp
+官方声明原文（LICENSE.txt）：
+
+    "This software is dual-licensed. You may use it under the terms of either:
+     1. the open-source GNU General Public License, version 3 or later, or
+     2. one of the closed-source Quantum Leaps commercial licenses."
+
+适用目录（本仓库引入子集，文件头 SPDX 声明逐文件保留）：
+  App/ThirdParty/QP/、Recovery/ThirdParty/QP/、Bootloader/ThirdParty/QP/
+  其中：include/（qp.hpp 等头文件）、src/qf/（qep_hsm.cpp 等）、
+  ports/freertos/（qp_port.hpp、qf_port.cpp）
+
+注意：QP 个别文件可能仅按商业许可发布（以各文件头 SPDX 为准）；引入子集
+经逐文件核对均为 GPL-3.0-or-later 可选。

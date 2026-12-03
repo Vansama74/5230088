@@ -218,7 +218,8 @@ EIDE 3.27.2 把 post-build / 输出任务的命令交给 `bash -c` 时会丢掉�
 - 自研代码（三个子工程全部源码、docs/、tool/）：GPL-3.0-or-later。
 - 第三方组件保持各自许可证，全文见 [`THIRD_PARTY_LICENSES/`](THIRD_PARTY_LICENSES/)：
   FreeRTOS 内核（MIT）、LwIP（BSD-3-Clause）、CMSIS-RTOS2 包装（Apache-2.0）、
-  WCH CH32V407 外设头文件（沁恒官方声明，仅限沁恒微控制器使用）。
+  WCH CH32V407 外设头文件（沁恒官方声明，仅限沁恒微控制器使用）、
+  QP/C++ 8.1.6（GPL-3.0-or-later，与项目许可一致；AO 架构内核，见 docs/09）。
 - **不入库的本地存档**：WCH 完整 EVT 发布包与立创元件规格书 PDF 存放在本机
   `5230088-extras/`（与仓库同级的本地目录，不随仓库分发；EVT 可从沁恒官网
   https://www.wch.cn 下载，元件规格书可从立创商城下载）。选型、换型、建库仍以
