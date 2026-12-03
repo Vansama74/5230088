@@ -1,5 +1,5 @@
 /**
- * @file    pl_rtt.c
+ * @file    pl_rtt.cpp
  * @brief   SEGGER-RTT 兼容上行通道实现；契约见 pl_rtt.h
  *
  * 本文件实现契约 ①②③④；控制块与缓冲放 .noinit.rtt_cb / .noinit.rtt_buf，

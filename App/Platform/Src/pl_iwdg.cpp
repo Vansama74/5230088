@@ -1,5 +1,5 @@
 /**
- * @file    pl_iwdg.c
+ * @file    pl_iwdg.cpp
  * @brief   独立看门狗寄存器实现：LSI 时钟、预分频/重载换算、启动与喂狗
  *
  * 寄存器语义以 WCH EVT EXAM/IWDG 例程（V1.0.1）与 ch32v4x7_iwdg 库为准

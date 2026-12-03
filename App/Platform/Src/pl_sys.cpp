@@ -1,5 +1,5 @@
 /**
- * @file    pl_sys.c
+ * @file    pl_sys.cpp
  * @brief   25MHz HSE → 400MHz SYSPLL → HCLK 200MHz；契约见 pl_sys.h
  *
  * 停振处理分三层：TIM6 回调 ISR 内只检测置标志 → 主循环自适应（按寄存器解码
@@ -466,9 +466,9 @@ static void clock_setup_finish(void)
    触发时硬件已完成兜底：切 SYSCLK 到 HSI、关 HSE 与 PLL、置 CSSF。ISR 纪律：
    只清 CSSF（同时撤销 NMI 挂起，否则 NMI 反复进入）、计数、置标志，把后续恢复
    交给主循环既有自适应流程；不打印、不分配、不操作网口。 */
-void NMI_Handler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void NMI_Handler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
 
-void NMI_Handler(void)
+extern "C" void NMI_Handler(void)
 {
     if ((RCC->INTR & RCC_CSSF) != 0U) {
         RCC->INTR |= RCC_CSSC;
@@ -668,7 +668,7 @@ err_t pl_sys_last_error(void)
 
 pl_reset_cause_t pl_sys_reset_cause(void)
 {
-    pl_reset_cause_t cause = {0};
+    pl_reset_cause_t cause = {};
     uint32_t raw = RCC->RSTSCKR;
 
     cause.raw = raw;

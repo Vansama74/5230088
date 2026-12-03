@@ -1,5 +1,5 @@
 /**
- * @file    pl_log.c
+ * @file    pl_log.cpp
  * @brief   分级日志后端：按 PL_LOG_SINK 写 UART/RTT；契约见 pl_log.h
  *
  * 本文件实现契约 ①②③④；详见 docs/02_HAL_BSP接口设计.md §9.1
@@ -35,7 +35,7 @@ typedef struct {
     uint32_t v2;
 } log_isr_evt_t;
 
-static pl_log_level_t s_level = PL_LOG_LEVEL;
+static pl_log_level_t s_level = (pl_log_level_t)PL_LOG_LEVEL;
 static uint32_t s_dropped = 0U;
 static bool s_ready = false;
 #if (PL_LOG_SINK == 0) || (PL_LOG_SINK == 2)

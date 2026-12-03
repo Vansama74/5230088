@@ -15,6 +15,10 @@
 
 #include "err_code.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define PL_FLASH_SECTOR_SIZE    (4096U)            /**< 扇区，擦除粒度 */
 #define PL_FLASH_PAGE_SIZE      (256U)             /**< 页编程粒度 */
 #define PL_FLASH_BASE           (0x00000000U)      /**< 用户 Flash 起始（主映射） */
@@ -64,3 +68,7 @@ err_t pl_flash_write(uint32_t addr, const void *buf, uint32_t len);
 
 /** @brief 判定区域是否全 0xFF；越界返回 false。 */
 bool pl_flash_is_blank(uint32_t addr, uint32_t len);
+
+#ifdef __cplusplus
+}
+#endif

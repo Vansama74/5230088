@@ -13,6 +13,10 @@
 
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /** @brief 注册 hw_pl initcall；软件实现无硬件配置，仅占位。 */
 void pl_crc_init(void);
 
@@ -27,3 +31,7 @@ void pl_crc32_feed(const void *data, uint32_t len);
 
 /** @brief 结束当前流并返回结果。 */
 uint32_t pl_crc32_end(void);
+
+#ifdef __cplusplus
+}
+#endif
