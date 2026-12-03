@@ -49,6 +49,11 @@ err_t pl_tick_register_1ms(pl_tick_cb_t cb)
     return hal::Tick::register_1ms(cb);
 }
 
+err_t pl_tick_register_1ms_aux(pl_tick_cb_t cb)
+{
+    return hal::Tick::register_1ms_aux(cb);
+}
+
 void pl_tick_reconfig(void)
 {
     hal::Tick::reconfig();

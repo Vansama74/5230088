@@ -47,10 +47,9 @@ void pl_delay_us(uint32_t us);
 /**
  * @brief  毫秒级延时。
  * @param  ms  延时长度，0 立即返回。
- * @note   未注册委托（裸机、boot/recovery）时按 TIM6 忙等；注册委托后
- *         （App RTOS，见 pl_tick_set_delay_delegate）延时语义由委托实现，
- *         通常为调度器让出（vTaskDelay），实际时长按 tick 粒度向上取整。
- *         本文件不依赖 FreeRTOS，让出语义完全由委托方实现。
+ * @note   未注册委托时按 TIM6 忙等（boot/recovery 以及 QK 单栈内核的 App
+ *         启动路径均不注册委托）；注册委托后延时语义由委托实现。
+ *         本文件不依赖任何内核，让出语义完全由委托方实现。
  */
 void pl_delay_ms(uint32_t ms);
 
@@ -62,11 +61,18 @@ void pl_delay_ms(uint32_t ms);
 void pl_tick_set_delay_delegate(pl_tick_delay_fn_t fn);
 
 /**
- * @brief  注册 1ms 周期回调。
+ * @brief  注册 1ms 周期回调（主槽：pl_sys 停振监测占用）。
  * @param  cb  回调函数，非 NULL；ISR 上下文执行。
  * @return ERR_OK；已有消费者返回 ERR_BUSY；cb 为 NULL 返回 ERR_PARAM。
  */
 err_t pl_tick_register_1ms(pl_tick_cb_t cb);
+
+/**
+ * @brief  注册 1ms 辅助回调（辅助槽：系统级框架挂点，如 QP QK tick）。
+ * @param  cb  回调函数，非 NULL；ISR 上下文执行。
+ * @return ERR_OK；已有消费者返回 ERR_BUSY；cb 为 NULL 返回 ERR_PARAM。
+ */
+err_t pl_tick_register_1ms_aux(pl_tick_cb_t cb);
 
 /**
  * @brief  时钟树变更后按 pl_sys_pclk_hz(0) 重配节拍分频，保持 1kHz 不变；s_ms 不重置。

@@ -133,7 +133,7 @@ int32_t pl_net_adapt_create(const uint8_t mac[6], const uint8_t ip[4], const uin
 
     /* input 必须传 ethernet_input（按以太网类型分流 ARP/IPv4）不得传 NULL：
        NO_SYS=1 下 netif_add 会把 input 原样写入 netif->input，NULL 会导致收包时
-       空指针跳转复位。FreeRTOS 落地（NO_SYS=0）后改为 tcpip_input。 */
+       空指针跳转复位。NO_SYS=1 下保持 ethernet_input（QK 单栈内核沿用）。 */
     if (netif_add(&s_netif, &ipaddr, &netmask, &gwaddr, NULL, ethernetif_init, ethernet_input) == NULL)
     {
         return PL_NET_ERR_NOMEM;

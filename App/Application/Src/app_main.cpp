@@ -1,55 +1,33 @@
 /**
  * @file    app_main.cpp
- * @brief   App 目标入口（RTOS 骨架）：hw initcall → init_task → 临时兼容任务
+ * @brief   App 目标入口（QK 单栈内核骨架）
  *
- * 启动编排（docs/01 §8，RTOS 骨架阶段已实施）：
- *   main()           hw 段 initcall（RTOS 前，含 dev_led_init）→ 横幅/自检
- *                    → osKernelInitialize → 创建 init_task（静态 TCB/栈）
- *                    → 关中断 → osKernelStart()；
- *   init_task        注册延时委托 → dev_eth_start（网口 bring-up，PHY 自协商经
- *                    pl_delay_ms 让出）→ sw 段 initcall（含 SysTick 节拍联动回调
- *                    注册）→ 创建兼容任务 → 退出；
- *   compat_task      临时形态：单一任务承接原裸机主循环全部职责（时钟服务、
- *                    网口轮询/链路/重建、拨码选择的 TCP/UDP 测试、IWDG 喂、
- *                    LED 心跳、日志出环），下一阶段按 docs/01 §9 拆网络任务/
- *                    周期维护任务。
+ * 启动编排（QK 化，docs/09 §3.7）：
+ *   main()           hw 段 initcall → QP/QK 初始化（QF::init + 事件池 + TIM6
+ *                    tick）→ 横幅/自检 → dev_eth_start（QK 尚未运行，
+ *                    pl_delay_ms 走 TIM6 忙等，PHY 自协商 ≤3s）→ sw 段
+ *                    initcall（AO 启动，含 IWDG）→ QF::run()（QK 调度器，
+ *                    永不返回）。
  *
- * 分区指示灯（docs/02 §3.2）：app 阶段 LED_STAT 常亮、LED_RUN 1s 周期心跳，
- * 模式经 Device 层 dev_led 在 init_task 一次性段设置，翻转由兼容任务循环体内
- * 的 dev_led_poll() 驱动（存活语义：任务卡死即停闪）。
- * 详见 docs/01_架构总览.md §8、docs/02_HAL_BSP接口设计.md §1.0
+ * 与原 FreeRTOS 骨架的差异：
+ *  - 无 init_task / compat_task：网口 bring-up 在 main 上下文完成；
+ *  - 无 CMSIS-RTOS2 / osKernel*：调度由 QP::QF::run() 启动（QK 内核）；
+ *  - 单栈：main 栈即全部 AO/ISR 的运行栈（约 53KB，水位见 Diag stk 行）。
  */
 
 #include <stddef.h>
 
-#include "FreeRTOS.h"
-#include "app_net_test.h"
-#include "app_rtos.h"
-#include "app_uart_test.h"
 #include "board_config.h"
-#include "cmsis_os2.h"
 #include "crc_utils.h"
+#include "qp_port.hpp"
 #include "dev_eth.h"
-#include "dev_led.h"
 #include "fw_version.h"
 #include "initcall.h"
 #include "pl_crc.h"
 #include "pl_gpio.h"
-#include "pl_iwdg.h"
 #include "pl_log.h"
 #include "pl_net.h"
 #include "pl_sys.h"
-#include "pl_tick.h"
-#include "pl_uart.h"
-#include "task.h"
-
-/* 静态任务内存（静态分配纪律，docs/01 §8）：init_task 512 字栈 */
-#define APP_TASK_STACK_WORDS (512U)
-
-static StaticTask_t s_init_tcb;
-static uint32_t s_init_stack[APP_TASK_STACK_WORDS];
-
-static void init_task(void *arg);
 
 /* CRC 自检：Kernel 固定向量由 crc_utils_selftest() 完成；这里只补 Platform
    硬件 CRC（pl_crc32）的字节流口径验证（docs/02 §2.2、§10.2） */
@@ -76,14 +54,10 @@ static bool app_crc_selftest(void)
     return true;
 }
 
-/*
- * init_task（静态 TCB/栈，osPriorityHigh）：调度器已运行。顺序即契约：
- * ① 分区指示灯模式（STAT 常亮、RUN 1s 心跳，经 dev_led_set_*）；② 延时
- *    委托最先注册——随后的 dev_eth_start 里 PHY 自协商等 pl_delay_ms
- *    全部让出（评审遗留项④）；③ 网口 bring-up；④ sw 段 initcall（注册
- *    SysTick 节拍联动回调等）；⑤ 创建兼容任务；⑥ 退出（职责移交）。
- */
-static void init_task(void *arg)
+/* QP/QK 框架初始化（app_qp.cpp，C 链接）：QF::init + 事件池 + TIM6 tick */
+extern "C" void app_qp_init(void);
+
+int main(void)
 {
     uint8_t ip[4] = {0};
     uint8_t mask[4] = {0};
@@ -91,51 +65,10 @@ static void init_task(void *arg)
     uint8_t mac[6] = {0};
     err_t err = ERR_OK;
 
-    (void)arg;
-
-    /* 分区指示灯（docs/02 §3.2，§9.4 迁移表「分区指示灯初始化 → init_task」）：
-       STAT 常亮、RUN 1s 心跳；翻转由兼容任务循环体的 dev_led_poll() 驱动 */
-    /* 指示灯由 LedAO 活动对象接管（sw initcall 内启动，见 app_led_ao.cpp） */
-
-    app_rtos_setup();
-
-    /* 网口最小闭环：MAC 由 dev_eth_init 派生，此处启动收发与 netif */
-    if (dev_eth_get_mac(mac) == ERR_OK)
-    {
-        pl_log(PL_LOG_INFO, "eth", "mac %02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-    }
-
-    err = dev_eth_start();
-    if (err != ERR_OK)
-    {
-        /* 启动 bring-up 失败（裁决 8+14，docs/01 §9.1 触发条件清单）：
-           ERR_TIMEOUT（3s 未插线）同样计入失败；调用一次 app_eth_rebuild()
-           进入 5s 非阻塞无限重试——重建成功即清待办，失败由兼容任务每 5s 重试 */
-        pl_log(PL_LOG_ERR, "eth", "bring-up failed %d", (int)err);
-        /* 网口重建由 NetAO 的链路轮询按 5s 间隔自动重试 */
-    }
-    else if (pl_net_get_ip(ip, mask, gw) == ERR_OK)
-    {
-        pl_log(PL_LOG_INFO, "net", "ip %u.%u.%u.%u mask %u.%u.%u.%u gw %u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3],
-               mask[0], mask[1], mask[2], mask[3], gw[0], gw[1], gw[2], gw[3]);
-    }
-
-    /* sw 段 initcall：调度器运行后的软件初始化（本阶段含 SysTick 节拍联动
-       回调注册；后续 §9 任务拆分时扩展） */
-    initcall_run(__sw_initcall_start, __sw_initcall_end);
-
-    osThreadExit();
-}
-
-/* QP 框架初始化（app_qp.cpp，C 链接）：QF::init，必须在 AO 构造/启动前 */
-extern "C" void app_qp_init(void);
-
-int main(void)
-{
     pl_sys_init();
     pl_gpio_init();
-    initcall_run(__hw_initcall_start, __hw_initcall_end); /* 含 dev_led_init（hw_dev 段，两灯 GPIO 初始化） */
-    app_qp_init();                                       /* QP 8.1.6：tick 源与事件框架就绪 */
+    initcall_run(__hw_initcall_start, __hw_initcall_end); /* 含 dev_led_init（两灯 GPIO） */
+    app_qp_init();                                       /* QP/QK 内核与事件框架就绪 */
 
     pl_log(PL_LOG_INFO, "app", "%s %s v%s", PRODUCT_CODE, BUILD_TARGET_NAME, FW_VERSION);
     pl_log(PL_LOG_INFO, "clk", "sysclk %lu Hz pclk %lu css %s", (unsigned long)pl_sys_clk_hz(),
@@ -145,42 +78,33 @@ int main(void)
         pl_log(PL_LOG_ERR, "crc", "selftest failed");
     }
 
-    /* RTOS 骨架启动编排（docs/01 §8）：初始化内核状态 → 创建 init_task
-       （静态 TCB/栈）→ 关全局中断 → 启动调度器。
-       关中断原因：本工程 startup 的 mstatus=0x688 复位即带 MIE（裸机基线），
-       而 WCH port 在 xPortStartFirstTask 才正式开中断；vPortSetupTimerInterrupt
-       使能 SysTick 后、pxCurrentTCB 就绪前的窗口内若 tick 中断进来会执行
-       未初始化状态的 xTaskIncrementTick。与 WCH EVT 例程（mstatus=0x1E00
-       复位不带 MIE）对齐该语义，首任务启动时由 port 统一开中断。 */
-    if (osKernelInitialize() != osOK)
+    /* 网口 bring-up：MAC 由 dev_eth_init 派生，此处启动收发与 netif。
+       QK 调度器尚未运行，pl_delay_ms 走 TIM6 忙等（≤3s，IWDG 未启动）。 */
+    if (dev_eth_get_mac(mac) == ERR_OK)
     {
-        for (;;)
-        {
-        }
-    }
-    {
-        const osThreadAttr_t init_attr = {
-            .name = "init_task",
-            .attr_bits = 0U,
-            .cb_mem = &s_init_tcb,
-            .cb_size = sizeof(s_init_tcb),
-            .stack_mem = s_init_stack,
-            .stack_size = sizeof(s_init_stack),
-            .priority = osPriorityHigh,
-            .tz_module = 0U,
-            .reserved = 0U,
-        };
-
-        if (osThreadNew(init_task, NULL, &init_attr) == NULL)
-        {
-            for (;;)
-            {
-            }
-        }
+        pl_log(PL_LOG_INFO, "eth", "mac %02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
     }
 
-    taskDISABLE_INTERRUPTS();
-    (void)osKernelStart();
+    err = dev_eth_start();
+    if (err != ERR_OK)
+    {
+        /* 启动 bring-up 失败（ERR_TIMEOUT：3s 未插线）：网口重建由 NetAO
+           的 1s 链路轮询按 5s 间隔自动重试 */
+        pl_log(PL_LOG_ERR, "eth", "bring-up failed %d", (int)err);
+    }
+    else if (pl_net_get_ip(ip, mask, gw) == ERR_OK)
+    {
+        pl_log(PL_LOG_INFO, "net", "ip %u.%u.%u.%u mask %u.%u.%u.%u gw %u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3],
+               mask[0], mask[1], mask[2], mask[3], gw[0], gw[1], gw[2], gw[3]);
+    }
+
+    /* sw 段 initcall：AO 启动编排（app_ao_start.cpp：Led→Supervisor→Net→
+       Test→Diag，DiagAO 最后启动 IWDG） */
+    initcall_run(__sw_initcall_start, __sw_initcall_end);
+
+    /* QK 内核启动：QK_INIT 已在 QF::init 完成（软件中断配置）；run 进入
+       idle 循环，永不返回 */
+    QP::QF::run();
 
     /* 调度器不返回；防御性占位 */
     for (;;)

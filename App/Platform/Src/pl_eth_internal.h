@@ -28,6 +28,12 @@ void pl_eth_state_notify_link(pl_eth_link_t link);
 /** @brief PHY 上电、软复位、page7 LED 配置与自协商等待（pl_eth_phy.c 实现）。 */
 err_t pl_eth_phy_init(void);
 
+/** @brief 分段 PHY 初始化：开始（不阻塞，不等待自协商）。 */
+void pl_eth_phy_init_begin(void);
+
+/** @brief 分段 PHY 初始化：推进一步；1=完成，0=进行中，-1=失败。 */
+int pl_eth_phy_init_step(void);
+
 /** @brief PHY 状态轮询是否到期（5Hz 节流；pl_eth_phy.c 实现）。 */
 bool pl_eth_phy_poll_due(void);
 

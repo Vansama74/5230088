@@ -16,8 +16,6 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#include "dev_dipswitch.h"
-#include "initcall.h"
 #include "lwip/ip_addr.h"
 #include "lwip/pbuf.h"
 #include "lwip/tcp.h"
@@ -30,9 +28,9 @@ uint32_t pl_tick_ms(void);
 bool pl_net_link_up(void);
 }
 
-/** @brief 是否由编译期宏强制 mode（0xFF = 用拨码） */
+/** @brief 是否由编译期宏强制 mode（0xFF = 用下发 mode） */
 #define NET_TEST_MODE_OVERRIDDEN \
-    ((APP_NET_TEST_MODE_OVERRIDE) <= (DEV_DIPSWITCH_MODE_MAX))
+    ((APP_NET_TEST_MODE_OVERRIDE) <= (0xFU))
 
 #if (APP_NET_TEST_BENCH) == 0
 
@@ -76,25 +74,6 @@ static app_net_test_ctx_t s_net_test = {
     .kind = NET_TEST_KIND_IDLE,
     .started = false,
 };
-
-/** @brief 读当前 mode：编译期 override 优先，否则直读拨码（保留原逻辑）。 */
-static uint8_t net_test_mode_read(void)
-{
-#if NET_TEST_MODE_OVERRIDDEN
-    return (uint8_t)(APP_NET_TEST_MODE_OVERRIDE);
-#else
-    return dev::DipSwitch::instance().mode();
-#endif
-}
-
-static const char *net_test_mode_source(void)
-{
-#if NET_TEST_MODE_OVERRIDDEN
-    return "override";
-#else
-    return "dip";
-#endif
-}
 
 /** @brief 生成 "TCP seq=00000123\n" 形式的计数报文，返回字节数。 */
 static uint16_t net_test_payload(char *buf, const char *prefix, uint32_t seq)
@@ -410,25 +389,17 @@ static void net_test_udp_tick(void)
 void app_net_test_poll(void)
 {
     uint32_t now = 0U;
-    uint8_t mode = 0U;
 
     if (!s_net_test.started) {
         return;
     }
 
     now = pl_tick_ms();
-    mode = net_test_mode_read();
-
-    if (mode != s_net_test.mode) {
-        pl_log(PL_LOG_INFO, "nettest", "mode %u -> %u", (unsigned)s_net_test.mode, (unsigned)mode);
-        net_test_apply_mode(mode);
-        return;
-    }
 
     /* 启动失败（内存/端口）按 5s 重试；成功启动后 retry_due_ms 恒为 0 */
     if ((s_net_test.kind == NET_TEST_KIND_IDLE) && (s_net_test.retry_due_ms != 0U)
         && ((int32_t)(now - s_net_test.retry_due_ms) >= 0)) {
-        net_test_apply_mode(mode);
+        net_test_apply_mode(s_net_test.mode);
         return;
     }
 
@@ -460,15 +431,23 @@ void app_net_test_poll(void)
     }
 }
 
-void app_net_test_init(void)
+void app_net_test_set_mode(uint8_t mode)
 {
-    uint8_t mode = net_test_mode_read();
-    uint8_t dip = dev::DipSwitch::instance().mode();
+#if NET_TEST_MODE_OVERRIDDEN
+    mode = (uint8_t)(APP_NET_TEST_MODE_OVERRIDE);
+#endif
 
-    pl_log(PL_LOG_INFO, "nettest", "init: mode %u from %s (dip raw %u)", (unsigned)mode, net_test_mode_source(),
-           (unsigned)dip);
     s_net_test.started = true;
+    pl_log(PL_LOG_INFO, "nettest", "set mode %u", (unsigned)mode);
     net_test_apply_mode(mode);
+}
+
+void app_net_test_stop(void)
+{
+    s_net_test.started = true;
+    s_net_test.mode = 0xFFU;
+    net_test_stop();
+    pl_log(PL_LOG_INFO, "nettest", "stopped");
 }
 
 #else /* APP_NET_TEST_BENCH != 0 */
@@ -1111,12 +1090,19 @@ void app_net_test_poll(void)
     }
 }
 
-void app_net_test_init(void)
+void app_net_test_set_mode(uint8_t mode)
 {
-    s_bench.started = true;
-    net_bench_start();
+    (void)mode;
+    if (!s_bench.started) {
+        s_bench.started = true;
+        net_bench_start();
+    }
+}
+
+void app_net_test_stop(void)
+{
+    net_bench_stop();
+    s_bench.started = false;
 }
 
 #endif /* APP_NET_TEST_BENCH */
-
-sw_app_initcall(app_net_test_init);

@@ -10,13 +10,15 @@
 
 #include "app_uart_test.h"
 
+#include <cstdint>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 
+#include "ao_events.hpp"
+#include "app_test_ao.h"
 #include "board_config.h"
 #include "board_pins.h"
-#include "dev_dipswitch.h"
 #include "initcall.h"
 #include "pl_gpio.h"
 #include "pl_log.h"
@@ -30,9 +32,9 @@
 #define UT_AUTOBAUD_RETRY_MS    (200U)      /**< 失败后重试间隔（脉冲串还在时尽快重测） */
 #define UT_AUTOBAUD_TIMEOUT_MS  (300U)      /**< 单次测量窗口（仅在检测到 RX 活动后调用） */
 
-/** @brief 是否由编译期宏强制 mode（0xFF = 用拨码） */
+/** @brief 是否由编译期宏强制 mode（0xFF = 用下发 mode） */
 #define UT_MODE_OVERRIDDEN \
-    ((APP_UART_TEST_MODE_OVERRIDE) <= (DEV_DIPSWITCH_MODE_MAX))
+    ((APP_UART_TEST_MODE_OVERRIDE) <= (0xFU))
 
 typedef enum {
     UT_KIND_IDLE = 0,
@@ -58,6 +60,7 @@ typedef struct {
     uint32_t tx_fail;           /**< 发送失败帧数（环满） */
     uint32_t ab_next_ms;        /**< 下一次自适应测量时刻 */
     uint32_t ab_waits;          /**< 自适应等待计数（抽样日志用） */
+    bool measuring;             /**< EXTI 自适应测量进行中 */
 } ut_ctx_t;
 
 static ut_ctx_t s_ut = {
@@ -65,34 +68,25 @@ static ut_ctx_t s_ut = {
     .kind = UT_KIND_IDLE,
 };
 
-/* 自适应波特率的活动门控：空闲时每轮只读一次 RX 引脚，检测到跳变/低电平
-   才进入测量——避免旧实现每 2s 忙等 1.5s（CPU 75%，网络/日志几乎饿死）。 */
-static bool s_ab_rx_prev = true;
-static bool s_ab_activity = false;
-
-/** @brief 读当前 mode：编译期 override 优先，否则直读拨码。 */
-static uint8_t ut_mode_read(void)
-{
-#if UT_MODE_OVERRIDDEN
-    return (uint8_t)(APP_UART_TEST_MODE_OVERRIDE);
-#else
-    return dev::DipSwitch::instance().mode();
-#endif
-}
-
-static const char *ut_mode_source(void)
-{
-#if UT_MODE_OVERRIDDEN
-    return "override";
-#else
-    return "dip";
-#endif
-}
-
 /** @brief USART8 DE 回调（ISR 上下文）：只写 GPIO，契约见 pl_uart.h ④。 */
 static void ut_dir_cb(bool tx)
 {
     pl_gpio_write((pl_port_t)BOARD_USART8_DE_PORT, BOARD_USART8_DE_PIN, tx);
+}
+
+/** @brief RX 桥（ISR 上下文）：只投 SIG_UART_RX，数据在 TestAO RTC 内取。 */
+static void ut_rx_isr(void *ctx)
+{
+    QK_ISR_ENTRY();
+
+    auto *ev = Q_NEW_X(ao_evt::EvtUartRx, 0U, ao_evt::SIG_UART_RX);
+    if (ev != nullptr) {
+        ev->uart_id = static_cast<std::uint8_t>(reinterpret_cast<std::uintptr_t>(ctx));
+        ev->len = 0U;
+        (void)app::TestAO::instance().postx_(ev, 0U, nullptr);
+    }
+
+    QK_ISR_EXIT();
 }
 
 static void ut_frame_build(uint8_t f[UT_FRAME_LEN], uint32_t seq)
@@ -151,6 +145,8 @@ static void ut_start_loop(pl_uart_id_t id, pl_uart_parity_t parity, bool half_du
     s_ut.next_send_ms = pl_tick_ms() + UT_SEND_PERIOD_MS;
     s_ut.stat_due_ms = pl_tick_ms() + UT_STAT_PERIOD_MS;
     (void)pl_uart_rx_flush(s_ut.h);
+    (void)pl_uart_set_rx_notify(s_ut.h, ut_rx_isr,
+                                reinterpret_cast<void *>(static_cast<uintptr_t>(id)));
     pl_log(PL_LOG_INFO, "uart", "loop u%d start %lu bps par=%d hd=%d",
            (int)id, (unsigned long)cfg.baud, (int)parity, (int)half_duplex);
 }
@@ -158,6 +154,14 @@ static void ut_start_loop(pl_uart_id_t id, pl_uart_parity_t parity, bool half_du
 /** @brief 按 mode 重建测试：先停旧测试并恢复 USART1，再启动新测试。 */
 static void ut_apply_mode(uint8_t mode)
 {
+    if (s_ut.measuring) {
+        pl_uart_autobaud_abort(s_ut.h);
+        s_ut.measuring = false;
+    }
+    if (s_ut.h != NULL) {
+        (void)pl_uart_set_rx_notify(s_ut.h, NULL, NULL);
+    }
+
     s_ut.kind = UT_KIND_IDLE;
     s_ut.h = NULL;
     s_ut.seq = 0U;
@@ -178,15 +182,16 @@ static void ut_apply_mode(uint8_t mode)
         ut_start_loop(PL_UART1, PL_UART_PARITY_NONE, false);
         break;
     case APP_UART_TEST_MODE_AUTOBAUD:
-        /* 从 115200 8N1 起步，测量成功后按对端实际波特率重配 */
+        /* 从 115200 8N1 起步，EXTI 非阻塞测量成功后按对端实际波特率重配 */
         ut_restore_usart1();
         s_ut.id = PL_UART1;
         s_ut.h = pl_uart_get(PL_UART1);
         s_ut.kind = UT_KIND_AUTOBAUD;
         s_ut.ab_next_ms = pl_tick_ms();
+        s_ut.measuring = false;
         s_ut.usart1_dirty = true;
-        s_ab_rx_prev = pl_gpio_read((pl_port_t)BOARD_USART1_RX_PORT, BOARD_USART1_RX_PIN);
-        s_ab_activity = false;
+        (void)pl_uart_set_rx_notify(s_ut.h, ut_rx_isr,
+                                    reinterpret_cast<void *>(static_cast<uintptr_t>(PL_UART1)));
         pl_log(PL_LOG_INFO, "uart", "autobaud u1 listen (host: send 0x55 burst)");
         break;
     case APP_UART_TEST_MODE_LOOP3:
@@ -209,29 +214,10 @@ static void ut_apply_mode(uint8_t mode)
     }
 }
 
-/** @brief 回环测试：500ms 发一帧，收侧与最近发送帧逐字节比对。 */
+/** @brief 回环测试：500ms 发一帧；收侧由 SIG_UART_RX 事件驱动比对。 */
 static void ut_loop_poll(void)
 {
     uint32_t now = pl_tick_ms();
-    uint8_t buf[64];
-    int32_t n = 0;
-    uint32_t i = 0U;
-
-    while ((n = pl_uart_read(s_ut.h, buf, sizeof(buf))) > 0) {
-        for (i = 0U; i < (uint32_t)n; i++) {
-            if (buf[i] == s_ut.frame[s_ut.rx_pos]) {
-                s_ut.rx_pos++;
-                if (s_ut.rx_pos == UT_FRAME_LEN) {
-                    s_ut.rx_ok++;
-                    s_ut.rx_pos = 0U;
-                }
-            }
-            else {
-                s_ut.rx_bad++;
-                s_ut.rx_pos = 0U;       /* 失步重搜：下个字节重新从帧头比对 */
-            }
-        }
-    }
 
     if ((int32_t)(now - s_ut.next_send_ms) >= 0) {
         s_ut.next_send_ms = now + UT_SEND_PERIOD_MS;
@@ -254,27 +240,64 @@ static void ut_loop_poll(void)
     }
 }
 
-/** @brief 自适应波特率：检测到 RX 活动才测量，成功按新波特率回一条确认帧。 */
+void app_uart_test_on_rx(void)
+{
+    uint8_t buf[64];
+    int32_t n = 0;
+    uint32_t i = 0U;
+
+    if (!s_ut.started || (s_ut.h == NULL) || (s_ut.kind != UT_KIND_LOOP)) {
+        return;
+    }
+
+    while ((n = pl_uart_read(s_ut.h, buf, sizeof(buf))) > 0) {
+        for (i = 0U; i < (uint32_t)n; i++) {
+            if (buf[i] == s_ut.frame[s_ut.rx_pos]) {
+                s_ut.rx_pos++;
+                if (s_ut.rx_pos == UT_FRAME_LEN) {
+                    s_ut.rx_ok++;
+                    s_ut.rx_pos = 0U;
+                }
+            }
+            else {
+                s_ut.rx_bad++;
+                s_ut.rx_pos = 0U;       /* 失步重搜：下个字节重新从帧头比对 */
+            }
+        }
+    }
+}
+
+/** @brief 自适应波特率：EXTI 非阻塞测量，成功按新波特率回一条确认帧。 */
 static void ut_autobaud_poll(void)
 {
     uint32_t now = pl_tick_ms();
     uint32_t baud = 0U;
     err_t err = ERR_OK;
-    bool level = pl_gpio_read((pl_port_t)BOARD_USART1_RX_PORT, BOARD_USART1_RX_PIN);
 
-    /* 门控：采样到低电平或电平跳变即视为线上有活动 */
-    if ((level != s_ab_rx_prev) || (!level)) {
-        s_ab_activity = true;
-    }
-    s_ab_rx_prev = level;
-
-    if ((!s_ab_activity) || ((int32_t)(now - s_ut.ab_next_ms) < 0)) {
+    if (!s_ut.measuring) {
+        if ((int32_t)(now - s_ut.ab_next_ms) < 0) {
+            return;
+        }
+        err = pl_uart_autobaud_begin(s_ut.h, UT_AUTOBAUD_TIMEOUT_MS);
+        if (err == ERR_OK) {
+            s_ut.measuring = true;
+        }
+        else if (err != ERR_BUSY) {
+            s_ut.ab_waits++;
+            if ((s_ut.ab_waits <= 3U) || ((s_ut.ab_waits % 20U) == 0U)) {
+                pl_log(PL_LOG_WARN, "uart", "autobaud begin err %d (#%lu)", (int)err,
+                       (unsigned long)s_ut.ab_waits);
+            }
+            s_ut.ab_next_ms = now + UT_AUTOBAUD_RETRY_MS;
+        }
         return;
     }
 
-    err = pl_uart_autobaud(s_ut.h, &baud, UT_AUTOBAUD_TIMEOUT_MS);
-    s_ab_activity = false;
-    s_ab_rx_prev = pl_gpio_read((pl_port_t)BOARD_USART1_RX_PORT, BOARD_USART1_RX_PIN);
+    err = pl_uart_autobaud_poll(s_ut.h, &baud);
+    if (err == ERR_BUSY) {
+        return;
+    }
+    s_ut.measuring = false;
 
     if (err == ERR_OK) {
         char line[24];
@@ -290,8 +313,7 @@ static void ut_autobaud_poll(void)
     }
     else if (err != ERR_TIMEOUT) {
         /* 线上有活动但测不出 0x55（噪声/非 0x55 数据）：抽样记录，不刷屏。
-           ERR_TIMEOUT 是每次成功测量后脉冲串尾部的正常现象（活动门控先看到
-           电平、进测量时串已结束），不记录。 */
+           ERR_TIMEOUT 是空闲窗口的正常结果，不记录。 */
         s_ut.ab_waits++;
         if ((s_ut.ab_waits <= 3U) || ((s_ut.ab_waits % 20U) == 0U)) {
             pl_log(PL_LOG_WARN, "uart", "autobaud err %d (#%lu)", (int)err,
@@ -304,18 +326,35 @@ static void ut_autobaud_poll(void)
     }
 }
 
-void app_uart_test_poll(void)
+void app_uart_test_set_mode(uint8_t mode)
 {
-    uint8_t mode = 0U;
+#if PL_LOG_SINK != 1
+    /* UART 口径下测试帧与日志共用一个串口，拒绝启动（与原模块契约一致） */
+    (void)mode;
+#else
+#if UT_MODE_OVERRIDDEN
+    mode = (uint8_t)(APP_UART_TEST_MODE_OVERRIDE);
+#endif
 
-    if (!s_ut.started) {
-        return;
-    }
-
-    mode = ut_mode_read();
+    s_ut.started = true;
     if (mode != s_ut.mode) {
+        pl_log(PL_LOG_INFO, "uart", "set mode %u", (unsigned)mode);
         s_ut.mode = mode;
         ut_apply_mode(mode);
+    }
+#endif
+}
+
+void app_uart_test_stop(void)
+{
+    s_ut.mode = 0xFFU;
+    ut_apply_mode(0xFFU);
+}
+
+void app_uart_test_poll(void)
+{
+    if (!s_ut.started) {
+        return;
     }
 
     if (s_ut.kind == UT_KIND_LOOP) {
@@ -334,7 +373,7 @@ void app_uart_test_init(void)
     return;
 #endif
     s_ut.started = true;
-    pl_log(PL_LOG_INFO, "uart", "test ready, mode source %s", ut_mode_source());
+    pl_log(PL_LOG_INFO, "uart", "test ready");
 }
 
 sw_app_initcall(app_uart_test_init);

@@ -2,10 +2,10 @@
  * @file    app_net_test.h
  * @brief   拨码模式选择的以太网 TCP/UDP 链路测试（mode 0=TCP，mode 1=UDP）
  *
- * 契约（改错静默致现场故障）：① 测试类型默认只由 dev_dipswitch mode 决定，mode 0/1
- * 之外必须停止全部测试；② 每 10ms 节拍最多发一帧，全程非阻塞；③ 只做计数链路
- * 测试，不解析、不应答任何业务帧；④ 全部 lwIP 调用只在 compat_task 的 poll 上下
- * 文执行（NO_SYS=1，回调同上下文）。
+ * 契约（改错静默致现场故障）：① 测试类型由 NetAO 通过 set_mode 显式下发，
+ * mode 0/1 之外必须停止全部测试；② 每 10ms 节拍最多发一帧，全程非阻塞；
+ * ③ 只做计数链路测试，不解析、不应答任何业务帧；④ 全部 lwIP 调用只在
+ * NetAO 的 poll 上下文执行（NO_SYS=1，回调同上下文）。
  * 编译期开关（默认值 = 原行为，量产不受影响）见下面三个宏。
  * 详见 docs/02_HAL_BSP接口设计.md §6.4
  */
@@ -58,15 +58,17 @@
 #define APP_NET_TEST_PEER_IP3       (27U)
 
 /**
- * @brief  读初始模式并启动对应测试；注册于 .sw_initcall.3。
- * @note   在 init_task（网口 bring-up 之后）执行一次；非阻塞。
- *         模式来源由 APP_NET_TEST_MODE_OVERRIDE 决定，启动日志打印 override/dip。
+ * @brief  由 NetAO 显式设置测试模式并启动/切换对应测试（mode 0=TCP，1=UDP）。
+ * @note   NetAO RTC 内调用；模式切换会先停旧测试。非 0/1 模式停止测试。
  */
-void app_net_test_init(void);
+void app_net_test_set_mode(uint8_t mode);
+
+/** @brief 停止当前网络测试（断开 PCB、释放资源）；NetAO RTC 内调用。 */
+void app_net_test_stop(void);
 
 /**
- * @brief  测试模块轮询：检测 mode 变化、按 10ms 节拍发送计数报文。
- * @note   compat_task 循环体内调用，必须在 pl_net_poll() 之后；非阻塞。
+ * @brief  测试模块轮询：按 10ms 节拍发送计数报文。
+ * @note   NetAO 的 pl_net_poll() 之后调用；非阻塞。
  *         APP_NET_TEST_BENCH != 0 时为压测节拍（每轮尽量多发送，仍非阻塞）。
  */
 void app_net_test_poll(void);

@@ -9,12 +9,13 @@
 
 #pragma once
 
+#include "ao_base.hpp"
 #include "qp_port.hpp"
 
 namespace app {
 
 /** @brief TestAO 单例。 */
-class TestAO final : public QP::QActive {
+class TestAO final : public AoBase {
 public:
     static TestAO &instance();
     static void start_ao();
@@ -26,6 +27,7 @@ private:
 
     QP::QTimeEvt tick_;
     std::uint32_t hb_ticks_{0U};
+    std::uint8_t mode_{0xFFU};
 };
 
 } // namespace app

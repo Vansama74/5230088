@@ -130,8 +130,9 @@ SECTIONS
     _susrstack = _eusrstack - (4 * 1024);
     /* FreeRTOS WCH RISC-V port：调度器启动后把 main 栈（顶部 4KB）复用为中断栈
        （port.c 的 xISRStackTop），mscratch 指向其顶-512（portASM.S 预留 C 中断
-       序言压栈）；仅 App 引用，boot/recovery 无引用符号不产生开销 */
-    __freertos_irq_stack_top = _eusrstack;
+       序言压栈）；仅 App 引用 */
+    /* QK 单栈：main 栈即全部 AO/ISR 运行栈（自 _eusrstack 向下）；
+       栈水位由 QK::onIdle 采样 SP，DiagAO 10s 汇总（docs/09 §QK） */
     _Min_Heap_Size = 0;
     _Min_Stack_Size = (4 * 1024);
     ASSERT(_end <= _susrstack, "RAM overflow: .bss/.noinit overlaps stack")

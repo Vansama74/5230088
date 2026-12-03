@@ -4,7 +4,8 @@
  *
  * 契约（改错静默致现场故障）：① 超时判断写成有符号差值，禁止直接比大小；
  * ② 节拍源实例固定 board_pins.h，1ms 中断；③ ISR 只累加时间并调回调；
- * ④ delay_* 只能在中断开启的上下文使用；⑤ 回调注册单槽、幂等。
+ * ④ delay_* 只能在中断开启的上下文使用；⑤ 主槽/辅助槽各单槽、幂等：
+ * 主槽归 pl_sys 停振监测，辅助槽归系统级框架挂点（QP QK tick 等）。
  * 详见 docs/10_AO架构接口设计.md、docs/02_HAL_BSP接口设计.md §1.2
  */
 
@@ -44,8 +45,11 @@ public:
     /** @brief 注册毫秒延时委托（RTOS 接入）；单槽覆盖。 */
     static void set_delay_delegate(DelayFn fn);
 
-    /** @brief 注册 1ms 回调（单槽；已有注册者返回 ERR_BUSY）。 */
+    /** @brief 注册 1ms 回调（主槽；已有注册者返回 ERR_BUSY）。 */
     static err_t register_1ms(TickCallback cb);
+
+    /** @brief 注册 1ms 辅助回调（辅助槽；系统级框架挂点，如 QP tick）。 */
+    static err_t register_1ms_aux(TickCallback cb);
 
     /** @brief 时钟树变更后按当前 PCLK 重配分频，保持 1kHz；ms 不重置。 */
     static void reconfig();
@@ -57,6 +61,7 @@ private:
     static volatile std::uint32_t s_ms;
     static volatile std::uint32_t s_ms_hi;
     static TickCallback s_cb;
+    static TickCallback s_cb_aux;
     static DelayFn s_delay_delegate;
     static bool s_initialized;
 };

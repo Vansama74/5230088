@@ -28,6 +28,7 @@ constexpr std::uint32_t k_ms_period = 1000U;    /**< 1000 计数 = 1ms */
 volatile std::uint32_t Tick::s_ms = 0U;
 volatile std::uint32_t Tick::s_ms_hi = 0U;
 TickCallback Tick::s_cb = nullptr;
+TickCallback Tick::s_cb_aux = nullptr;
 DelayFn Tick::s_delay_delegate = nullptr;
 bool Tick::s_initialized = false;
 
@@ -156,6 +157,19 @@ err_t Tick::register_1ms(TickCallback cb)
     return ERR_OK;
 }
 
+err_t Tick::register_1ms_aux(TickCallback cb)
+{
+    if (cb == nullptr) {
+        return ERR_PARAM;
+    }
+    if (s_cb_aux != nullptr) {
+        return ERR_BUSY;
+    }
+
+    s_cb_aux = cb;
+    return ERR_OK;
+}
+
 void Tick::reconfig()
 {
     std::uint32_t pclk = 0U;
@@ -190,6 +204,9 @@ void Tick::on_tick_isr()
         }
         if (s_cb != nullptr) {
             s_cb();
+        }
+        if (s_cb_aux != nullptr) {
+            s_cb_aux();
         }
     }
 }

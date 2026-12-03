@@ -17,9 +17,16 @@ LICENSE（https://www.gnu.org/licenses/gpl-3.0.html）。
 
 适用目录（本仓库引入子集，文件头 SPDX 声明逐文件保留）：
   App/ThirdParty/QP/
-  其中：include/（qp.hpp 等头文件）、src/qf/（qep_hsm.cpp 等 8 个源）、
-  ports/freertos/（qp_port.hpp、qf_port.cpp）
+  其中：include/（qp.hpp 等 13 个头）、src/qk/（qk.cpp 内核）、
+  src/qf/（qep_hsm.cpp、qf_act.cpp、qf_actq.cpp、qf_defer.cpp、qf_dyn.cpp、
+  qf_mem.cpp、qf_ps.cpp、qf_qact.cpp、qf_qeq.cpp、qf_time.cpp 共 10 个源）
   （QP 仅 App 工程引入；Bootloader/Recovery 不使用 QP）
+
+自研端口（本工程原创，同样按项目 GPL-3.0-or-later 发布）：
+  App/ThirdParty/QP/ports/riscv-wch/qk/（qp_port.hpp、qk_port.cpp）
+  —— QK 单栈内核的 CH32V407（WCH PFIC）端口，结构参照 QP 官方 arm-cm/qk
+  端口、中断写法参照官方 risc-v/qv 端口、软件中断机制镜像 WCH FreeRTOS
+  移植；非上游文件。
 
 注意：QP 个别文件可能仅按商业许可发布（以各文件头 SPDX 为准）；引入子集
 经逐文件核对均为 GPL-3.0-or-later 可选。

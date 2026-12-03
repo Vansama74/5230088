@@ -10,6 +10,7 @@
 
 #include "pl_eth.h"
 
+#include <cstdint>
 #include <stddef.h>
 #include <string.h>
 
@@ -195,56 +196,118 @@ void pl_eth_state_notify_link(pl_eth_link_t link)
 }
 
 /* ---- 初始化 ---- */
-static err_t eth_clocks_on(void)
+enum class EthClockState : std::uint8_t {
+    Idle = 0,
+    HseCheck,
+    PllOff,
+    PllOffWait,
+    PllOn,
+    PllOnWait,
+    Gpio,
+    Done,
+    Error,
+};
+
+static EthClockState s_clk_state = EthClockState::Idle;
+static uint32_t s_clk_deadline_ms = 0U;
+
+static void eth_clocks_begin(void)
 {
-    uint32_t loops = HSE_STARTUP_LOOP;
+    s_clk_state = EthClockState::Idle;
+    s_clk_deadline_ms = 0U;
+}
 
-    /* 内置 PHY 以 HSE 为参考时钟；HSE 已被 pl_sys_init 使能，这里幂等确认。
-       HSERDY 死等改为带超时（与 pl_sys_init 同量级）：晶振不起振时返回错误，
-       由 pl_eth_setup 放弃 MAC/PHY 上电，主循环的 LED 心跳照常运行。 */
-    RCC->CTLR |= RCC_HSEON;
-    while (((RCC->CTLR & RCC_HSERDY) == 0U) && (loops > 0U)) {
-        loops--;
-    }
-    if (loops == 0U) {
-        pl_log(PL_LOG_WARN, "eth", "HSE not ready (timeout), skip MAC/PHY bring-up");
-        return ERR_IO;
-    }
+/* 分段时钟使能：HSE 就绪、ETHPLL 关/开/锁定、MAC 时钟与 LED 复用脚。
+   返回 1=完成，0=进行中，-1=超时。 */
+static int eth_clocks_step(void)
+{
+    const uint32_t now = pl_tick_ms();
 
-    /* ETH PLL：OSC_IN(HSE) → ETH PLL → /5 → ETH PHY（数据手册图 1-3），内置 PHY
-       无此时钟则 SMI 读回全 0/0xFFFF、自协商不可能工作。ETHPLL 只能由 HSE 驱动，
-       放在 HSERDY 之后；HSE 失效期间 ETHPLL 失锁，重新使能前先关一次并等 RDY
-       清零（首次初始化是空操作，重建网口时必需）；锁定超时按硬件故障处理。 */
-    RCC->CTLR &= ~RCC_ETHPLLON;
-    loops = ETHPLL_STARTUP_LOOP;
-    while (((RCC->CTLR & RCC_ETHPLLRDY) != 0U) && (loops > 0U)) {
-        loops--;
-    }
-
-    RCC->CTLR |= RCC_ETHPLLON;
-    loops = ETHPLL_STARTUP_LOOP;
-    while (((RCC->CTLR & RCC_ETHPLLRDY) == 0U) && (loops > 0U)) {
-        loops--;
-    }
-    if (loops == 0U) {
-        pl_log(PL_LOG_WARN, "eth", "ETHPLL not ready (timeout), skip MAC/PHY bring-up");
-        return ERR_IO;
-    }
-
-    /* ETH MAC 时钟在 AHB 总线（HBPCENR bit14）；MDI 为 PHY 专用模拟脚，无需配置 */
-    RCC->HBPCENR |= RCC_HBPeriph_ETH_MAC;
+    switch (s_clk_state) {
+        case EthClockState::Idle:
+            /* 内置 PHY 以 HSE 为参考时钟；HSE 已被 pl_sys_init 使能，这里幂等确认。 */
+            RCC->CTLR |= RCC_HSEON;
+            s_clk_deadline_ms = now + 100U;
+            s_clk_state = EthClockState::HseCheck;
+            return 0;
+        case EthClockState::HseCheck:
+            if ((RCC->CTLR & RCC_HSERDY) != 0U) {
+                s_clk_state = EthClockState::PllOff;
+                return 0;
+            }
+            if ((int32_t)(now - s_clk_deadline_ms) >= 0) {
+                pl_log(PL_LOG_WARN, "eth", "HSE not ready (timeout), skip MAC/PHY bring-up");
+                s_clk_state = EthClockState::Error;
+                return -1;
+            }
+            return 0;
+        case EthClockState::PllOff:
+            /* ETHPLL 只能由 HSE 驱动；重建前先关一次并等 RDY 清零（首次为空操作）。 */
+            RCC->CTLR &= ~RCC_ETHPLLON;
+            s_clk_deadline_ms = now + 100U;
+            s_clk_state = EthClockState::PllOffWait;
+            return 0;
+        case EthClockState::PllOffWait:
+            if ((RCC->CTLR & RCC_ETHPLLRDY) == 0U) {
+                s_clk_state = EthClockState::PllOn;
+                return 0;
+            }
+            if ((int32_t)(now - s_clk_deadline_ms) >= 0) {
+                pl_log(PL_LOG_WARN, "eth", "ETHPLL off timeout, skip MAC/PHY bring-up");
+                s_clk_state = EthClockState::Error;
+                return -1;
+            }
+            return 0;
+        case EthClockState::PllOn:
+            RCC->CTLR |= RCC_ETHPLLON;
+            s_clk_deadline_ms = now + 100U;
+            s_clk_state = EthClockState::PllOnWait;
+            return 0;
+        case EthClockState::PllOnWait:
+            if ((RCC->CTLR & RCC_ETHPLLRDY) != 0U) {
+                s_clk_state = EthClockState::Gpio;
+                return 0;
+            }
+            if ((int32_t)(now - s_clk_deadline_ms) >= 0) {
+                pl_log(PL_LOG_WARN, "eth", "ETHPLL not ready (timeout), skip MAC/PHY bring-up");
+                s_clk_state = EthClockState::Error;
+                return -1;
+            }
+            return 0;
+        case EthClockState::Gpio:
+            /* ETH MAC 时钟在 AHB 总线（HBPCENR bit14）；MDI 为 PHY 专用模拟脚。 */
+            RCC->HBPCENR |= RCC_HBPeriph_ETH_MAC;
 
 #if (BOARD_ETH_LED_AF == 1)
-    /* 链路灯 LED0/LED1：默认映射 RM=0 是本板走线所在的 PE8/PE9（数据手册表
-       2-3-13）；RM=1 会改到 PD14/PD15（板上没接灯）。清 RM 并把两脚配成复用
-       推挽（CFGHR nibble=0xB）；CFGHR 复位默认 0x4=浮空输入，不配则灯不亮。 */
-    RCC->PB2PCENR |= RCC_PB2Periph_GPIOE | RCC_PB2Periph_AFIO;
-    AFIO->PCFR1 &= ~AFIO_PCFR1_ETHPHY_LED_REMAP;
-    (void)pl_gpio_config_af(PL_PORT_E, 8U, 0U);
-    (void)pl_gpio_config_af(PL_PORT_E, 9U, 0U);
+            /* 链路灯 LED0/LED1：默认映射 RM=0 是本板走线所在的 PE8/PE9（数据手册表
+               2-3-13）；RM=1 会改到 PD14/PD15（板上没接灯）。清 RM 并把两脚配成复用
+               推挽（CFGHR nibble=0xB）；CFGHR 复位默认 0x4=浮空输入，不配则灯不亮。 */
+            RCC->PB2PCENR |= RCC_PB2Periph_GPIOE | RCC_PB2Periph_AFIO;
+            AFIO->PCFR1 &= ~AFIO_PCFR1_ETHPHY_LED_REMAP;
+            (void)pl_gpio_config_af(PL_PORT_E, 8U, 0U);
+            (void)pl_gpio_config_af(PL_PORT_E, 9U, 0U);
 #endif
+            s_clk_state = EthClockState::Done;
+            return 1;
+        case EthClockState::Done:
+            return 1;
+        case EthClockState::Error:
+        default:
+            return -1;
+    }
+}
 
-    return ERR_OK;
+/* 阻塞版时钟使能：供 pl_eth_setup 的首次初始化使用。 */
+static err_t eth_clocks_on(void)
+{
+    int step = 0;
+
+    eth_clocks_begin();
+    while ((step = eth_clocks_step()) == 0) {
+        pl_delay_ms(1U);
+    }
+
+    return (step > 0) ? ERR_OK : ERR_IO;
 }
 
 static void desc_ring_init(void)
@@ -269,6 +332,14 @@ static void desc_ring_init(void)
     ETH->DMATDLAR = (uint32_t)&s_tx_desc[0];
     s_rx_cur = &s_rx_desc[0];
     s_tx_cur = &s_tx_desc[0];
+}
+
+/* MAC 地址：以太网字节序写入 MACA0H/L（EVT 布局）。 */
+static void eth_write_mac(void)
+{
+    ETH->MACA0HR = (uint32_t)(((uint32_t)s_mac[5] << 8) | (uint32_t)s_mac[4]);
+    ETH->MACA0LR = (uint32_t)((uint32_t)s_mac[0] | ((uint32_t)s_mac[1] << 8) |
+                              ((uint32_t)s_mac[2] << 16) | ((uint32_t)s_mac[3] << 24));
 }
 
 static void eth_hw_reset(void)
@@ -363,10 +434,7 @@ err_t pl_eth_setup(const pl_eth_cfg_t *cfg)
     }
     eth_hw_reset();
 
-    /* MAC 地址：以太网字节序写入 MACA0H/L（EVT 布局） */
-    ETH->MACA0HR = (uint32_t)(((uint32_t)s_mac[5] << 8) | (uint32_t)s_mac[4]);
-    ETH->MACA0LR = (uint32_t)((uint32_t)s_mac[0] | ((uint32_t)s_mac[1] << 8) |
-                              ((uint32_t)s_mac[2] << 16) | ((uint32_t)s_mac[3] << 24));
+    eth_write_mac();
 
     /* 内置 PHY 上电、软复位与自协商 */
     err = pl_eth_phy_init();
@@ -433,14 +501,29 @@ err_t pl_eth_stop(void)
     return ERR_OK;
 }
 
-/* HSE 停振恢复后重建网口：ETH PLL 在 HSE 失效期间失锁，PHY 无工作时钟，
-   MAC/DMA 状态也不可信。按「停 DMA → 重新 setup（时钟/软复位/PHY 上电自协商/
-   描述符环）→ 直接启动 DMA」重建；不等链路（链路由 pl_eth_poll_link 周期性发现，
-   无网线时也不会阻塞主循环 3s）。s_mac 在首次 setup 已保存，重启无需上层再给配置。 */
-err_t pl_eth_restart(void)
+/* 分段重建状态机：停 DMA → HSE/PLL → MAC 复位 → 描述符 → PHY → DMA。
+   每步只做一个硬件动作；PHY 自协商不在这里等待，链路由 pl_eth_poll_link()
+   随后发现。s_mac 在首次 setup 已保存，重启无需上层再给配置。 */
+enum class EthRestartState : uint8_t {
+    Idle = 0,
+    Clocks,
+    HwReset,
+    Desc,
+    Phy,
+    DmaStart,
+    Done,
+    Error,
+};
+
+static EthRestartState s_rs_state = EthRestartState::Idle;
+static err_t s_rs_err = ERR_OK;
+
+err_t pl_eth_restart_begin(void)
 {
-    pl_eth_cfg_t cfg = {0};
-    err_t err = ERR_OK;
+    if ((s_rs_state != EthRestartState::Idle) && (s_rs_state != EthRestartState::Done) &&
+        (s_rs_state != EthRestartState::Error)) {
+        return ERR_STATE;
+    }
 
     (void)pl_eth_stop();
     (void)pl_irq_disable_irq((uint16_t)ETH_IRQn);
@@ -451,19 +534,97 @@ err_t pl_eth_restart(void)
         s_link_cb(PL_ETH_LINK_DOWN);    /* 上层先把 netif 置 down，链路恢复后再 up */
     }
 
-    (void)memcpy(cfg.mac, s_mac, sizeof(s_mac));
+    s_rx_rbu_irq = false;
+    s_dma_fatal = false;
+    s_rx_progress = 0U;
+    s_rx_progress_last = 0U;
+    s_tx_stall_since = 0U;
+    s_rx_stall_since = 0U;
 
-    err = pl_eth_setup(&cfg);
+    eth_clocks_begin();
+    s_rs_err = ERR_OK;
+    s_rs_state = EthRestartState::Clocks;
+    return ERR_OK;
+}
+
+err_t pl_eth_restart_step(void)
+{
+    switch (s_rs_state) {
+        case EthRestartState::Idle:
+            return ERR_STATE;
+        case EthRestartState::Clocks: {
+            const int r = eth_clocks_step();
+
+            if (r == 0) {
+                return ERR_BUSY;
+            }
+            if (r < 0) {
+                s_rs_err = ERR_IO;
+                s_rs_state = EthRestartState::Error;
+                return s_rs_err;
+            }
+            s_rs_state = EthRestartState::HwReset;
+            return ERR_BUSY;
+        }
+        case EthRestartState::HwReset:
+            eth_hw_reset();
+            eth_write_mac();
+            s_rs_state = EthRestartState::Desc;
+            return ERR_BUSY;
+        case EthRestartState::Desc:
+            desc_ring_init();
+            ETH->DMABMR = ETH_DMABMR_USP | ETH_DMABMR_RDP_32BEAT | ETH_DMABMR_PBL_32BEAT;
+            s_setup_done = true;
+            pl_eth_phy_init_begin();
+            s_rs_state = EthRestartState::Phy;
+            return ERR_BUSY;
+        case EthRestartState::Phy: {
+            const int r = pl_eth_phy_init_step();
+
+            if (r == 0) {
+                return ERR_BUSY;
+            }
+            if (r < 0) {
+                s_rs_err = ERR_IO;
+                s_rs_state = EthRestartState::Error;
+                return s_rs_err;
+            }
+            s_rs_state = EthRestartState::DmaStart;
+            return ERR_BUSY;
+        }
+        case EthRestartState::DmaStart:
+            (void)dma_start();
+            s_started = true;
+            s_setup_done = true;
+            pl_log(PL_LOG_INFO, "eth", "mac/phy restart ok");
+            s_rs_state = EthRestartState::Done;
+            return ERR_OK;
+        case EthRestartState::Done:
+            return ERR_OK;
+        case EthRestartState::Error:
+        default:
+            return s_rs_err;
+    }
+}
+
+/* 阻塞版：保留给非 AO 调用方；AO 路径使用 begin/step 分段执行。 */
+err_t pl_eth_restart(void)
+{
+    err_t err = pl_eth_restart_begin();
+
     if (err != ERR_OK) {
-        pl_log(PL_LOG_ERR, "eth", "restart setup failed %d", (int)err);
         return err;
     }
 
-    (void)dma_start();
-    s_started = true;
-    pl_log(PL_LOG_INFO, "eth", "mac/phy restart ok");
+    while ((err = pl_eth_restart_step()) == ERR_BUSY) {
+        pl_delay_ms(1U);
+    }
 
-    return ERR_OK;
+    if (err != ERR_OK) {
+        pl_log(PL_LOG_ERR, "eth", "restart failed %d", (int)err);
+    }
+
+    return err;
 }
 
 err_t pl_eth_get_mac(uint8_t mac[6])

@@ -78,6 +78,22 @@ err_t pl_eth_stop(void);
  */
 err_t pl_eth_restart(void);
 
+/**
+ * @brief  分段重建网口：开始（停 DMA、关中断、置链路 down、保存 MAC）。
+ * @return ERR_OK / ERR_STATE（已有重建在进行）。
+ * @note   任务上下文；返回后由 pl_eth_restart_step() 推进，不阻塞。
+ */
+err_t pl_eth_restart_begin(void);
+
+/**
+ * @brief  分段重建网口：推进一步。
+ * @return ERR_BUSY=进行中；ERR_OK=完成（DMA 已启动）；其它=失败。
+ * @note   每次调用只做一个子步骤（HSE/PLL 等待、MAC 复位、PHY 上电/复位、
+ *         描述符、DMA 启动），单步 ≤10ms；不等待 PHY 自协商，链路随后由
+ *         pl_eth_poll_link() 发现。
+ */
+err_t pl_eth_restart_step(void);
+
 /** @brief 读回当前 MAC 地址。 */
 err_t pl_eth_get_mac(uint8_t mac[6]);
 

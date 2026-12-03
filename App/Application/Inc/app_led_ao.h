@@ -10,12 +10,13 @@
 
 #pragma once
 
+#include "ao_base.hpp"
 #include "qp_port.hpp"
 
 namespace app {
 
 /** @brief LedAO 单例（静态存储；首次调用必须在 QF::init 之后）。 */
-class LedAO final : public QP::QActive {
+class LedAO final : public AoBase {
 public:
     static LedAO &instance();
 

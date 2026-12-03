@@ -3,8 +3,8 @@
  * @brief   拨码模式选择的串口底层测试（临时模块；mode 2..6）
  *
  * 契约（改错静默致现场故障）：① mode 0/1 归 app_net_test，本模块只认 2..6，
- * 其余一律空闲并恢复 USART1 默认配置；② 只在 compat_task poll 上下文执行，
- * 除自适应波特率单次调用（≤1.5s 阻塞，IWDG 5s 与网络自愈阈值内）外全程非阻塞；
+ * 其余一律空闲并恢复 USART1 默认配置；② 由 TestAO 通过 set_mode 显式下发，
+ * 只在 TestAO 的 RTC 内执行；除自适应波特率单次测量外全程非阻塞；
  * ③ 测试要求日志走 RTT（PL_LOG_SINK==1），否则拒绝启动——避免测试帧与日志
  * 在 USART1 上互扰；④ 只做链路/底层测试，不应答业务帧。
  * 详见 docs/02_HAL_BSP接口设计.md §4.1
@@ -44,7 +44,22 @@
 void app_uart_test_init(void);
 
 /**
- * @brief  测试模块轮询：检测 mode 变化、执行回环/自适应波特率测试。
- * @note   compat_task 循环体内调用；非阻塞（自适应波特率单次 ≤1.5s 除外）。
+ * @brief  由 TestAO 显式设置串口测试模式（2..6）并切换测试。
+ * @note   TestAO RTC 内调用；非 2..6 模式恢复空闲与 USART1 默认配置。
+ */
+void app_uart_test_set_mode(uint8_t mode);
+
+/** @brief 停止串口测试并恢复 USART1 默认配置。 */
+void app_uart_test_stop(void);
+
+/**
+ * @brief  串口 RX 桥事件处理：从当前测试串口环取字节并做回环比对。
+ * @note   TestAO 收到 SIG_UART_RX 后调用；非阻塞。
+ */
+void app_uart_test_on_rx(void);
+
+/**
+ * @brief  测试模块轮询：执行回环发送/自适应波特率测量。
+ * @note   TestAO 10ms 节拍内调用；非阻塞（自适应波特率为 EXTI 测量状态机）。
  */
 void app_uart_test_poll(void);

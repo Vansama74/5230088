@@ -10,12 +10,13 @@
 
 #pragma once
 
+#include "ao_base.hpp"
 #include "qp_port.hpp"
 
 namespace app {
 
 /** @brief Supervisor 单例。 */
-class Supervisor final : public QP::QActive {
+class Supervisor final : public AoBase {
 public:
     static Supervisor &instance();
     static void start_ao();
@@ -25,10 +26,21 @@ private:
     Q_STATE_DECL(initial);
     Q_STATE_DECL(running);
 
+    /** @brief 非阻塞串口重同步：每个 10ms tick 重试一次，超时强制重建。 */
+    void uart_resync_step();
+
+    /** @brief 串口重同步完成后处理挂起的时钟事件（日志 + REBUILD_DUE）。 */
+    void process_clock_events();
+
     QP::QTimeEvt tick_;
     std::uint8_t mode_{0xFFU};
     std::uint32_t dip_ticks_{0U};
     std::uint32_t hb_ticks_{0U};
+    bool link_up_{true};
+    bool fault_{false};
+    bool uart_resync_active_{false};
+    std::uint32_t uart_resync_deadline_ms_{0U};
+    std::uint32_t pending_clk_events_{0U};
 };
 
 } // namespace app

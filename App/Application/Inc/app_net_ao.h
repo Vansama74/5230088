@@ -10,12 +10,14 @@
 
 #pragma once
 
+#include "ao_base.hpp"
+#include "qequeue.hpp"
 #include "qp_port.hpp"
 
 namespace app {
 
 /** @brief NetAO 单例。 */
-class NetAO final : public QP::QActive {
+class NetAO final : public AoBase {
 public:
     static NetAO &instance();
 
@@ -30,13 +32,32 @@ private:
     /** @brief ETH ISR 回调：只投 SIG_RX_READY。 */
     static void eth_rx_isr(void *ctx);
 
-    /** @brief 阻塞式重建（重启期间停表，恢复后重装）；已知 RTC 债务。 */
-    static void restart_network();
+    Q_STATE_DECL(waiting_link);
+    Q_STATE_DECL(restarting);
+
+    /** @brief 发布 LINK_UP/DOWN 给 Supervisor 与 Diag。 */
+    void publish_link(bool up, bool via_selfheal);
+
+    /** @brief 发布 HEALTH_FAULT 给 Supervisor 与 Diag。 */
+    void publish_health(std::uint8_t fault, std::uint32_t count);
+
+    /** @brief 10ms 节拍内的公共收包/测试/心跳。 */
+    void tick_services();
+
+    /** @brief 进入分段重启（begin + 由 NET_TICK 推进）。 */
+    void begin_restart();
 
     QP::QTimeEvt tick_;          /**< 10ms 协议节拍 */
     QP::QTimeEvt link_;          /**< 1s 链路轮询 */
+    QP::QEQueue defer_q_;        /**< RESTARTING 期间延迟命令（QDEFER/QRECALL） */
     std::uint32_t hb_ticks_{0U};
     std::uint32_t down_since_ms_{0U};
+    bool link_up_{false};
+    bool via_selfheal_{false};
+    bool restart_begun_{false};
+    std::uint32_t restart_backoff_ms_{5000U};
+    std::uint32_t restart_due_ms_{0U};
+    std::uint32_t restart_count_{0U};
 };
 
 } // namespace app

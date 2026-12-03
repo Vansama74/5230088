@@ -18,11 +18,10 @@ constexpr std::uint32_t k_tick_ms = 100U;
 constexpr std::uint32_t k_hb_ticks = 10U; /* 10 × 100ms = 1s */
 
 QP::QEvtPtr l_queue[16U];
-StackType_t l_stack[256U];
 } // namespace
 
 LedAO::LedAO()
-    : QP::QActive(Q_STATE_CAST(&LedAO::initial)), tick_(this, ao_evt::SIG_TIMEOUT, 0U)
+    : AoBase(Q_STATE_CAST(&LedAO::initial), ao_evt::AoId::Led), tick_(this, ao_evt::SIG_TIMEOUT, 0U)
 {
 }
 
@@ -36,8 +35,9 @@ LedAO &LedAO::instance()
 
 void LedAO::start_ao()
 {
-    instance().start(static_cast<QP::QPrioSpec>(4U), l_queue, 16U, l_stack,
-                     static_cast<std::uint_fast16_t>(sizeof(l_stack)));
+    /* QK：单栈内核，栈参数必须为空（QK 在 start 内断言 stkSto==nullptr） */
+    instance().start(static_cast<QP::QPrioSpec>(4U), l_queue, 16U, nullptr, 0U);
+    ao::stats::set_queue_len(ao_evt::AoId::Led, 16U);
 }
 
 Q_STATE_DEF(LedAO, initial)
@@ -71,12 +71,11 @@ Q_STATE_DEF(LedAO, running)
 
             if (++hb_ticks_ >= k_hb_ticks) {
                 hb_ticks_ = 0U;
-                auto *hb = Q_NEW(ao_evt::EvtHeartbeat, ao_evt::SIG_HEARTBEAT);
+                auto *hb = ao::new_evt<ao_evt::EvtHeartbeat>(ao_evt::SIG_HEARTBEAT);
                 if (hb != nullptr) {
                     hb->src = static_cast<std::uint8_t>(ao_evt::AoId::Led);
-                    if (!DiagAO::instance().postx_(hb, 1U, nullptr)) {
-                        QP::QF::gc(hb);
-                    }
+                    hb->stack_free_words = 0U; /* QK 单栈：水位由 Diag 统一观测 */
+                    (void)ao::post(ao_evt::AoId::Led, ao_evt::AoId::Diag, DiagAO::instance(), hb);
                 }
             }
             return Q_RET_HANDLED;

@@ -5,7 +5,8 @@
  * 契约（改错静默致现场故障）：① 发送非阻塞、整段入环或拒绝，不部分入队；
  * ② 回调在 ISR 上下文，只允许写 GPIO/投事件；③ 本层不调用日志；
  * ④ USART7 必须 remap、USART8 半双工必须先注册 dir_cb；
- * ⑤ 自适应波特率任务上下文阻塞 ≤timeout_ms，结束重配并清环。
+ * ⑤ 自适应波特率提供非阻塞 begin/poll/abort（EXTI 边沿测量），AO RTC 内只轮询；
+ *    旧阻塞版 autobaud 仅保留给非 AO 调用方。
  * 详见 docs/10_AO架构接口设计.md §3.1、docs/02_HAL_BSP接口设计.md §4.1
  */
 
@@ -66,6 +67,16 @@ public:
     err_t set_baud(std::uint32_t baud);
     std::uint32_t baud() const;
     err_t autobaud(std::uint32_t *baud_out, std::uint32_t timeout_ms);
+
+    /** @brief 非阻塞自适应波特率：启动 EXTI 边沿测量（仅 USART1）。 */
+    err_t autobaud_begin(std::uint32_t timeout_ms);
+
+    /** @brief 非阻塞自适应波特率：轮询结果；ERR_BUSY=测量中。 */
+    err_t autobaud_poll(std::uint32_t *baud_out);
+
+    /** @brief 取消测量并恢复 RXNE 中断。 */
+    void autobaud_abort();
+
     err_t stop();
 
     /** @brief 中断入口（由 C 链接 ISR 转发）。 */

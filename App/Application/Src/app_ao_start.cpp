@@ -9,6 +9,7 @@
 
 #include "app_ao_start.h"
 
+#include "ao_stats.hpp"
 #include "app_diag_ao.h"
 #include "app_led_ao.h"
 #include "app_net_ao.h"
@@ -16,15 +17,22 @@
 #include "app_test_ao.h"
 #include "initcall.h"
 
+/* Q_onError 桥：AO 全部启动后才允许向 DiagAO 投递断言事件。 */
+extern "C" {
+volatile bool app_ao_ready = false;
+}
+
 namespace {
 
 void ao_boot()
 {
+    ao::stats::init();
     app::LedAO::start_ao();
     app::Supervisor::start_ao();
     app::NetAO::start_ao();
     app::TestAO::start_ao();
     app::DiagAO::start_ao();
+    app_ao_ready = true;
 }
 
 sw_app_initcall(ao_boot);

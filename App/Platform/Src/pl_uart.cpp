@@ -163,6 +163,29 @@ err_t pl_uart_autobaud(pl_uart_handle_t h, uint32_t *baud_out, uint32_t timeout_
     return (u == nullptr) ? ERR_PARAM : u->autobaud(baud_out, timeout_ms);
 }
 
+err_t pl_uart_autobaud_begin(pl_uart_handle_t h, uint32_t timeout_ms)
+{
+    hal::UsartBase *u = to_base(h);
+
+    return (u == nullptr) ? ERR_PARAM : u->autobaud_begin(timeout_ms);
+}
+
+err_t pl_uart_autobaud_poll(pl_uart_handle_t h, uint32_t *baud_out)
+{
+    hal::UsartBase *u = to_base(h);
+
+    return (u == nullptr) ? ERR_PARAM : u->autobaud_poll(baud_out);
+}
+
+void pl_uart_autobaud_abort(pl_uart_handle_t h)
+{
+    hal::UsartBase *u = to_base(h);
+
+    if (u != nullptr) {
+        u->autobaud_abort();
+    }
+}
+
 err_t pl_uart_stop(pl_uart_handle_t h)
 {
     hal::UsartBase *u = to_base(h);

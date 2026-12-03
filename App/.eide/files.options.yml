@@ -4,8 +4,6 @@
 # 语法见 docs/04_构建与环境.md §1.6。
 # ThirdParty 第三方源码按工程规范（docs/03 §11）以 -w 单独编译，不参与工程告警统计：
 #  - LwIP 源码（ThirdParty/LwIP/**）；
-#  - FreeRTOS 内核/port/CMSIS-RTOS V2 包装（ThirdParty/FreeRTOS/**，含我们适配过的
-#    cmsis_os2.c/cmsis_compiler.h：上游代码不按工程告警标准整改，适配以最小改动为准）；
 # 工程自研代码保持 -Wall -Wextra -Werror 零告警。
 # 注意：virtualPathFiles 的 key 必须带 <virtual_root>/ 前缀（EIDE 3.27 的
 # 虚拟路径匹配规则），否则规则不会命中；不带 -w 时 LwIP 会在
@@ -16,11 +14,9 @@ options:
         files: {}
         virtualPathFiles:
             "<virtual_root>/ThirdParty/LwIP/**": "-w"
-            "<virtual_root>/ThirdParty/FreeRTOS/**": "-w"
             "<virtual_root>/ThirdParty/QP/**": "-w"
     app_debug:
         files: {}
         virtualPathFiles:
             "<virtual_root>/ThirdParty/LwIP/**": "-w"
-            "<virtual_root>/ThirdParty/FreeRTOS/**": "-w"
             "<virtual_root>/ThirdParty/QP/**": "-w"

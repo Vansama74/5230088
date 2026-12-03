@@ -17,6 +17,7 @@
 #include "hal_irq.hpp"
 #include "hal_tick.hpp"
 #include "initcall.h"
+#include "pl_irq.h"
 
 #if ((BOARD_UART_TX_RING & (BOARD_UART_TX_RING - 1U)) != 0U) || (BOARD_UART_TX_RING > 32768U)
 #error "BOARD_UART_TX_RING must be a power of two, <= 32768"
@@ -33,6 +34,45 @@ constexpr std::uint32_t k_rx_mask = BOARD_UART_RX_RING - 1U;
 constexpr std::uint32_t k_brr_max = 0xFFFFU;
 constexpr std::uint32_t k_autobaud_max_iv = 64U;
 constexpr std::uint32_t k_autobaud_min_cycles = 200U;
+
+/* 非阻塞自适应波特率：USART1 RX=PA10 走 EXTI10 双沿，ISR 记录 mcycle 间隔。 */
+volatile bool s_ab_active = false;
+volatile bool s_ab_first = true;
+volatile std::uint32_t s_ab_count = 0U;
+volatile std::uint32_t s_ab_last_cy = 0U;
+volatile std::uint32_t s_ab_iv[k_autobaud_max_iv];
+std::uint32_t s_ab_start_cy = 0U;
+std::uint32_t s_ab_timeout_cy = 0U;
+std::uint32_t s_ab_pclk = 0U;
+
+inline std::uint32_t read_mcycle()
+{
+    std::uint32_t v = 0U;
+
+    __asm__ volatile("csrr %0, mcycle" : "=r"(v));
+    return v;
+}
+
+void ab_exti_enable()
+{
+    RCC->PB2PCENR |= RCC_PB2Periph_AFIO;
+    AFIO->EXTICR[2] = (AFIO->EXTICR[2] & ~AFIO_EXTICR3_EXTI10) | AFIO_EXTICR3_EXTI10_PA;
+    EXTI->INTFR = EXTI_INTENR_MR10;
+    EXTI->RTENR |= EXTI_RTENR_TR10;
+    EXTI->FTENR |= EXTI_FTENR_TR10;
+    EXTI->INTENR |= EXTI_INTENR_MR10;
+    (void)pl_irq_set_priority(static_cast<std::uint16_t>(EXTI15_10_IRQn), PL_IRQ_PRIO_UART_RX);
+    (void)pl_irq_enable_irq(static_cast<std::uint16_t>(EXTI15_10_IRQn));
+}
+
+void ab_exti_disable()
+{
+    EXTI->INTENR &= ~EXTI_INTENR_MR10;
+    EXTI->RTENR &= ~EXTI_RTENR_TR10;
+    EXTI->FTENR &= ~EXTI_FTENR_TR10;
+    EXTI->INTFR = EXTI_INTENR_MR10;
+    (void)pl_irq_disable_irq(static_cast<std::uint16_t>(EXTI15_10_IRQn));
+}
 
 /* GPIO 端口表：测量循环直接读 INDR，避免 -O0 下函数调用开销 */
 GPIO_TypeDef *const k_gpio_port[5] = {GPIOA, GPIOB, GPIOC, GPIOD, GPIOE};
@@ -511,6 +551,139 @@ err_t UsartBase::autobaud(std::uint32_t *baud_out, std::uint32_t timeout_ms)
     return ERR_OK;
 }
 
+err_t UsartBase::autobaud_begin(std::uint32_t timeout_ms)
+{
+    if (!initialized_) {
+        return ERR_PARAM;
+    }
+    if (id_ != 1U) {
+        return ERR_UNSUPPORTED;
+    }
+    if ((tx_count() != 0U) || tx_active_) {
+        return ERR_BUSY;
+    }
+    if (timeout_ms == 0U) {
+        return ERR_PARAM;
+    }
+    if (s_ab_active) {
+        autobaud_abort();
+    }
+
+    s_ab_pclk = Clock::hclk_hz();
+    if (s_ab_pclk == 0U) {
+        return ERR_STATE;
+    }
+    s_ab_timeout_cy = static_cast<std::uint32_t>(
+        (static_cast<std::uint64_t>(s_ab_pclk) * timeout_ms) / 1000U);
+    s_ab_start_cy = read_mcycle();
+    s_ab_last_cy = 0U;
+    s_ab_count = 0U;
+    s_ab_first = true;
+
+    reg_->CTLR1 &= static_cast<std::uint16_t>(~USART_CTLR1_RXNEIE);
+    (void)rx_flush();
+
+    s_ab_active = true;
+    ab_exti_enable();
+    return ERR_OK;
+}
+
+err_t UsartBase::autobaud_poll(std::uint32_t *baud_out)
+{
+    std::uint32_t iv[k_autobaud_max_iv];
+    std::uint32_t n = 0U;
+    std::uint32_t i = 0U;
+    std::uint32_t min_cy = 0U;
+    std::uint32_t near_count = 0U;
+    std::uint32_t baud_now = 0U;
+    UsartCfg cfg{};
+    err_t err = ERR_OK;
+
+    if (!s_ab_active) {
+        return ERR_STATE;
+    }
+
+    const std::uint32_t now = read_mcycle();
+
+    if ((now - s_ab_start_cy) >= s_ab_timeout_cy) {
+        autobaud_abort();
+        return ERR_TIMEOUT;
+    }
+
+    n = s_ab_count;
+    if (n < 4U) {
+        return ERR_BUSY;
+    }
+    /* 64 个边沿或静默 2ms 即视为一次完整 0x55 串 */
+    if ((n < k_autobaud_max_iv) && ((now - s_ab_last_cy) < (s_ab_pclk / 500U))) {
+        return ERR_BUSY;
+    }
+
+    for (i = 0U; i < n; i++) {
+        iv[i] = s_ab_iv[i];
+    }
+    for (i = 1U; i < n; i++) {
+        const std::uint32_t key = iv[i];
+        std::uint32_t j = i;
+
+        while ((j > 0U) && (iv[j - 1U] > key)) {
+            iv[j] = iv[j - 1U];
+            j--;
+        }
+        iv[j] = key;
+    }
+
+    min_cy = iv[n / 2U];
+    for (i = 0U; i < n; i++) {
+        if ((iv[i] >= ((min_cy * 3U) / 4U)) && (iv[i] <= ((min_cy * 5U) / 4U))) {
+            near_count++;
+        }
+    }
+    if (near_count < (n / 3U)) {
+        autobaud_abort();
+        return ERR_IO;
+    }
+    if ((min_cy > k_brr_max) || (min_cy < k_autobaud_min_cycles)) {
+        autobaud_abort();
+        return ERR_PARAM;
+    }
+
+    baud_now = s_ab_pclk / min_cy;
+    cfg.baud = baud_now;
+    cfg.data_bits = data_bits_;
+    cfg.parity = parity_;
+    cfg.stop_bits = stop_bits_;
+    cfg.remap = needs_remap_;
+    cfg.half_duplex = half_duplex_;
+
+    err = setup(cfg);
+    if (err != ERR_OK) {
+        autobaud_abort();
+        return err;
+    }
+
+    (void)rx_flush();
+    if (baud_out != nullptr) {
+        *baud_out = baud_now;
+    }
+
+    ab_exti_disable();
+    s_ab_active = false;
+    reg_->CTLR1 |= USART_CTLR1_RXNEIE;
+    return ERR_OK;
+}
+
+void UsartBase::autobaud_abort()
+{
+    if (s_ab_active) {
+        ab_exti_disable();
+        s_ab_active = false;
+    }
+    if (initialized_) {
+        reg_->CTLR1 |= USART_CTLR1_RXNEIE;
+    }
+}
+
 err_t UsartBase::stop()
 {
     if (!initialized_) {
@@ -576,6 +749,32 @@ void UsartBase::isr()
 
 hw_pl_initcall(usart1_initcall);
 
+/* EXTI10 双沿：只记录 mcycle 间隔，不做业务。
+   注意：除清 EXTI_INTFR 外必须清 PFIC 挂起位（NVIC_ClearPendingIRQ）——
+   WCH 手册要求 ISR 内同时清除两者，否则挂起残留会导致 ISR 重复进入
+   （实测：高频软件中断环境下 EXTI 出现 0.6µs 间隔的幻影重入风暴）。 */
+void exti10_isr()
+{
+    NVIC_ClearPendingIRQ(EXTI15_10_IRQn);
+
+    if ((EXTI->INTFR & EXTI_INTENR_MR10) != 0U) {
+        EXTI->INTFR = EXTI_INTENR_MR10;
+        if (s_ab_active) {
+            const std::uint32_t cy = read_mcycle();
+
+            if (s_ab_first) {
+                s_ab_first = false;
+                s_ab_last_cy = cy;
+            }
+            else if (s_ab_count < k_autobaud_max_iv) {
+                s_ab_iv[s_ab_count] = cy - s_ab_last_cy;
+                s_ab_count = s_ab_count + 1U;
+                s_ab_last_cy = cy;
+            }
+        }
+    }
+}
+
 } // namespace hal
 
 /* 四路中断向量（startup C 的向量表引用）：C 链接入口，转发到对应实例 */
@@ -583,6 +782,7 @@ extern "C" void USART1_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-
 extern "C" void USART3_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
 extern "C" void USART7_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
 extern "C" void USART8_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void EXTI15_10_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
 
 extern "C" void USART1_IRQHandler(void)
 {
@@ -602,4 +802,9 @@ extern "C" void USART7_IRQHandler(void)
 extern "C" void USART8_IRQHandler(void)
 {
     hal::Usart<8>::instance().isr();
+}
+
+extern "C" void EXTI15_10_IRQHandler(void)
+{
+    hal::exti10_isr();
 }
