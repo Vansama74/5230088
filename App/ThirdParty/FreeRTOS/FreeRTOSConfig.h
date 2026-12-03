@@ -65,7 +65,7 @@ extern uint32_t SystemCoreClock;
 /* 56 优先级超过位图选优上限（32），必须用通用链表选优（portmacro.h 校验） */
 #define configUSE_PORT_OPTIMISED_TASK_SELECTION 0
 #define configSUPPORT_STATIC_ALLOCATION  1
-#define configSUPPORT_DYNAMIC_ALLOCATION 1
+#define configSUPPORT_DYNAMIC_ALLOCATION 0
 #define configUSE_TASK_NOTIFICATIONS     1
 #define configCHECK_FOR_STACK_OVERFLOW   2
 #define configRECORD_STACK_HIGH_ADDRESS  1

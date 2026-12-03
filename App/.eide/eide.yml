@@ -112,7 +112,6 @@ virtualFolder:
               files:
                 - path: ThirdParty/FreeRTOS/portable/GCC/RISC-V/port.c
                 - path: ThirdParty/FreeRTOS/portable/GCC/RISC-V/portASM.S
-                - path: ThirdParty/FreeRTOS/portable/MemMang/heap_4.c
               folders: []
         - name: LwIP
           files: []
