@@ -1005,7 +1005,7 @@ err_t dev_spi_set_hz(uint8_t bus, uint32_t hz);
 |---|---|
 | 职责 | 内置 MAC + 10M/100M PHY 初始化、DMA 描述符环、收发、链路状态 |
 | 头文件 | `Platform/Inc/pl_eth.h` |
-| 初始化 | `void pl_eth_init(void)`，注册于 `.hw_initcall.1`（仅 recovery / app）；MAC 地址由 `pl_eth_setup()` 配置，描述符数量取 `pl_eth.h` 的 `PL_ETH_RX_DESC_COUNT`/`PL_ETH_TX_DESC_COUNT`（2026-11-09 批量收发调优后经 RAM 缩减复测：RX 16 / TX 4，`pl_eth_cfg_t` 不含描述符字段）。`board_config.h` 的 `BOARD_ETH_RX_DESC_COUNT`/`BOARD_ETH_TX_DESC_COUNT`（8/4）降为**板级最小预留**，`pl_eth.c` 用编译期断言保证 BOARD ≤ PL；环深属驱动批量策略，只改 `pl_eth.h`（App/Recovery 同步），不牵动 Config 层与 boot |
+| 初始化 | `void pl_eth_init(void)`，注册于 `.hw_initcall.1`（仅 recovery / app）；MAC 地址由 `pl_eth_setup()` 配置，描述符数量取 `pl_eth.h` 的 `PL_ETH_RX_DESC_COUNT`/`PL_ETH_TX_DESC_COUNT`（2026-11-09 批量收发调优后经 RAM 缩减复测：RX 16 / TX 4；2026-12-02 风暴加固改为 RX 32 / TX 4，`pl_eth_cfg_t` 不含描述符字段）。`board_config.h` 的 `BOARD_ETH_RX_DESC_COUNT`/`BOARD_ETH_TX_DESC_COUNT`（8/4）降为**板级最小预留**，`pl_eth.c` 用编译期断言保证 BOARD ≤ PL；环深属驱动批量策略，只改 `pl_eth.h`（App/Recovery 同步），不牵动 Config 层与 boot |
 | 中断/DMA | RX/TX DMA 描述符环 + ETH 全局中断；ISR 仅清 DMA 标志，帧由主循环 `pl_eth_receive()` 轮询取走（NO_SYS 轮询模式，无信号量） |
 
 ```c
@@ -1017,7 +1017,7 @@ typedef enum {
 
 typedef struct {
     uint8_t mac[6];          /* MAC 地址，先导字节在前 */
-} pl_eth_cfg_t;              /* 描述符数量由 pl_eth.h 固定（PL_ETH_RX_DESC_COUNT=16 / TX=4） */
+} pl_eth_cfg_t;              /* 描述符数量由 pl_eth.h 固定（PL_ETH_RX_DESC_COUNT=32 / TX=4） */
 
 typedef void (*pl_eth_link_cb_t)(pl_eth_link_t link);
 typedef void (*pl_eth_rx_cb_t)(void *ctx);
@@ -1039,7 +1039,17 @@ int32_t  pl_eth_receive(void *buf, uint16_t *len);                /* 返回帧�
 uint32_t pl_eth_rx_pending(void);
 err_t    pl_eth_set_rx_cb(pl_eth_rx_cb_t cb, void *ctx);
 void     pl_eth_poll_link(void);                                  /* 轮询链路状态，变化时更新缓存并回调 */
+pl_eth_health_t pl_eth_health_poll(void);                         /* 1s：RX/TX 停滞、PHY SMI、DMA 致命 */
 ```
+
+**健康监测与热自愈（2026-12-02）**：`pl_eth_health_poll()` 在任务上下文 1s 调用，返回
+`RX_STALL`（RBU + RX 无进展 3s）、`TX_STALL`（TX 描述符全占满 2s）、`PHY`（SMI 连续
+3 次 0xFFFF）或 `DMA_FATAL`（FBES/EBS/RPSS/TPSS）。`dev_eth_poll_link()` 把非 OK 交给
+`dev_eth_selfheal()` → `dev_eth_restart()`，**只热重启 MAC/PHY/描述符与 netif，不重启
+系统**；退避 5s→10s→…→60s，日志 `E[eth] selfheal <原因> #N`。普通 link down/up 不算
+损坏，由链路状态机恢复。实测：OpenOCD 清 `DMAOMR.ST/SR` 模拟损坏 → `E[eth] selfheal
+dma-fatal #1` → `mac/phy restart ok` → `link up 100M full`，ping 10/10；87k pps 单播
+UDP 风暴期间 ping 50/50、0% 丢包，未误触发。
 
 **MAC 初始化顺序**（步骤 1–5 由 `pl_eth_setup()` 执行，步骤 6–7 由 `pl_eth_start()` 执行）
 
@@ -1084,12 +1094,12 @@ void     pl_eth_poll_link(void);                                  /* 轮询链�
 
 | 项 | 取值 | 说明 |
 |---|---|---|
-| RX 描述符数 | 16（`PL_ETH_RX_DESC_COUNT`） | 每个指向 1536B 缓冲；批量取帧一轮最多抽干 16 帧（16×1460B ≈ 187 Mbps 载荷），并吸收一个 1ms 轮询周期内的线速突发（100M ≈ 8.75 帧/ms）。2026-11-09 峰值实测 RX pending 到 16；缩到 12 时 UDP 回显 35.75→33.51 Mbps（-6.3%），故保持 16 |
+| RX 描述符数 | 32（`PL_ETH_RX_DESC_COUNT`） | 每个指向 1536B 缓冲；批量取帧一轮最多抽干 32 帧，并吸收约 2ms 的 100M 线速突发（≈8.75 帧/ms）。2026-11-09 在 16 环下实测 UDP 回显；2026-12-02 风暴实测（73k→88k pps 单播 UDP）控制流量仍有 4%→6% 丢失，扩到 32 环并配合 `PBUF_POOL_SIZE=16` 降低突发丢弃（RAM +24KB 描述符缓冲） |
 | TX 描述符数 | 4（`PL_ETH_TX_DESC_COUNT`，2026-11-09 RAM 缩减由 16 降为 4） | 每个指向 1536B 缓冲；`pl_eth_transmit()` 连续调用依次占用连续空闲描述符。六场景峰值实测 TX 在途 ≤2（DMA 排空快于 CPU 提交），取 4 = 峰值×2；16→4 省 18 432B，全部场景 `tx busy=0`、吞吐不变 |
 | 描述符位置 | `.bss`，4 字节对齐 | 不得放 Flash；本芯片无 CCM |
 | 缓冲位置 | `.bss`，4 字节对齐 | 同上 |
 | 所有权切换 | 描述符 `own` 位 = `Status[31]`：**1 = DMA 所有，0 = CPU 所有**；RX 归还写 `Status = OWN`，TX 提交置 `FS|LS` 后置 `OWN`，随后清 `DMASR.TBUS` 并写 `DMATPDR=0` 唤醒发送轮询（官方 `ETH_TxPktChainMode` 惯例，已按 WCH EVT `ch32v4x7_eth.h` 确认） |
-| 帧长 | 64..1518B（线上） | 超短帧丢弃，超长帧截断并计数。**APCS=0（对齐官方）时 DMA 交付帧长含 4 字节 FCS**，`pl_eth_receive()` 统一减 4 后交上层；RX 环耗尽（RBUS）时按官方 `ETH_RxPkt_ChainMode` 惯例清 `DMASR.RBUS` 并写 `DMARPDR=0` 恢复接收 |
+| 帧长 | 64..1518B（线上） | 超短帧丢弃，超长帧截断并计数。**APCS=0（对齐官方）时 DMA 交付帧长含 4 字节 FCS**，`pl_eth_receive()` 统一减 4 后交上层；RX 环耗尽（RBUS）时在**归还描述符之后**按官方 `ETH_RxPkt_ChainMode` 惯例清 `DMASR.RBUS` 并写 `DMARPDR=0` 恢复接收（2026-12-02 修正：原实现放在“无完成帧”分支，实际走不到） |
 
 **中断**
 
@@ -1178,8 +1188,8 @@ TX: LwIP → netif->linkoutput → low_level_output（单 pbuf 直通；仅链�
 - pbuf 池不足：`pl_net_adapt_input()` 把帧取走丢弃并累加计数，满 1/512 条打 `W[net] rx drop N`，
   不占着描述符堵死后续重传。
 - 参数（`App/ThirdParty/LwIP/lwipopts.h`，Recovery 不编 TCP/UDP，保持自身 ICMP-only 配置）：
-  `MEM_SIZE=28KB`、`PBUF_POOL_SIZE=8`、`MEMP_NUM_PBUF=4`、`MEMP_NUM_TCP_PCB=12`、
-  `MEMP_NUM_TCP_SEG=32`、`MEMP_NUM_SYS_TIMEOUT=6`、`TCP_MSS=1460`、`TCP_WND=8×MSS`、
+  `MEM_SIZE=32KB`、`PBUF_POOL_SIZE=16`、`ARP_TABLE_SIZE=8`、`MEMP_NUM_PBUF=4`、
+  `MEMP_NUM_TCP_PCB=12`、`MEMP_NUM_TCP_SEG=32`、`MEMP_NUM_SYS_TIMEOUT=8`、`TCP_MSS=1460`、`TCP_WND=8×MSS`、
   `TCP_SND_BUF=16×MSS`、`TCP_SND_QUEUELEN=32`（满足 lwIP 规则 `QUEUELEN ≥ 2×SND_BUF/MSS`）。
   定档依据见下方「RAM 安全缩减」。
 - 实测（100M 全双工，详见 §6.4 与报告）：TCP 发送 11.7→31.1 Mbps、TCP 回显 11.5→27.6 Mbps、
@@ -1208,6 +1218,13 @@ TX: LwIP → netif->linkoutput → low_level_output（单 pbuf 直通；仅链�
   `PL_ETH_RX_DESC_COUNT=12` 实测 UDP 回显 35.75→33.51 Mbps（-6.3%，超 ±3% 门限）→ 回退 16。
 - 结果：lwIP 61 250→44 226 B、ETH DMA 49 694→31 070 B；App RAM 131 488→95 840 B
   （64.20%→46.80%，省 35 648 B）。全部场景与 ping 复测无劣化、`rx drop`/`tx busy` 保持 0。
+
+**2026-12-02 风暴加固（App；上表为 2026-11-09 历史定档）**
+
+- 配置：RX 环 16→32、`PBUF_POOL_SIZE` 8→16、`ARP_TABLE_SIZE` 4→8、`MEMP_NUM_SYS_TIMEOUT` 6→8、`MEM_SIZE` 28→32KB；RBU 恢复移到归还描述符之后；runt 帧改按 `ERR_IO` 继续批量；新增 `rx rbu/error/runt`、`tx busy` 计数（`W[eth]` 1/512 抽样）。
+- 构建：APP 102 768 B / 256 KB（39.20%），RAM 137 328 B / 200 KB（67.05%）。
+- 实测：正常 500 ping 0% 丢包、TCP 计数 10 s 0 丢包；87.8k pps 单播 UDP 5 s，风暴期间 ping 47/50（6% 丢包），结束后 0%；控制面约 94% 通过，未出现永久 RX 停摆。瓶颈仍是 `pl_net_poll` 32 帧/ms 与 `-O0` CPU，扩环/扩池不能改变这个上限。
+- 未做：广播/ARP/SYN/ICMP 风暴限速、TCP backlog/PCB 策略、`LWIP_NOASSERT=0` 的断言死循环（等 IWDG）留待量产口径处理。
 
 **使用约束**
 
@@ -1242,7 +1259,7 @@ void  dev_eth_poll_link(void);                     /* 任务上下文，1s 周�
 
 1. MAC 地址优先级：`dev_param.mac` 非全 0 → 使用之；否则 UID 派生。
 2. 派生规则：`mac[0] = (uid[0] & 0xFC) | 0x02`，`mac[1..5] = uid[1..5]`，保证本地管理位为 1、组播位为 0。
-3. `dev_eth_poll_link()` 只在任务上下文调用；链路变化时更新 netif 状态并记录日志。
+3. `dev_eth_poll_link()` 只在任务上下文调用；链路变化时更新 netif 状态并记录日志；每 1s 同时执行 `pl_eth_health_poll()`，检测到 RX/TX 停滞、PHY SMI 失效或 DMA 致命时调用内部 `dev_eth_selfheal()` 热重启（见 §6.1），不重启系统。
 4. `dev_param` **尚未落地**：当前 `dev_eth_init()` 一律用 UID 派生（代码内 `TODO(next)` 标注）；dev_param 落地后需先 `dev_param_load()`，`mac` 非全 0 才用，参数无效时回退 UID 派生。
 5. 启动 bring-up 失败降级（裁决 8+14，**已实施** 2026-11-04）：`dev_eth_start()` 返回非 `ERR_OK`——**含 `ERR_TIMEOUT`**（裁决 14：3s 内未插线计入 bring-up 失败，`dev_eth_start()` 不再吞掉 `ERR_TIMEOUT` 而是原样返回；netif 由重建路径 `dev_eth_restart()` 补建）——时，Application 侧在失败分支调用一次 `app_eth_rebuild()`（自愈钩子），自动复用 `s_eth_rebuild_pending` 的「5s 非阻塞无限重试」机制；不照搬 3833024 的「挂死 + 看门狗整机重启」式做法。重建触发条件清单见 docs/01 §9.1。
 
