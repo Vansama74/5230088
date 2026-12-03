@@ -10,7 +10,7 @@
  *   - 校验和：软件计算（CHECKSUM_GEN_* 全开）。CH32 以太网 MAC 有硬件校验和
  *     特性（CHKSUM_CR + 描述符 CIC 位），EVT 例程默认关闭（HARDWARE_CHECKSUM_CONFIG=0），
  *     本轮与 EVT 一致，留待后续实测硬件卸载路径。
- *   - 内存：全部静态，位于 .bss。MEM_SIZE=8KB、PBUF_POOL 8×1536B、ARP 4 条，
+ *   - 内存：全部静态，位于 .bss。MEM_SIZE=8KB、PBUF_POOL 16×1536B、ARP 8 条，
  *     栈 4KB 由链接脚本保证，本层不占堆。
  *
  * 版本说明：LWIP_DEBUG/LWIP_NOASSERT 在 2.2.x 移入 lwip/debug.h（#ifdef 判定，
@@ -82,11 +82,11 @@
 #define MEMP_NUM_NETBUF                 0
 #define MEMP_NUM_NETCONN                0
 #define MEMP_NUM_SYS_TIMEOUT            8
-#define PBUF_POOL_SIZE                  8
+#define PBUF_POOL_SIZE                  16
 #define PBUF_POOL_BUFSIZE               1536
 
 /* ARP 表：最小 4 条足够 ping 单台主机 */
-#define ARP_TABLE_SIZE                  4
+#define ARP_TABLE_SIZE                  8
 #define ARP_QUEUEING                    0
 
 /* ------------------------------ 调试与统计 ------------------------------ */

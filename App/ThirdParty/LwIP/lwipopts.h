@@ -68,10 +68,9 @@
 /* ------------------------------ 内存 ------------------------------ */
 #define MEM_ALIGNMENT                   4
 /* MEM_SIZE：TCP 发送 pbuf（PBUF_RAM）与 ARP/控制块的堆。2026-11-09 六场景
-   峰值实测：TCP 发送洪泛 22 000 B 为最高（16×MSS 发送缓冲在途），其余场景
-   ≤20 712 B；按峰值 +25% 取整定 28KB（含 6.6KB 余量）。再缩到 24KB 会低于
-   25% 余量线。 */
-#define MEM_SIZE                        (28 * 1024)
+   峰值实测：TCP 发送洪泛 22 000 B 为最高（16×MSS 发送缓冲在途）；2026-12-02
+   风暴加固把 28→32KB，给峰值留约 10KB 余量并覆盖 ARP/ICMP 控制帧。 */
+#define MEM_SIZE                        (32 * 1024)
 #define MEM_LIBC_MALLOC                 0
 #define MEM_USE_POOLS                   0
 #define MEMP_OVERFLOW_CHECK             0
@@ -92,12 +91,12 @@
 #define MEMP_NUM_NETBUF                 0
 #define MEMP_NUM_NETCONN                0
 /* MEMP_NUM_SYS_TIMEOUT：TCP 重传/persist、ARP 等定时器池，实测峰值 2
-   （连接风暴 12 条 PCB 时也只 2），取 6 为 3 倍余量（16→6 省 160B）。 */
-#define MEMP_NUM_SYS_TIMEOUT            6
-/* PBUF_POOL：每帧一个 1536B 池缓冲，只服务 RX 零拷贝。2026-11-09 峰值实测：
-   六个压测场景池占用峰值 ≤2（TCP/UDP 回显都在回调内即时消费并释放），
-   取 8：满足 lwIP 的 TCP_WND ≤ 池容量校验，且为峰值的 4 倍余量。 */
-#define PBUF_POOL_SIZE                  8
+   （连接风暴 12 条 PCB 时也只 2）；2026-12-02 风暴加固取 8，给洪泛/ARP 抖动余量。 */
+#define MEMP_NUM_SYS_TIMEOUT            8
+/* PBUF_POOL：每帧一个 1536B 池缓冲，只服务 RX。2026-11-09 峰值实测：
+   六个压测场景池占用峰值 ≤2；2026-12-02 风暴实测 73k pps 下 8 个池会被突发
+   打空，扩到 16 吸收更多在途帧（RAM +12KB）。 */
+#define PBUF_POOL_SIZE                  16
 #define PBUF_POOL_BUFSIZE               1536
 
 /* TCP：窗口/发送缓冲各 8×MSS（11680B）。批量收包后一轮可处理多个 ACK，
@@ -111,8 +110,8 @@
 #define TCP_SND_QUEUELEN                32
 #define TCP_QUEUE_OOSEQ                 0
 
-/* ARP 表：最小 4 条（对端 .127 + 网关 + 老化余量） */
-#define ARP_TABLE_SIZE                  4
+/* ARP 表：2026-12-02 风暴加固 4→8 条，容忍多对端/ARP 抖动，避免挤掉网关条目。 */
+#define ARP_TABLE_SIZE                  8
 #define ARP_QUEUEING                    0
 
 /* ------------------------------ 调试与统计 ------------------------------ */

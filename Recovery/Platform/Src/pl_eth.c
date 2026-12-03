@@ -64,6 +64,12 @@
 #define ETH_DMA_FLAG_AIS           (0x00008000U)
 #define ETH_DMA_FLAG_NIS           (0x00010000U)
 
+/* DMASR 错误/停止状态（本地定义，避免引入 ch32v4x7_eth.h 的整套宏） */
+#define ETH_DMASR_FBES             (0x00002000U)
+#define ETH_DMASR_EBS              (0x03800000U)
+#define ETH_DMASR_RPSS             (0x00000100U)
+#define ETH_DMASR_TPSS             (0x00000002U)
+
 /* 描述符 */
 #define ETH_DESC_OWN               (0x80000000U)   /* Status[31]：1=DMA 所有 */
 #define ETH_DESC_TX_IC             (0x40000000U)   /* TX 完成中断 */
@@ -110,6 +116,39 @@ static bool s_setup_done = false;
 static bool s_started = false;
 static eth_desc_t *s_tx_cur = &s_tx_desc[0];
 static eth_desc_t *s_rx_cur = &s_rx_desc[0];
+
+/* 诊断计数：风暴/错误路径可观测性（只在任务上下文递增/打印） */
+static uint32_t s_rx_rbu = 0U;
+static uint32_t s_rx_err = 0U;
+static uint32_t s_rx_runt = 0U;
+static uint32_t s_tx_busy = 0U;
+
+/* 健康监测/热自愈状态（任务上下文；ISR 只置标志） */
+static volatile bool s_rx_rbu_irq = false;
+static volatile bool s_dma_fatal = false;
+static uint32_t s_rx_progress = 0U;
+static uint32_t s_rx_progress_last = 0U;
+static uint32_t s_tx_stall_since = 0U;
+static uint32_t s_rx_stall_since = 0U;
+
+static void eth_count_log(uint32_t *counter, const char *what)
+{
+    (*counter)++;
+    if ((*counter == 1U) || ((*counter % 512U) == 0U)) {
+        pl_log(PL_LOG_WARN, "eth", "%s %lu", what, (unsigned long)*counter);
+    }
+}
+
+/* RX 环满（RBU）后，在归还描述符之后清标志并写 DMARPDR 让 DMA 继续接收；
+   与官方 ETH_RxPkt_ChainMode 的顺序一致（描述符先归还，DMA 才有空位）。 */
+static void rx_resume_after_reclaim(void)
+{
+    if ((ETH->DMASR & ETH_DMA_FLAG_RBU) != 0U) {
+        ETH->DMASR = ETH_DMA_FLAG_RBU;
+        ETH->DMARPDR = 0U;
+        eth_count_log(&s_rx_rbu, "rx rbu resume");
+    }
+}
 
 /* 中断服务强符号（覆盖 startup_ch32v407.c 的 weak Default_Handler 别名）。
    必须带 interrupt("WCH-Interrupt-fast")：PFIC 以 VTF 跳转方式进入（不写 ra），
@@ -309,6 +348,13 @@ err_t pl_eth_setup(const pl_eth_cfg_t *cfg)
         return ERR_OK;
     }
 
+    s_rx_rbu_irq = false;
+    s_dma_fatal = false;
+    s_rx_progress = 0U;
+    s_rx_progress_last = 0U;
+    s_tx_stall_since = 0U;
+    s_rx_stall_since = 0U;
+
     (void)memcpy(s_mac, cfg->mac, sizeof(s_mac));
 
     err = eth_clocks_on();
@@ -472,21 +518,19 @@ int32_t pl_eth_receive(void *buf, uint16_t *len)
 
     status = s_rx_cur->status;
     if ((status & ETH_DESC_OWN) != 0U) {
-        /* 官方 ETH_RxPkt_ChainMode 惯例：当前描述符仍归 DMA 时若 RBUS（接收缓冲
-           耗尽）挂起，清标志并写 DMARPDR=0 恢复接收 —— 只清标志不够，DMA 会一直
-           停在挂起态不再收帧（RX 环被突发流量打满后自愈所必需）。 */
-        if ((ETH->DMASR & ETH_DMA_FLAG_RBU) != 0U) {
-            ETH->DMASR = ETH_DMA_FLAG_RBU;
-            ETH->DMARPDR = 0U;
-        }
-        return ERR_NOT_FOUND;   /* 无完成帧 */
+        return ERR_NOT_FOUND;   /* 无完成帧；RBU 在归还描述符后处理 */
     }
+
+    s_rx_rbu_irq = false;   /* 有完成帧：RX 队列已推进 */
+    s_rx_progress++;
 
     if (((status & (ETH_DESC_RX_FS | ETH_DESC_RX_LS)) != (ETH_DESC_RX_FS | ETH_DESC_RX_LS)) ||
         ((status & ETH_DESC_RX_ES) != 0U)) {
         /* 丢弃错误帧并归还描述符 */
         s_rx_cur->status = ETH_DESC_OWN;
         s_rx_cur = (eth_desc_t *)(uint32_t)s_rx_cur->next_desc_addr;
+        eth_count_log(&s_rx_err, "rx error frame");
+        rx_resume_after_reclaim();
         return ERR_IO;
     }
 
@@ -513,8 +557,11 @@ int32_t pl_eth_receive(void *buf, uint16_t *len)
     s_rx_cur = (eth_desc_t *)(uint32_t)s_rx_cur->next_desc_addr;
 
     if (frame_len < 60U) {
-        return ERR_NOT_FOUND;
+        eth_count_log(&s_rx_runt, "rx runt");
+        rx_resume_after_reclaim();
+        return ERR_IO;      /* 已归还描述符：按错误帧处理，批量继续 */
     }
+    rx_resume_after_reclaim();
     return (int32_t)frame_len;
 }
 
@@ -536,6 +583,7 @@ err_t pl_eth_transmit(const void *buf, uint16_t len)
     irq_state = pl_irq_save();
     if ((s_tx_cur->status & ETH_DESC_OWN) != 0U) {
         pl_irq_restore(irq_state);
+        eth_count_log(&s_tx_busy, "tx busy");
         return ERR_BUSY;        /* 无空闲描述符 */
     }
 
@@ -579,6 +627,64 @@ err_t pl_eth_set_rx_cb(pl_eth_rx_cb_t cb, void *ctx)
     return ERR_UNSUPPORTED;
 }
 
+pl_eth_health_t pl_eth_health_poll(void)
+{
+    uint32_t now = 0U;
+    uint32_t tx_busy = 0U;
+    uint32_t i = 0U;
+    bool link_up = false;
+
+    if (!s_setup_done || !s_started) {
+        return PL_ETH_HEALTH_OK;
+    }
+
+    if (s_dma_fatal) {
+        s_dma_fatal = false;
+        return PL_ETH_HEALTH_DMA_FATAL;
+    }
+
+    now = pl_tick_ms();
+    link_up = (s_link != PL_ETH_LINK_DOWN);
+
+    if ((ETH->DMASR & (ETH_DMASR_FBES | ETH_DMASR_EBS | ETH_DMASR_RPSS | ETH_DMASR_TPSS)) != 0U) {
+        return PL_ETH_HEALTH_DMA_FATAL;
+    }
+
+    for (i = 0U; i < PL_ETH_TX_DESC_COUNT; i++) {
+        if ((s_tx_desc[i].status & ETH_DESC_OWN) != 0U) {
+            tx_busy++;
+        }
+    }
+    if (link_up && (tx_busy == PL_ETH_TX_DESC_COUNT)) {
+        if (s_tx_stall_since == 0U) {
+            s_tx_stall_since = now;
+        } else if ((int32_t)(now - s_tx_stall_since) >= 2000) {
+            return PL_ETH_HEALTH_TX_STALL;
+        }
+    } else {
+        s_tx_stall_since = 0U;
+    }
+
+    if (s_rx_progress != s_rx_progress_last) {
+        s_rx_progress_last = s_rx_progress;
+        s_rx_stall_since = 0U;
+    } else if (link_up && s_rx_rbu_irq && (pl_eth_rx_pending() == 0U)) {
+        if (s_rx_stall_since == 0U) {
+            s_rx_stall_since = now;
+        } else if ((int32_t)(now - s_rx_stall_since) >= 3000) {
+            return PL_ETH_HEALTH_RX_STALL;
+        }
+    } else {
+        s_rx_stall_since = 0U;
+    }
+
+    if (!pl_eth_phy_smi_ok()) {
+        return PL_ETH_HEALTH_PHY;
+    }
+
+    return PL_ETH_HEALTH_OK;
+}
+
 /* ---------------------------------------------------------------------------
  * 中断服务：仅清标志，不取描述符、不调 LwIP、不打日志（docs/02 §6.1）
  * ------------------------------------------------------------------------ */
@@ -594,7 +700,16 @@ void ETH_IRQHandler(void)
     }
     if ((stat & ETH_DMA_FLAG_AIS) != 0U) {
         if ((stat & ETH_DMA_FLAG_RBU) != 0U) {
+            s_rx_rbu_irq = true;
             ETH->DMASR = ETH_DMA_FLAG_RBU;
+        }
+        if ((stat & ETH_DMASR_FBES) != 0U) {
+            s_dma_fatal = true;
+            ETH->DMASR = ETH_DMASR_FBES;
+        }
+        if ((stat & ETH_DMASR_EBS) != 0U) {
+            s_dma_fatal = true;
+            ETH->DMASR = ETH_DMASR_EBS;
         }
         ETH->DMASR = ETH_DMA_FLAG_AIS;
     }

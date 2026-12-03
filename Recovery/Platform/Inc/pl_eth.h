@@ -24,6 +24,15 @@ typedef enum {
     PL_ETH_LINK_100M_FD,    /**< 100M 全双工 */
 } pl_eth_link_t;
 
+/** @brief 网络底层健康检查结果；非 OK 由上层执行热重启（不重启系统）。 */
+typedef enum {
+    PL_ETH_HEALTH_OK = 0,       /**< 正常 */
+    PL_ETH_HEALTH_RX_STALL,     /**< RX DMA 无进展/环满挂起 */
+    PL_ETH_HEALTH_TX_STALL,     /**< TX 描述符全部被 DMA 占用且无完成 */
+    PL_ETH_HEALTH_PHY,          /**< PHY SMI 连续无响应 */
+    PL_ETH_HEALTH_DMA_FATAL,    /**< DMA 总线/访问/停止错误 */
+} pl_eth_health_t;
+
 typedef struct {
     uint8_t mac[6];             /**< MAC 地址，先导字节在前 */
 } pl_eth_cfg_t;
@@ -108,6 +117,14 @@ err_t pl_eth_set_rx_cb(pl_eth_rx_cb_t cb, void *ctx);
 /** @brief 轮询链路状态；变化时更新缓存并调用链路回调。任务上下文 1s 周期。 */
 void pl_eth_poll_link(void);
 
+/**
+ * @brief  网络底层健康检查：RX/TX 描述符、DMA 错误位、PHY SMI。
+ * @return PL_ETH_HEALTH_OK；非 OK 表示检测到损坏，由上层执行热重启
+ *         （dev_eth_restart，不重启系统）。
+ * @note   任务上下文，1s 周期；不在 ISR 调用。
+ */
+pl_eth_health_t pl_eth_health_poll(void);
+
 /** @brief 以太网接收缓冲单帧容量；帧超长截断。 */
 #define PL_ETH_FRAME_BUF_SIZE   (1536U)
 
@@ -116,9 +133,10 @@ void pl_eth_poll_link(void);
  *
  * 2026-11-09 实测：1ms 轮询节拍下「每轮只取 1 帧」把接收锁在 1000 帧/s，
  * TCP 发送又被「每轮 1 个 ACK」锁在 1 MSS/ms；批量取帧改为按环深一轮抽干。
- *   - RX 16：一轮最多抽干 16 帧，并让 DMA 环吸收一个轮询周期内的突发
- *     （100M 线速 ≈ 8.75 帧/ms）。峰值实测 RX pending 到 16；缩到 12 时
- *     UDP 回显 35.75→33.51 Mbps（-6.3%，超出 ±3% 门限），故保持 16。
+ *   - RX 32：一轮最多抽干 32 帧，并让 DMA 环吸收约 2ms 的 100M 突发
+ *     （≈8.75 帧/ms）。2026-11-09 在 16 环下实测 UDP 回显；2026-12-02
+ *     风暴实测（73k pps 单播 UDP）控制流量仍有约 4% 丢失，扩大到 32 环
+ *     并配合 PBUF_POOL 16 降低突发丢弃（RAM 代价 +24KB 描述符缓冲）。
  *   - TX 4：2026-11-09 峰值实测 TX 在途描述符 ≤2（TCP 洪泛/回显、UDP 洪泛/
  *     回显均如此，DMA 排空快于 CPU 提交），取 4（峰值×2）。16→4 省 18 432B；
  *     全部场景 tx busy=0、吞吐不变。
@@ -128,5 +146,5 @@ void pl_eth_poll_link(void);
  * 改动只需同步 Recovery（check_sync.py 规则），不牵动 Config 层。
  * 编译期断言见 pl_eth.c：BOARD_* 不得超过本宏。
  */
-#define PL_ETH_RX_DESC_COUNT    (16U)
+#define PL_ETH_RX_DESC_COUNT    (32U)
 #define PL_ETH_TX_DESC_COUNT    (4U)

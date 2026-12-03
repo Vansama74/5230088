@@ -33,3 +33,6 @@ bool pl_eth_phy_poll_due(void);
 
 /** @brief 读 PHY 状态并判定链路（pl_eth_phy.c 实现）。 */
 pl_eth_link_t pl_eth_phy_read_link(void);
+
+/** @brief PHY SMI 是否连续有效（连续 3 次 0xFFFF 判失效；pl_eth_phy.c 实现）。 */
+bool pl_eth_phy_smi_ok(void);

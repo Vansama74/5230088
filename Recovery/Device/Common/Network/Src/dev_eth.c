@@ -155,9 +155,59 @@ bool dev_eth_link_up(void)
     return (s_link != PL_ETH_LINK_DOWN);
 }
 
+#define SELFHEAL_BACKOFF_MIN_MS (5000U)
+#define SELFHEAL_BACKOFF_MAX_MS (60000U)
+
+static uint32_t s_selfheal_backoff_ms = SELFHEAL_BACKOFF_MIN_MS;
+static uint32_t s_selfheal_due_ms = 0U;
+static uint32_t s_selfheal_count = 0U;
+
+static const char *selfheal_name(pl_eth_health_t health)
+{
+    switch (health) {
+    case PL_ETH_HEALTH_RX_STALL:
+        return "rx-stall";
+    case PL_ETH_HEALTH_TX_STALL:
+        return "tx-stall";
+    case PL_ETH_HEALTH_PHY:
+        return "phy";
+    case PL_ETH_HEALTH_DMA_FATAL:
+        return "dma-fatal";
+    default:
+        return "none";
+    }
+}
+
+/* 网络底层损坏的热自愈：热重启 MAC/PHY/描述符并让 netif 先 down 再随链路 up，
+   不重启系统；5s 起步、每次翻倍、上限 60s，避免损坏持续时形成重启风暴。 */
+static void dev_eth_selfheal(pl_eth_health_t health)
+{
+    uint32_t now = pl_tick_ms();
+    err_t err = ERR_OK;
+
+    if ((int32_t)(now - s_selfheal_due_ms) < 0) {
+        return;
+    }
+
+    s_selfheal_count++;
+    pl_log(PL_LOG_ERR, "eth", "selfheal %s #%lu", selfheal_name(health),
+           (unsigned long)s_selfheal_count);
+
+    err = dev_eth_restart();
+    s_selfheal_due_ms = now + s_selfheal_backoff_ms;
+    s_selfheal_backoff_ms = (s_selfheal_backoff_ms < (SELFHEAL_BACKOFF_MAX_MS / 2U))
+                                ? (s_selfheal_backoff_ms * 2U)
+                                : SELFHEAL_BACKOFF_MAX_MS;
+
+    if (err != ERR_OK) {
+        pl_log(PL_LOG_ERR, "eth", "selfheal restart failed %d", (int)err);
+    }
+}
+
 void dev_eth_poll_link(void)
 {
     static uint32_t last = 0U;
+    pl_eth_health_t health = PL_ETH_HEALTH_OK;
 
     if ((uint32_t)(pl_tick_ms() - last) < LINK_POLL_PERIOD_MS) {
         return;
@@ -165,6 +215,11 @@ void dev_eth_poll_link(void)
     last = pl_tick_ms();
 
     pl_eth_poll_link();
+
+    health = pl_eth_health_poll();
+    if (health != PL_ETH_HEALTH_OK) {
+        dev_eth_selfheal(health);
+    }
 }
 
 hw_dev_initcall(dev_eth_init);

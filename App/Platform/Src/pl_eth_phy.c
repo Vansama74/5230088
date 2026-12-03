@@ -67,6 +67,7 @@
 #define LINK_POLL_PERIOD_MS        (200U)
 
 static uint32_t s_last_link_poll_ms = 0U;   /* 上次 PHY 状态轮询时刻（节流用） */
+static uint32_t s_phy_invalid = 0U;         /* 连续 SMI 0xFFFF 次数（健康检查用） */
 
 /* 事务基值：CR 固定 HCLK/102（200MHz → 1.96MHz，≤2.5MHz MII 上限） */
 static uint32_t smi_base(uint16_t reg)
@@ -126,8 +127,12 @@ pl_eth_link_t pl_eth_phy_read_link(void)
     uint16_t stat = 0U;
 
     if (bsr == PHY_BSR_INVALID) {
+        if (s_phy_invalid < 0xFFFFFFFFU) {
+            s_phy_invalid++;
+        }
         return PL_ETH_LINK_DOWN;    /* SMI 无响应（PHY 无时钟/掉电），不能当 link+AN 完成 */
     }
+    s_phy_invalid = 0U;
 
     if ((bsr & (PHY_BSR_LINKED | PHY_BSR_ANCOMPLETE)) != (PHY_BSR_LINKED | PHY_BSR_ANCOMPLETE)) {
         return PL_ETH_LINK_DOWN;
@@ -138,6 +143,11 @@ pl_eth_link_t pl_eth_phy_read_link(void)
         return ((stat & PHY_STATUS_FULLDUPLEX) != 0U) ? PL_ETH_LINK_100M_FD : PL_ETH_LINK_100M_HD;
     }
     return ((stat & PHY_STATUS_FULLDUPLEX) != 0U) ? PL_ETH_LINK_10M_FD : PL_ETH_LINK_10M_HD;
+}
+
+bool pl_eth_phy_smi_ok(void)
+{
+    return (s_phy_invalid < 3U);
 }
 
 /* PHY 上电：PHY_CR 只写不可读（读回恒 0），必须两相整字写入，与官方
@@ -162,6 +172,7 @@ err_t pl_eth_phy_init(void)
     uint16_t bcr = PHY_BSR_INVALID;
     uint16_t bsr = PHY_BSR_INVALID;
 
+    s_phy_invalid = 0U;
     phy_power_on();
     (void)phy_write(PHY_REG_BCR, PHY_BCR_RESET);
     pl_delay_ms(PHY_RESET_SETTLE_MS);
