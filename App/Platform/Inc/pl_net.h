@@ -15,6 +15,10 @@
 
 #include "err_code.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /** @brief 注册 hw_post initcall（只做注册）；幂等。 */
 void pl_net_init(void);
 
@@ -43,3 +47,7 @@ bool pl_net_link_up(void);
 
 /** @brief 链路状态通知入口：netif up/down 切换；由 dev_eth 链路回调调用。 */
 void pl_net_set_link(bool up);
+
+#ifdef __cplusplus
+}
+#endif

@@ -1,5 +1,5 @@
 /**
- * @file    dev_eth.c
+ * @file    dev_eth.cpp
  * @brief   板级以太网策略：MAC 来源、启动顺序、链路状态转发与日志
  *
  * MAC 优先级（docs/02 §6.3）：dev_param.mac 非全 0 优先（未落地）；

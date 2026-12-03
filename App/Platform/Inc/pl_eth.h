@@ -15,6 +15,10 @@
 
 #include "err_code.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /** @brief 链路状态；LINK_DOWN 之外为自协商结果。 */
 typedef enum {
     PL_ETH_LINK_DOWN = 0,   /**< 无链路 */
@@ -148,3 +152,7 @@ pl_eth_health_t pl_eth_health_poll(void);
  */
 #define PL_ETH_RX_DESC_COUNT    (32U)
 #define PL_ETH_TX_DESC_COUNT    (4U)
+
+#ifdef __cplusplus
+}
+#endif

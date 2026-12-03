@@ -1,5 +1,5 @@
 /**
- * @file    pl_eth.c
+ * @file    pl_eth.cpp
  * @brief   CH32V407 内置 MAC 驱动：时钟、描述符环、DMA 收发与中断
  *
  * 契约见 pl_eth.h 文件头；本文件实现契约 ①②③④。
@@ -153,8 +153,8 @@ static void rx_resume_after_reclaim(void)
 /* 中断服务强符号（覆盖 startup_ch32v407.c 的 weak Default_Handler 别名）。
    必须带 interrupt("WCH-Interrupt-fast")：PFIC 以 VTF 跳转方式进入（不写 ra），
    该属性让编译器以 mret 结尾并保存恢复上下文，与 WCH EVT ch32v4x7_it.c 一致。 */
-void ETH_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
-void ETH_WKUP_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void ETH_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void ETH_WKUP_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
 
 /* ---- 链路状态访问（供 pl_eth_phy.c 使用，所有权在本文件） ---- */
 bool pl_eth_state_setup_done(void)
@@ -688,7 +688,7 @@ pl_eth_health_t pl_eth_health_poll(void)
 /* ---------------------------------------------------------------------------
  * 中断服务：仅清标志，不取描述符、不调 LwIP、不打日志（docs/02 §6.1）
  * ------------------------------------------------------------------------ */
-void ETH_IRQHandler(void)
+extern "C" void ETH_IRQHandler(void)
 {
     uint32_t stat = ETH->DMASR;
 
@@ -718,7 +718,7 @@ void ETH_IRQHandler(void)
     }
 }
 
-void ETH_WKUP_IRQHandler(void)
+extern "C" void ETH_WKUP_IRQHandler(void)
 {
     /* 唤醒中断不启用，空实现覆盖 weak Default_Handler */
 }

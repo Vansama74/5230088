@@ -1,5 +1,5 @@
 /**
- * @file    dev_led.c
+ * @file    dev_led.cpp
  * @brief   板载指示灯驱动：两灯独立模式状态机，poll 非阻塞翻转
  *
  * 契约见 dev_led.h 文件头；本文件实现契约 ①②③④。

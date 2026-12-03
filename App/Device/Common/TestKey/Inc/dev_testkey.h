@@ -10,8 +10,16 @@
 
 #pragma once
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /**
  * @brief  测试键初始化占位。
  * @note   当前为空桩，不注册 initcall；实现时按 docs/02 §3.4 补去抖与事件接口。
  */
 void dev_testkey_init(void);
+
+#ifdef __cplusplus
+}
+#endif

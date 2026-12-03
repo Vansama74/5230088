@@ -1,5 +1,5 @@
 /**
- * @file    dev_testkey.c
+ * @file    dev_testkey.cpp
  * @brief   测试键框架占位：仅空桩，功能待实现
  *
  * 契约见 dev_testkey.h 文件头；本文件不注册 initcall。

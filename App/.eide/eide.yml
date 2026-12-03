@@ -35,15 +35,15 @@ virtualFolder:
       folders: []
     - name: L4_Drivers
       files:
-        - path: Platform/Src/pl_eth.c
-        - path: Platform/Src/pl_eth_phy.c
-        - path: Device/Common/Network/Src/dev_eth.c
+        - path: Platform/Src/pl_eth.cpp
+        - path: Platform/Src/pl_eth_phy.cpp
+        - path: Device/Common/Network/Src/dev_eth.cpp
         - path: Device/Common/Network/Inc/dev_eth.h
-        - path: Device/Common/Led/Src/dev_led.c
+        - path: Device/Common/Led/Src/dev_led.cpp
         - path: Device/Common/Led/Inc/dev_led.h
-        - path: Device/Common/DipSwitch/Src/dev_dipswitch.c
+        - path: Device/Common/DipSwitch/Src/dev_dipswitch.cpp
         - path: Device/Common/DipSwitch/Inc/dev_dipswitch.h
-        - path: Device/Common/TestKey/Src/dev_testkey.c
+        - path: Device/Common/TestKey/Src/dev_testkey.cpp
         - path: Device/Common/TestKey/Inc/dev_testkey.h
       folders: []
     - name: L5_Services

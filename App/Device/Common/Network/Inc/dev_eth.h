@@ -14,6 +14,10 @@
 #include <stdint.h>
 
 #include "err_code.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 #include "pl_eth.h"
 
 /** @brief 注册 hw_dev initcall：确定 MAC 并调用 pl_eth_setup()。 */
@@ -38,3 +42,7 @@ bool dev_eth_link_up(void);
 
 /** @brief 主循环 1s 周期调用：pl_eth_poll_link + 链路灯维护。 */
 void dev_eth_poll_link(void);
+
+#ifdef __cplusplus
+}
+#endif

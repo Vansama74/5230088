@@ -12,6 +12,10 @@
 
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /** @brief 原始 mode 取值域：0..15（4 位，逐位独立） */
 #define DEV_DIPSWITCH_MODE_MAX (15U)
 
@@ -27,3 +31,7 @@ void dev_dipswitch_init(void);
  * @note   只读；每次调用直读 GPIO 输入寄存器，不去抖、不缓存。
  */
 uint8_t dev_dipswitch_get_mode(void);
+
+#ifdef __cplusplus
+}
+#endif

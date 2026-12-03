@@ -1,5 +1,5 @@
 /**
- * @file    dev_dipswitch.c
+ * @file    dev_dipswitch.cpp
  * @brief   4 位拨码驱动：上拉输入初始化 + 整端口取反读取
  *
  * 契约见 dev_dipswitch.h 文件头；本文件实现契约 ①②③④。

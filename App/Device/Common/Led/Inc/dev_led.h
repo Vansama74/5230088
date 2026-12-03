@@ -14,6 +14,10 @@
 
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /** @brief LED 显示模式：一次 set 后由 dev_led_poll() 周期刷新，调用方不关心翻转细节 */
 typedef enum {
     DEV_LED_MODE_OFF = 0,      /**< 常灭 */
@@ -48,3 +52,7 @@ void dev_led_set_run(dev_led_mode_t mode);
  *         为恒等操作。每次调用至多翻转一次。
  */
 void dev_led_poll(void);
+
+#ifdef __cplusplus
+}
+#endif
