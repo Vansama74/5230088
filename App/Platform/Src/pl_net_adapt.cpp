@@ -1,5 +1,5 @@
 /**
- * @file    pl_net_adapt.c
+ * @file    pl_net_adapt.cpp
  * @brief   LwIP 与 pl_eth 的唯一边界：ethernetif_init / low_level_output / sys_now
  *
  * 全工程唯一包含 lwip 头文件的文件；数据流见 docs/02_HAL_BSP接口设计.md §6.2。
@@ -20,11 +20,15 @@
 #include "netif/ethernet.h"
 #include "pl_log.h"
 
-/* ---- 前置声明（不包含 pl_eth.h/pl_tick.h，避免 err_t 冲突） ---- */
+/* ---- 前置声明（不包含 pl_eth.h/pl_tick.h，避免 err_t 冲突）。
+       C++ 实现必须显式 extern "C"：全部跨 C/C++ 边界（lwIP 是 C） ---- */
+extern "C" {
 int32_t  pl_eth_receive(void *buf, uint16_t *len);
 int32_t  pl_eth_transmit(const void *buf, uint16_t len);
 uint32_t pl_eth_rx_pending(void);
 uint32_t pl_tick_ms(void);
+uint32_t sys_now(void);
+}
 
 /* 收包直接写 pbuf 池缓冲：池缓冲必须容得下一整帧，否则 pbuf_alloc 会返回链式 pbuf，
    pl_eth_receive 写 p->payload 就会越界。App/Recovery 的 lwipopts 都必须是 1536。 */
@@ -35,7 +39,6 @@ uint32_t pl_tick_ms(void);
 /* ---- LwIP 回调签名（netif_init_fn / netif_linkoutput_fn 用 lwip err_t） ---- */
 static err_t low_level_output(struct netif *netif, struct pbuf *p);
 static err_t ethernetif_init(struct netif *netif);
-uint32_t sys_now(void);
 
 static struct netif s_netif;
 static uint8_t s_frame_buf[PL_NET_FRAME_BUF_SIZE];
@@ -43,7 +46,7 @@ static bool s_created = false;
 static bool s_link_up = false;
 
 /** @brief LwIP 时基：毫秒。 */
-uint32_t sys_now(void)
+extern "C" uint32_t sys_now(void)
 {
     return pl_tick_ms();
 }

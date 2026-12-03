@@ -1,5 +1,5 @@
 /**
- * @file    app_rtos.c
+ * @file    app_rtos.cpp
  * @brief   App RTOS 胶水实现；职责与契约见 app_rtos.h
  *
  * 要点：
@@ -26,7 +26,14 @@
 
 /* FreeRTOS 头文件不公开声明此钩子（仅 heap 实现内部 extern），本文件按工程
    -Wmissing-prototypes 规范补前置声明（签名与 heap_4.c 调用点一致） */
-void vApplicationMallocFailedHook(void);
+extern "C" {
+extern "C" void vApplicationMallocFailedHook(void);
+extern "C" void vApplicationGetIdleTaskMemory(StaticTask_t **pTaskTCB, StackType_t **pStack,
+                                   uint32_t *pStackSize);
+extern "C" void vApplicationGetTimerTaskMemory(StaticTask_t **pTaskTCB, StackType_t **pStack,
+                                    uint32_t *pStackSize);
+extern "C" void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName);
+}
 
 /* idle 任务静态内存（configMINIMAL_STACK_SIZE=256 字） */
 static StaticTask_t s_idle_tcb;

@@ -1,5 +1,5 @@
 /**
- * @file    app_main.c
+ * @file    app_main.cpp
  * @brief   App 目标入口（RTOS 骨架）：hw initcall → init_task → 临时兼容任务
  *
  * 启动编排（docs/01 §8，RTOS 骨架阶段已实施）：
@@ -354,8 +354,8 @@ static void init_task(void *arg)
     osThreadExit();
 }
 
-/* QP 框架初始化（app_qp.cpp）：QF::init，必须在 AO 构造/启动前 */
-extern void app_qp_init(void);
+/* QP 框架初始化（app_qp.cpp，C 链接）：QF::init，必须在 AO 构造/启动前 */
+extern "C" void app_qp_init(void);
 
 int main(void)
 {

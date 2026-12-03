@@ -48,15 +48,15 @@ virtualFolder:
       folders: []
     - name: L5_Services
       files:
-        - path: Platform/Src/pl_net.c
-        - path: Platform/Src/pl_net_adapt.c
+        - path: Platform/Src/pl_net.cpp
+        - path: Platform/Src/pl_net_adapt.cpp
       folders: []
     - name: L6_Application
       files:
-        - path: Application/Src/app_main.c
-        - path: Application/Src/app_rtos.c
-        - path: Application/Src/app_net_test.c
-        - path: Application/Src/app_uart_test.c
+        - path: Application/Src/app_main.cpp
+        - path: Application/Src/app_rtos.cpp
+        - path: Application/Src/app_net_test.cpp
+        - path: Application/Src/app_uart_test.cpp
       folders: []
     - name: Config
       files:

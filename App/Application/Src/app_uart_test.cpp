@@ -1,5 +1,5 @@
 /**
- * @file    app_uart_test.c
+ * @file    app_uart_test.cpp
  * @brief   拨码模式选择的串口底层测试实现；契约见 app_uart_test.h
  *
  * mode 2 = USART1 回环；mode 3 = USART1 自适应波特率；mode 4 = USART3 回环；

@@ -1,5 +1,5 @@
 /**
- * @file    app_net_test.c
+ * @file    app_net_test.cpp
  * @brief   模式选择的以太网 TCP/UDP 链路测试实现（NO_SYS=1 raw API）
  *
  * 契约见 app_net_test.h；本文件实现契约 ①②③④。
@@ -25,8 +25,10 @@
 #include "pl_log.h"
 
 /* 与 pl_tick.h / pl_net.h 原型一致（避免包含这两个头引入冲突的 err_t） */
+extern "C" {
 uint32_t pl_tick_ms(void);
 bool pl_net_link_up(void);
+}
 
 /** @brief 是否由编译期宏强制 mode（0xFF = 用拨码） */
 #define NET_TEST_MODE_OVERRIDDEN \
