@@ -70,7 +70,7 @@ void handle_clock_events(std::uint32_t events)
         /* ETHPLL 在 HSE 失效期间失锁：只投事件，重建在 NetAO 内执行 */
         auto *ev = Q_NEW(QP::QEvt, ao_evt::SIG_NET_REBUILD);
         if (ev != nullptr) {
-            if (!NetAO::instance().postx_(ev, QP::QF::NO_MARGIN, nullptr)) {
+            if (!NetAO::instance().postx_(ev, 1U, nullptr)) {
                 QP::QF::gc(ev);
             }
         }
@@ -87,7 +87,7 @@ void publish_led_modes(std::uint8_t mode)
     ev->stat_mode = static_cast<std::uint8_t>((mode == k_mode_uart_test) ? dev::LedMode::Blink500ms
                                                                         : dev::LedMode::Solid);
     ev->run_mode = static_cast<std::uint8_t>(dev::LedMode::Heartbeat1s);
-    if (!LedAO::instance().postx_(ev, QP::QF::NO_MARGIN, nullptr)) {
+    if (!LedAO::instance().postx_(ev, 1U, nullptr)) {
         QP::QF::gc(ev);
     }
 }
@@ -100,7 +100,7 @@ void publish_heartbeat()
     }
 
     hb->src = static_cast<std::uint8_t>(ao_evt::AoId::Supervisor);
-    if (!DiagAO::instance().postx_(hb, QP::QF::NO_MARGIN, nullptr)) {
+    if (!DiagAO::instance().postx_(hb, 1U, nullptr)) {
         QP::QF::gc(hb);
     }
 }

@@ -11,6 +11,10 @@
 
 #include <cstdint>
 
+/* 拨码模式上限（4 位）：预处理器条件使用（app_net_test/app_uart_test 的
+   编译期 mode override 判定），必须保留为宏而非 constexpr。 */
+#define DEV_DIPSWITCH_MODE_MAX (15U)
+
 namespace dev {
 
 /** @brief 4 位拨码（PE5..PE2 = SWITCH1..4）。 */

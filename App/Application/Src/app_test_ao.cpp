@@ -62,7 +62,7 @@ Q_STATE_DEF(TestAO, running)
                 auto *hb = Q_NEW(ao_evt::EvtHeartbeat, ao_evt::SIG_HEARTBEAT);
                 if (hb != nullptr) {
                     hb->src = static_cast<std::uint8_t>(ao_evt::AoId::Test);
-                    if (!DiagAO::instance().postx_(hb, QP::QF::NO_MARGIN, nullptr)) {
+                    if (!DiagAO::instance().postx_(hb, 1U, nullptr)) {
                         QP::QF::gc(hb);
                     }
                 }

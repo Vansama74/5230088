@@ -565,8 +565,10 @@ void QTimeEvt::tickFromISR(
 
             portCLEAR_INTERRUPT_MASK_FROM_ISR(uxSavedInterruptStatus);
 
-            // POST_FROM_ISR() asserts if the queue overflows
-            act->POST_FROM_ISR(te,
+            // 本工程适配（非上游代码）：AO 在 RTC 中允许短时阻塞（如网口重建
+            // 2.3s）时，10ms 定时事件可能灌满队列。改为 margin=0：队列真满时
+            // 丢弃该次超时而非触发 Q_ASSERT（Q_onError -> 复位）。
+            act->postFromISR(te, 0U,
                 static_cast<BaseType_t *>(par),
                 sender);
         }

@@ -37,7 +37,7 @@ void post_heartbeat()
     }
 
     hb->src = static_cast<std::uint8_t>(ao_evt::AoId::Net);
-    if (!DiagAO::instance().postx_(hb, QP::QF::NO_MARGIN, nullptr)) {
+    if (!DiagAO::instance().postx_(hb, 1U, nullptr)) {  /* 满则丢，不触发断言 */
         QP::QF::gc(hb);
     }
 }
@@ -57,6 +57,19 @@ NetAO &NetAO::instance()
     return s_instance;
 }
 
+/* 阻塞式重启（dev_eth_restart 最长 2.3s）：期间停掉本 AO 的两个 TimeEvt，
+   避免 10ms 事件灌满队列；重启后恢复。已知 RTC 债务见 docs/09 §4.2。 */
+void NetAO::restart_network()
+{
+    NetAO &me = instance();
+
+    me.tick_.disarm();
+    me.link_.disarm();
+    (void)dev_eth_restart();
+    (void)me.tick_.armX(k_tick_ms, k_tick_ms);
+    (void)me.link_.armX(k_link_ms, k_link_ms);
+}
+
 void NetAO::start_ao()
 {
     instance().start(static_cast<QP::QPrioSpec>(5U), l_queue, 32U, l_stack,
@@ -68,7 +81,7 @@ void NetAO::eth_rx_isr(void *ctx)
     BaseType_t woken = pdFALSE;
 
     (void)ctx;
-    (void)instance().postFromISR(&l_rx_evt, QP::QF::NO_MARGIN, &woken, nullptr);
+    (void)instance().postFromISR(&l_rx_evt, 1U, &woken, nullptr);  /* 队列满则丢，不触发 QP 断言 */
     portEND_SWITCHING_ISR(woken);
 }
 
@@ -111,12 +124,12 @@ Q_STATE_DEF(NetAO, running)
             }
             else if ((now - down_since_ms_) >= k_rebuild_gap_ms) {
                 down_since_ms_ = now;
-                (void)dev_eth_restart();    /* 已知阻塞点：分段自愈列为后续里程碑 */
+                restart_network();   /* 已知阻塞点：分段自愈列为后续里程碑 */
             }
             return Q_RET_HANDLED;
         }
         case ao_evt::SIG_NET_REBUILD:
-            (void)dev_eth_restart();
+            restart_network();
             down_since_ms_ = 0U;
             return Q_RET_HANDLED;
         default:

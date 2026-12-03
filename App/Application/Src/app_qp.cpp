@@ -11,11 +11,17 @@
 #include "qp_port.hpp"
 
 #include "ao_pool.hpp"
+#include "pl_log.h"
 
 /* 断言记录（pl_assert.c，C 链接）；Q_onError 可能在内核临界区被调用，
    只允许纯内存操作 + 复位，禁止日志/阻塞 */
 extern "C" void pl_assert_record(const char *file, unsigned short line);
 extern "C" void pl_sys_reset(void);
+
+/* QP 断言现场：.noinit 跨软复位保留，启动时打印（诊断用，常驻） */
+__attribute__((section(".noinit"))) volatile unsigned int s_qp_assert_count;
+__attribute__((section(".noinit"))) volatile const char *s_qp_assert_mod;
+__attribute__((section(".noinit"))) volatile int s_qp_assert_id;
 
 extern "C" {
 
@@ -24,12 +30,23 @@ void app_qp_init(void)
 {
     QP::QF::init();
     ao::pool_init();   /* 三尺寸静态事件池，先于任何 Q_NEW */
+
+    /* 上次复位若由 QP 断言触发，打印现场（.noinit 保留） */
+    if (s_qp_assert_count != 0U) {
+        pl_log(PL_LOG_WARN, "qp", "last assert %s:%d count %u",
+               (s_qp_assert_mod != 0) ? s_qp_assert_mod : "?",
+               s_qp_assert_id, s_qp_assert_count);
+        s_qp_assert_count = 0U;
+    }
 }
 
 /** @brief QP 断言/错误回调（qsafe.h 声明，C 链接，不得返回）。
  *  上下文可能是任务/ISR/内核临界区：只做记录 + 复位，不打日志。 */
 [[noreturn]] void Q_onError(char const * const module, int const id)
 {
+    s_qp_assert_mod = module;
+    s_qp_assert_id = id;
+    s_qp_assert_count++;
     pl_assert_record(module, (unsigned short)id);
     pl_sys_reset();
     for (;;) {

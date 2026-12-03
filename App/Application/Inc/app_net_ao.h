@@ -30,6 +30,9 @@ private:
     /** @brief ETH ISR 回调：只投 SIG_RX_READY。 */
     static void eth_rx_isr(void *ctx);
 
+    /** @brief 阻塞式重建（重启期间停表，恢复后重装）；已知 RTC 债务。 */
+    static void restart_network();
+
     QP::QTimeEvt tick_;          /**< 10ms 协议节拍 */
     QP::QTimeEvt link_;          /**< 1s 链路轮询 */
     std::uint32_t hb_ticks_{0U};
