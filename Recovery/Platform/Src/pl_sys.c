@@ -652,6 +652,15 @@ uint32_t pl_sys_pclk_hz(uint8_t bus)
     return 0U;
 }
 
+uint32_t pl_sys_cycles(void)
+{
+    uint32_t cycles = 0U;
+
+    __asm__ volatile("csrr %0, mcycle" : "=r"(cycles));
+
+    return cycles;
+}
+
 err_t pl_sys_last_error(void)
 {
     return s_last_error;

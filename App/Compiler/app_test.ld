@@ -9,8 +9,9 @@
  * （0x00034000 布局，由 Bootloader 跳转），本文件不改 flash_map.h。
  */
 ENTRY(_start)
-/* 强制保留 PROVIDE 符号：ld 会丢弃无引用者，主机（OpenOCD rtt setup）需从 map 取 _pl_rtt_cb */
+/* ------ RTT begin: 强制保留 PROVIDE 符号（OpenOCD rtt setup 从 map 取 _pl_rtt_cb） ------ */
 EXTERN(_pl_rtt_cb)
+/* ------ RTT end ------ */
 MEMORY
 {
     BOOT (rx) : ORIGIN = (0x00000000), LENGTH = (32 * 1024)
@@ -103,9 +104,13 @@ SECTIONS
     .noinit (NOLOAD) :
     {
         . = ALIGN(4);
-        /* RTT 控制块：固定符号供主机（OpenOCD rtt setup）从 map 取值 */
+        /* ------ RTT begin: 控制块固定符号，主机（OpenOCD rtt setup）从 map 取值 ------ */
         PROVIDE(_pl_rtt_cb = .);
+        /* 标准 SEGGER 符号名别名：WCH OpenOCD 分支的 rtt server 按 _SEGGER_RTT
+           从 ELF 取控制块地址，不提供 rtt setup 命令 */
+        PROVIDE(_SEGGER_RTT = _pl_rtt_cb);
         KEEP(*(.noinit.rtt_cb))
+        /* ------ RTT end ------ */
         *(.noinit)
         *(.noinit*)
         . = ALIGN(4);

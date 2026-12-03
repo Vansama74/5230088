@@ -69,9 +69,11 @@ static void sink_write(const char *buf, uint32_t len)
     }
 #endif
 #if (PL_LOG_SINK == 1) || (PL_LOG_SINK == 2)
+    /* ------ RTT begin: 上行直写，截断计入丢弃 ------ */
     if (pl_rtt_write(buf, len) != len) {
         s_dropped++;
     }
+    /* ------ RTT end ------ */
 #endif
 }
 
@@ -107,7 +109,9 @@ void pl_log_init(void)
     pl_uart_init();
 #endif
 #if (PL_LOG_SINK == 1) || (PL_LOG_SINK == 2)
+    /* ------ RTT begin: 控制块初始化（.noinit，软复位保留现场） ------ */
     pl_rtt_init();
+    /* ------ RTT end ------ */
 #endif
     s_ready = true;
 }
@@ -158,7 +162,7 @@ void pl_log(pl_log_level_t lvl, const char *tag, const char *fmt, ...)
 void pl_log_isr(uint8_t tag_id, uint32_t v1, uint32_t v2)
 {
 #if (PL_LOG_SINK == 1) || (PL_LOG_SINK == 2)
-    /* PFIC 不嵌套：静态行缓冲可安全复用，任务上下文不访问 */
+    /* ------ RTT begin: ISR 直写；PFIC 不嵌套，静态行缓冲可安全复用 ------ */
     static char line[LOG_ISR_LINE_MAX];
     uint32_t len = isr_line_build(line, tag_id, v1, v2);
 
@@ -166,6 +170,7 @@ void pl_log_isr(uint8_t tag_id, uint32_t v1, uint32_t v2)
     if (pl_rtt_write(line, len) != len) {
         s_dropped++;
     }
+    /* ------ RTT end ------ */
 #endif
 #if (PL_LOG_SINK == 0) || (PL_LOG_SINK == 2)
     /* UART 通道不可 ISR 写：入环（单生产者/单消费者），由主循环 pl_log_poll 输出 */

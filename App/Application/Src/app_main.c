@@ -25,6 +25,7 @@
 #include "FreeRTOS.h"
 #include "app_net_test.h"
 #include "app_rtos.h"
+#include "app_uart_test.h"
 #include "board_config.h"
 #include "cmsis_os2.h"
 #include "crc_utils.h"
@@ -228,6 +229,7 @@ static void compat_task(void *arg)
 
         pl_net_poll();
         app_net_test_poll();    /* 拨码模式选择的 TCP/UDP 测试（mode 0/1），须在收包之后 */
+        app_uart_test_poll();   /* 拨码模式选择的串口底层测试（mode 2..6，RTT 口径） */
         dev_eth_poll_link();
 
         /* LED 存活心跳（docs/02 §3.2）：翻转由 dev_led_poll() 在任务循环体

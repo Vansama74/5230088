@@ -26,7 +26,11 @@
 
 #define __STATIC_INLINE          static inline
 #define __STATIC_FORCEINLINE     static inline __attribute__((always_inline))
+/* cmsis_os2.c 先含 cmsis_os2.h（已定义 __NO_RETURN）再含本文件：
+   与 cmsis_os2.h 同样加 #ifndef 守卫，避免 -Werror 下重定义报错 */
+#ifndef __NO_RETURN
 #define __NO_RETURN              __attribute__((noreturn))
+#endif
 #define __USED                   __attribute__((used))
 #define __WEAK                   __attribute__((weak))
 #define __PACKED                 __attribute__((packed))

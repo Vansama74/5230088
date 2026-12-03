@@ -44,6 +44,7 @@ virtualFolder:
         - path: Application/Src/app_main.c
         - path: Application/Src/app_rtos.c
         - path: Application/Src/app_net_test.c
+        - path: Application/Src/app_uart_test.c
       folders: []
     - name: Device
       files: []
@@ -173,7 +174,7 @@ targets:
               command: ${ToolchainRoot}/bin/riscv-wch-elf-size -A ${OutDir}/${ProjectName}.elf
             - name: copy hex to build root
               abortAfterFailed: false
-              command: 'cmd /c if exist "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" copy /y "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" "${OutDirRoot}\${ProjectName}.hex"'
+              command: cmd /c if exist "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" copy /y "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" "${OutDirRoot}\${ProjectName}.hex"
           asm-compiler:
             ASM_FLAGS: -IThirdParty/FreeRTOS/portable/GCC/RISC-V/chip_specific_extensions/RV32I_PFIC_no_extensions
           beforeBuildTasks: []
@@ -202,7 +203,96 @@ targets:
     uploadConfigMap:
       Custom:
         bin: ""
-        commandLine: '"C:/wch-openocd/OpenOCD/bin/openocd.exe" -f "C:/wch-openocd/OpenOCD/bin/wch-riscv.cfg" -c "adapter speed 6000" -c "program \"${OutDir}/${ProjectName}.elf\" verify reset exit"'
+        commandLine: '"%USERPROFILE%\.eide\tools\wch-openocd\OpenOCD\bin\openocd.exe" -f "%USERPROFILE%\.eide\tools\wch-openocd\OpenOCD\bin\wch-riscv.cfg" -c "two_wires" -c "adapter speed 1000" -c "program {${OutDir}/${ProjectName}.elf} verify reset exit"'
+        eraseChipCommand: ""
+      OpenOCD:
+        baseAddr: "0x00034000"
+        bin: ""
+        interface: ""
+        target: ""
+      probe-rs:
+        allowEraseAll: false
+        baseAddr: "0x08000000"
+        bin: ""
+        otherOptions: ""
+        protocol: swd
+        speed: 50000
+        target: STM32F103C8
+    uploader: Custom
+  app_debug:
+    cppPreprocessAttrs:
+      defineList:
+        - BUILD_APP=1
+        - APP_DEBUG_BUILD=1
+      incList:
+        - Config
+        - Compiler
+        - Core/Inc
+        - Kernel/Inc
+        - Platform/Inc
+        - Device/Common/Network/Inc
+        - Device/Common/Led/Inc
+        - Device/Common/DipSwitch/Inc
+        - Device/Common/TestKey/Inc
+        - Application/Inc
+        - ThirdParty/CH32V407_EVT
+        - ThirdParty/LwIP
+        - ThirdParty/LwIP/arch
+        - ThirdParty/LwIP/include
+        - ThirdParty/FreeRTOS
+        - ThirdParty/FreeRTOS/include
+        - ThirdParty/FreeRTOS/portable/GCC/RISC-V
+        - ThirdParty/FreeRTOS/portable/GCC/RISC-V/chip_specific_extensions/RV32I_PFIC_no_extensions
+        - ThirdParty/FreeRTOS/CMSIS_RTOS_V2
+      libList: []
+    excludeList: []
+    settings:
+      debugger: cortex-debug
+    toolchain: RISCV_GCC
+    toolchainConfigMap:
+      RISCV_GCC:
+        linkerScriptPath: Compiler/app_test.ld
+        options:
+          version: 2
+          afterBuildTasks:
+            - name: ""
+              abortAfterFailed: false
+              command: ""
+            - name: size
+              abortAfterFailed: false
+              command: ${ToolchainRoot}/bin/riscv-wch-elf-size -A ${OutDir}/${ProjectName}.elf
+            - name: copy hex to build root
+              abortAfterFailed: false
+              command: cmd /c if exist "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" copy /y "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" "${OutDirRoot}\${ProjectName}.hex"
+          asm-compiler:
+            ASM_FLAGS: -IThirdParty/FreeRTOS/portable/GCC/RISC-V/chip_specific_extensions/RV32I_PFIC_no_extensions
+          beforeBuildTasks: []
+          c/cpp-compiler:
+            C_FLAGS: -Wextra -Wshadow -Wconversion -Wpointer-arith -Wstrict-prototypes -Wmissing-prototypes -fno-common -g3 -isystem ThirdParty/CH32V407_EVT -isystem ThirdParty/FreeRTOS/include -isystem ThirdParty/FreeRTOS/CMSIS_RTOS_V2
+            language-c: gnu17
+            language-cpp: gnu++17
+            one-elf-section-per-data: true
+            one-elf-section-per-function: true
+            optimization: level-0
+            turn-warning-into-errors: true
+            warnings: all-warnings
+          global:
+            abi: ilp32
+            arch: rv32imac
+            callgraph-info: true
+            code-model: medlow
+            misc-control: -msmall-data-limit=8 -mno-save-restore
+            output-debug-info: dwarf-5
+            stack-usage: true
+          linker:
+            $toolName: gcc
+            LD_FLAGS: -nostartfiles --specs=nano.specs -Wl,--no-relax
+            output-format: elf
+            remove-unused-input-sections: true
+    uploadConfigMap:
+      Custom:
+        bin: ""
+        commandLine: '"%USERPROFILE%\.eide\tools\wch-openocd\OpenOCD\bin\openocd.exe" -f "%USERPROFILE%\.eide\tools\wch-openocd\OpenOCD\bin\wch-riscv.cfg" -c "two_wires" -c "adapter speed 1000" -c "program {${OutDir}/${ProjectName}.elf} verify reset exit"'
         eraseChipCommand: ""
       OpenOCD:
         baseAddr: "0x00034000"

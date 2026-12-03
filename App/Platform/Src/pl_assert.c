@@ -29,8 +29,8 @@ static void assert_record_internal(const char *file, uint16_t line)
     s_count++;
 }
 
-/* 崩溃现场写 noinit RTT 环：文件名/行号/计数/时间戳；复位后主机 rtt start 仍可读。
-   复位前 RTT 未初始化时 pl_rtt_write 返回 0，无副作用。 */
+/* ------ RTT begin: 崩溃现场写 noinit RTT 环；复位后主机 rtt start 仍可读。
+   复位前 RTT 未初始化时 pl_rtt_write 返回 0，无副作用。 ------ */
 static void assert_rtt_dump(const char *file, uint16_t line)
 {
 #if BOARD_RTT_ENABLE
@@ -48,6 +48,7 @@ static void assert_rtt_dump(const char *file, uint16_t line)
     (void)line;
 #endif
 }
+/* ------ RTT end ------ */
 
 void pl_assert_record(const char *file, uint16_t line)
 {

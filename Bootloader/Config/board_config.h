@@ -40,6 +40,7 @@
 #define APP_DEBUG_BUILD         (0)
 #endif
 
+/* ------ RTT begin: 日志 sink 选择与 SEGGER-RTT 参数（docs/02 §9.3） ------ */
 /* 日志通道 sink：0=UART、1=RTT、2=BOTH；调试构建走 RTT，量产走 UART */
 #ifndef PL_LOG_SINK
 #define PL_LOG_SINK             ((APP_DEBUG_BUILD) ? (1) : (0))
@@ -49,8 +50,9 @@
 #ifndef BOARD_RTT_ENABLE
 #define BOARD_RTT_ENABLE        ((APP_DEBUG_BUILD) ? (1) : (0))
 #endif
-#define BOARD_RTT_UP_SIZE       (1024U)
+#define BOARD_RTT_UP_SIZE       (4096U)
 #define BOARD_RTT_DOWN_SIZE     (0U)
+/* ------ RTT end ------ */
 
 /* SDI printf（WCH-LinkE 调试通道，docs/02 §1.1）：调试构建使能；需 WCH-LinkE 固件 ≥2.10 */
 #ifndef BOARD_SDI_PRINTF_ENABLE

@@ -72,6 +72,14 @@ uint32_t pl_sys_clk_hz(void);
  */
 uint32_t pl_sys_pclk_hz(uint8_t bus);
 
+/**
+ * @brief  读 mcycle 低 32 位（CPU 周期计数；200MHz 下约 21.5s 回绕）。
+ * @note   供短窗口时序测量（如串口自适应波特率的边沿间隔）；无符号相减即得
+ *         周期差，跨回绕亦正确。计数频率随 HCLK 变化，换算时间必须配合
+ *         pl_sys_clk_hz() 的当前值。
+ */
+uint32_t pl_sys_cycles(void);
+
 /** @brief 最近一次时钟配置结果；HSE 失败或运行中停振失效期间为 ERR_IO。 */
 err_t pl_sys_last_error(void);
 
