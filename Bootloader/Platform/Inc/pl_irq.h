@@ -10,6 +10,10 @@
 
 #pragma once
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #include <stdint.h>
 
 #include "err_code.h"
@@ -66,3 +70,7 @@ err_t pl_irq_enable_irq(uint16_t irq);
 
 /** @brief 禁用一个外设中断。 */
 err_t pl_irq_disable_irq(uint16_t irq);
+
+#ifdef __cplusplus
+}
+#endif

@@ -668,7 +668,7 @@ err_t pl_sys_last_error(void)
 
 pl_reset_cause_t pl_sys_reset_cause(void)
 {
-    pl_reset_cause_t cause = {0};
+    pl_reset_cause_t cause = {};
     uint32_t raw = RCC->RSTSCKR;
 
     cause.raw = raw;

@@ -11,6 +11,10 @@
 
 #pragma once
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -132,3 +136,7 @@ void pl_sys_jump(uint32_t entry);
 
 /** @brief 关闭本工程使能的外设时钟并把 SYSCLK 切回 HSI。 */
 void pl_sys_deinit(void);
+
+#ifdef __cplusplus
+}
+#endif

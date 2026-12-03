@@ -176,7 +176,7 @@ void pl_tick_reconfig(void)
     TIM6->CTLR1 |= TIM_CEN;
 }
 
-void TIM6_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void TIM6_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
 
 void TIM6_IRQHandler(void)
 {

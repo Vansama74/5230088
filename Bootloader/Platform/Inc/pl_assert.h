@@ -11,6 +11,10 @@
 
 #pragma once
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -51,4 +55,8 @@ uint32_t pl_assert_count(void);
 #define PL_ASSERT(expr)             ((void)0)
 #define PL_ASSERT_ISR(expr)         ((void)0)
 #define PL_ASSERT_MSG(expr, msg)    ((void)0)
+#endif
+
+#ifdef __cplusplus
+}
 #endif

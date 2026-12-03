@@ -18,7 +18,7 @@
 #define ASSERT_RESET_DELAY_MS (10U) /**< 复位前给日志留发送窗口 */
 #define ASSERT_RTT_LINE_MAX    (96U)
 
-static pl_assert_info_t s_last = {0};
+static pl_assert_info_t s_last = {};
 static uint32_t s_count = 0U;
 
 static void assert_record_internal(const char *file, uint16_t line)

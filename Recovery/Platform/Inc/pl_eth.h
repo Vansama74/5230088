@@ -15,6 +15,10 @@
 
 #include "err_code.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /** @brief 链路状态；LINK_DOWN 之外为自协商结果。 */
 typedef enum {
     PL_ETH_LINK_DOWN = 0,   /**< 无链路 */
@@ -74,6 +78,22 @@ err_t pl_eth_stop(void);
  */
 err_t pl_eth_restart(void);
 
+/**
+ * @brief  分段重建网口：开始（停 DMA、关中断、置链路 down、保存 MAC）。
+ * @return ERR_OK / ERR_STATE（已有重建在进行）。
+ * @note   任务上下文；返回后由 pl_eth_restart_step() 推进，不阻塞。
+ */
+err_t pl_eth_restart_begin(void);
+
+/**
+ * @brief  分段重建网口：推进一步。
+ * @return ERR_BUSY=进行中；ERR_OK=完成（DMA 已启动）；其它=失败。
+ * @note   每次调用只做一个子步骤（HSE/PLL 等待、MAC 复位、PHY 上电/复位、
+ *         描述符、DMA 启动），单步 ≤10ms；不等待 PHY 自协商，链路随后由
+ *         pl_eth_poll_link() 发现。
+ */
+err_t pl_eth_restart_step(void);
+
 /** @brief 读回当前 MAC 地址。 */
 err_t pl_eth_get_mac(uint8_t mac[6]);
 
@@ -111,7 +131,7 @@ err_t pl_eth_transmit(const void *buf, uint16_t len);
 /** @brief 返回 RX 环中已完成描述符个数（诊断用）。 */
 uint32_t pl_eth_rx_pending(void);
 
-/** @brief 注册收到帧回调；ctx 可为 NULL。 */
+/** @brief 注册收到帧回调（ISR 上下文，只允许投事件）；ctx 可为 NULL。 */
 err_t pl_eth_set_rx_cb(pl_eth_rx_cb_t cb, void *ctx);
 
 /** @brief 轮询链路状态；变化时更新缓存并调用链路回调。任务上下文 1s 周期。 */
@@ -148,3 +168,7 @@ pl_eth_health_t pl_eth_health_poll(void);
  */
 #define PL_ETH_RX_DESC_COUNT    (32U)
 #define PL_ETH_TX_DESC_COUNT    (4U)
+
+#ifdef __cplusplus
+}
+#endif

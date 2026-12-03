@@ -11,6 +11,10 @@
 
 #pragma once
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -82,3 +86,7 @@ uint16_t pl_gpio_read_port(pl_port_t port);
 
 /** @brief 翻转单脚；越界不动作。 */
 void pl_gpio_toggle(pl_port_t port, uint8_t pin);
+
+#ifdef __cplusplus
+}
+#endif

@@ -15,6 +15,10 @@
 
 #pragma once
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #include <stdint.h>
 
 typedef void (*initcall_fn_t)(void);
@@ -55,3 +59,7 @@ extern const initcall_entry_t __sw_initcall_end[];
  * @note   单个函数返回后继续执行下一个；空区间立即返回。
  */
 void initcall_run(const initcall_entry_t *start, const initcall_entry_t *end);
+
+#ifdef __cplusplus
+}
+#endif

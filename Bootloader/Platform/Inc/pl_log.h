@@ -10,6 +10,10 @@
 
 #pragma once
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #include <stdint.h>
 
 typedef enum {
@@ -54,3 +58,7 @@ pl_log_level_t pl_log_get_level(void);
 
 /** @brief 返回因通道满或级别过滤而丢弃的条数。 */
 uint32_t pl_log_dropped(void);
+
+#ifdef __cplusplus
+}
+#endif

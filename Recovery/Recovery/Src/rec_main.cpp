@@ -33,10 +33,10 @@
 
 int main(void)
 {
-    uint8_t ip[4] = {0};
-    uint8_t mask[4] = {0};
-    uint8_t gw[4] = {0};
-    uint8_t mac[6] = {0};
+    uint8_t ip[4] = {};
+    uint8_t mask[4] = {};
+    uint8_t gw[4] = {};
+    uint8_t mac[6] = {};
     err_t err = ERR_OK;
     uint32_t led_next_toggle_ms = 0U;
 

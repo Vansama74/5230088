@@ -18,26 +18,26 @@ virtualFolder:
       folders: []
     - name: Kernel
       files:
-        - path: Kernel/Src/initcall.c
-        - path: Kernel/Src/crc_utils.c
+        - path: Kernel/Src/initcall.cpp
+        - path: Kernel/Src/crc_utils.cpp
       folders: []
     - name: Platform
       files:
-        - path: Platform/Src/pl_sys.c
-        - path: Platform/Src/pl_tick.c
-        - path: Platform/Src/pl_gpio.c
-        - path: Platform/Src/pl_irq.c
-        - path: Platform/Src/pl_iwdg.c
-        - path: Platform/Src/pl_uart.c
-        - path: Platform/Src/pl_flash.c
-        - path: Platform/Src/pl_crc.c
-        - path: Platform/Src/pl_assert.c
-        - path: Platform/Src/pl_log.c
-        - path: Platform/Src/pl_rtt.c
+        - path: Platform/Src/pl_sys.cpp
+        - path: Platform/Src/pl_tick.cpp
+        - path: Platform/Src/pl_gpio.cpp
+        - path: Platform/Src/pl_irq.cpp
+        - path: Platform/Src/pl_iwdg.cpp
+        - path: Platform/Src/pl_uart.cpp
+        - path: Platform/Src/pl_flash.cpp
+        - path: Platform/Src/pl_crc.cpp
+        - path: Platform/Src/pl_assert.cpp
+        - path: Platform/Src/pl_log.cpp
+        - path: Platform/Src/pl_rtt.cpp
       folders: []
     - name: Bootloader
       files:
-        - path: Bootloader/Src/boot_main.c
+        - path: Bootloader/Src/boot_main.cpp
       folders: []
 dependenceList: []
 outDir: ..\build
@@ -81,8 +81,10 @@ targets:
             ASM_FLAGS: ""
           beforeBuildTasks: []
           c/cpp-compiler:
+            CXX_FLAGS: -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-use-cxa-atexit -Wno-missing-field-initializers -Wextra -Wshadow -Wconversion -Wpointer-arith -fno-common -g3 -isystem ThirdParty/CH32V407_EVT
             C_FLAGS: -Wextra -Wshadow -Wconversion -Wpointer-arith -Wstrict-prototypes -Wmissing-prototypes -fno-common -g3 -isystem ThirdParty/CH32V407_EVT
             language-c: gnu11
+            language-cpp: gnu++17
             one-elf-section-per-data: true
             one-elf-section-per-function: true
             optimization: level-2

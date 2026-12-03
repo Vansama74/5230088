@@ -9,6 +9,10 @@
 
 #pragma once
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #include <stdint.h>
 
 /**
@@ -17,3 +21,7 @@
  * @note   骨架阶段为桩：只打印并停机，真实跳转见 docs/05 §6.4。
  */
 void boot_jump_to_app(uint32_t entry);
+
+#ifdef __cplusplus
+}
+#endif

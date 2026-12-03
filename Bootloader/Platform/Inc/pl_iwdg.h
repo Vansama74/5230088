@@ -10,6 +10,10 @@
 
 #pragma once
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -29,3 +33,7 @@ void pl_iwdg_feed(void);
 
 /** @brief 是否已启动（软件记录，复位后自然清零）。 */
 bool pl_iwdg_is_running(void);
+
+#ifdef __cplusplus
+}
+#endif

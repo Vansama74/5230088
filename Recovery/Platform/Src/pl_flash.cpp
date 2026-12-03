@@ -1,5 +1,5 @@
 /**
- * @file    pl_flash.c
+ * @file    pl_flash.cpp
  * @brief   内部 Flash 4KB 扇区擦除、逐字编程与回读校验；契约见 pl_flash.h
  *
  * 详见 docs/02_HAL_BSP接口设计.md §2.1

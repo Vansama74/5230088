@@ -1,5 +1,5 @@
 /**
- * @file    dev_eth.c
+ * @file    dev_eth.cpp
  * @brief   板级以太网策略：MAC 来源、启动顺序、链路状态转发与日志
  *
  * MAC 优先级（docs/02 §6.3）：dev_param.mac 非全 0 优先（未落地）；
@@ -120,22 +120,36 @@ err_t dev_eth_get_mac(uint8_t mac[6])
     return ERR_OK;
 }
 
-/* HSE 恢复后的网口重建：pl_eth 负责 MAC/PHY/描述符与 DMA 重新初始化，
-   这里同步板级缓存并保证 netif 先 down（pl_eth_restart 内的链路回调已置 down，
-   重复调用是幂等的）。链路重新建立由 dev_eth_poll_link() 的 1s 轮询发现。 */
-err_t dev_eth_restart(void)
+/* 网口重建：pl_eth 负责 MAC/PHY/描述符与 DMA 重新初始化，这里同步板级缓存
+   并保证 netif 先 down。分段版本供 NetAO 的 RESTARTING 状态每 10ms 推进；
+   阻塞版本保留给非 AO 调用方。 */
+err_t dev_eth_restart_begin(void)
 {
     err_t err = ERR_OK;
 
     /* 首次 setup 失败时 dev_eth_init 未注册回调，这里补上（幂等，覆盖注册） */
     (void)pl_eth_set_link_cb(link_changed);
 
-    err = pl_eth_restart();
+    err = pl_eth_restart_begin();
     s_link = PL_ETH_LINK_DOWN;
     pl_net_set_link(false);
 
     if (err != ERR_OK) {
-        pl_log(PL_LOG_ERR, "eth", "restart failed %d", (int)err);
+        pl_log(PL_LOG_ERR, "eth", "restart begin failed %d", (int)err);
+    }
+
+    return err;
+}
+
+err_t dev_eth_restart_step(void)
+{
+    err_t err = pl_eth_restart_step();
+
+    if (err == ERR_BUSY) {
+        return ERR_BUSY;
+    }
+    if (err != ERR_OK) {
+        pl_log(PL_LOG_ERR, "eth", "restart step failed %d", (int)err);
         return err;
     }
 
@@ -146,8 +160,22 @@ err_t dev_eth_restart(void)
     }
 
     pl_log(PL_LOG_INFO, "eth", "restart done, waiting link");
-
     return ERR_OK;
+}
+
+err_t dev_eth_restart(void)
+{
+    err_t err = dev_eth_restart_begin();
+
+    if (err != ERR_OK) {
+        return err;
+    }
+
+    while ((err = dev_eth_restart_step()) == ERR_BUSY) {
+        pl_delay_ms(1U);
+    }
+
+    return err;
 }
 
 bool dev_eth_link_up(void)
@@ -155,59 +183,9 @@ bool dev_eth_link_up(void)
     return (s_link != PL_ETH_LINK_DOWN);
 }
 
-#define SELFHEAL_BACKOFF_MIN_MS (5000U)
-#define SELFHEAL_BACKOFF_MAX_MS (60000U)
-
-static uint32_t s_selfheal_backoff_ms = SELFHEAL_BACKOFF_MIN_MS;
-static uint32_t s_selfheal_due_ms = 0U;
-static uint32_t s_selfheal_count = 0U;
-
-static const char *selfheal_name(pl_eth_health_t health)
-{
-    switch (health) {
-    case PL_ETH_HEALTH_RX_STALL:
-        return "rx-stall";
-    case PL_ETH_HEALTH_TX_STALL:
-        return "tx-stall";
-    case PL_ETH_HEALTH_PHY:
-        return "phy";
-    case PL_ETH_HEALTH_DMA_FATAL:
-        return "dma-fatal";
-    default:
-        return "none";
-    }
-}
-
-/* 网络底层损坏的热自愈：热重启 MAC/PHY/描述符并让 netif 先 down 再随链路 up，
-   不重启系统；5s 起步、每次翻倍、上限 60s，避免损坏持续时形成重启风暴。 */
-static void dev_eth_selfheal(pl_eth_health_t health)
-{
-    uint32_t now = pl_tick_ms();
-    err_t err = ERR_OK;
-
-    if ((int32_t)(now - s_selfheal_due_ms) < 0) {
-        return;
-    }
-
-    s_selfheal_count++;
-    pl_log(PL_LOG_ERR, "eth", "selfheal %s #%lu", selfheal_name(health),
-           (unsigned long)s_selfheal_count);
-
-    err = dev_eth_restart();
-    s_selfheal_due_ms = now + s_selfheal_backoff_ms;
-    s_selfheal_backoff_ms = (s_selfheal_backoff_ms < (SELFHEAL_BACKOFF_MAX_MS / 2U))
-                                ? (s_selfheal_backoff_ms * 2U)
-                                : SELFHEAL_BACKOFF_MAX_MS;
-
-    if (err != ERR_OK) {
-        pl_log(PL_LOG_ERR, "eth", "selfheal restart failed %d", (int)err);
-    }
-}
-
 void dev_eth_poll_link(void)
 {
     static uint32_t last = 0U;
-    pl_eth_health_t health = PL_ETH_HEALTH_OK;
 
     if ((uint32_t)(pl_tick_ms() - last) < LINK_POLL_PERIOD_MS) {
         return;
@@ -215,11 +193,11 @@ void dev_eth_poll_link(void)
     last = pl_tick_ms();
 
     pl_eth_poll_link();
+}
 
-    health = pl_eth_health_poll();
-    if (health != PL_ETH_HEALTH_OK) {
-        dev_eth_selfheal(health);
-    }
+pl_eth_health_t dev_eth_health_poll(void)
+{
+    return pl_eth_health_poll();
 }
 
 hw_dev_initcall(dev_eth_init);

@@ -15,6 +15,10 @@
 
 #include "err_code.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /** @brief 按 LSI 标称频率换算预分频与重装值（仅启动前可调用）。 */
 err_t pl_iwdg_config(uint32_t timeout_ms);
 
@@ -29,3 +33,7 @@ void pl_iwdg_feed(void);
 
 /** @brief 是否已启动（软件记录，复位后自然清零）。 */
 bool pl_iwdg_is_running(void);
+
+#ifdef __cplusplus
+}
+#endif

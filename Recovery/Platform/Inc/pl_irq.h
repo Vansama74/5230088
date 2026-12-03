@@ -14,6 +14,10 @@
 
 #include "err_code.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef enum {
     PL_IRQ_PRIO_ETH     = 0,    /**< 最高：以太网 */
     PL_IRQ_PRIO_UART_RX = 1,    /**< 串口接收 */
@@ -66,3 +70,7 @@ err_t pl_irq_enable_irq(uint16_t irq);
 
 /** @brief 禁用一个外设中断。 */
 err_t pl_irq_disable_irq(uint16_t irq);
+
+#ifdef __cplusplus
+}
+#endif

@@ -16,6 +16,10 @@
 
 #include "pl_log.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* 缺省开；board_config.h 或 defineList 可覆盖为 0（Release 口径） */
 #ifndef PL_ASSERT_ENABLE
 #define PL_ASSERT_ENABLE (1)
@@ -38,6 +42,10 @@ const pl_assert_info_t *pl_assert_last(void);
 
 /** @brief 累计断言次数。 */
 uint32_t pl_assert_count(void);
+
+#ifdef __cplusplus
+}
+#endif
 
 #if PL_ASSERT_ENABLE
 #define PL_ASSERT(expr) \

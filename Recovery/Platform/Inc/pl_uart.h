@@ -5,8 +5,9 @@
  * 契约（改错静默致现场故障）：① 发送路径不得忙等数据寄存器；
  * ② pl_uart_write() 空间不足整段拒绝，不部分入队；③ 本模块内部禁止调用 pl_log；
  * ④ 回调在 ISR 上下文执行，只允许写 GPIO 或置标志；
- * ⑤ 自适应波特率（pl_uart_autobaud）在任务上下文阻塞测量，期间关闭 RXNE 中断，
- *    测量结束重配外设并清空 RX 环，由调用方保证 TX 空闲。
+ * ⑤ 自适应波特率提供非阻塞 begin/poll/abort（EXTI 边沿测量，AO RTC 内只轮询）；
+ *    旧阻塞版 pl_uart_autobaud 仅保留给非 AO 调用方。测量期间关闭 RXNE 中断，
+ *    结束重配外设并清空 RX 环，由调用方保证 TX 空闲。
  * 详见 docs/02_HAL_BSP接口设计.md §4.1
  */
 
@@ -16,6 +17,10 @@
 #include <stdint.h>
 
 #include "err_code.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 typedef enum {
     PL_UART1 = 0,   /**< USART1，日志口，PA9=TX / PA10=RX */
@@ -138,5 +143,24 @@ uint32_t pl_uart_get_baud(pl_uart_handle_t h);
  */
 err_t pl_uart_autobaud(pl_uart_handle_t h, uint32_t *baud_out, uint32_t timeout_ms);
 
+/**
+ * @brief  非阻塞自适应波特率：启动 EXTI 双沿测量（仅 USART1）。
+ * @return ERR_OK / ERR_BUSY（TX 未空闲）/ ERR_UNSUPPORTED / ERR_STATE。
+ */
+err_t pl_uart_autobaud_begin(pl_uart_handle_t h, uint32_t timeout_ms);
+
+/**
+ * @brief  非阻塞自适应波特率：轮询结果。
+ * @return ERR_BUSY=测量中；ERR_OK=完成（已重配并清环）；ERR_TIMEOUT/ERR_IO/ERR_PARAM。
+ */
+err_t pl_uart_autobaud_poll(pl_uart_handle_t h, uint32_t *baud_out);
+
+/** @brief 取消测量并恢复 RXNE 中断。 */
+void pl_uart_autobaud_abort(pl_uart_handle_t h);
+
 /** @brief 停止发送/接收并使能位清零。 */
 err_t pl_uart_stop(pl_uart_handle_t h);
+
+#ifdef __cplusplus
+}
+#endif

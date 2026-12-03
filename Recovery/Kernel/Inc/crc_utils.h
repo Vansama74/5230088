@@ -15,6 +15,10 @@
 
 #include "err_code.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /**
  * @brief  按 32 位 word、每 word bit31:24 → bit7:0 的顺序计算 CRC32。
  * @param  words  待校验 word 数组；count > 0 时必须非 NULL 且 4 字节对齐。
@@ -31,3 +35,7 @@ uint32_t crc32_words_be(const uint32_t *words, uint32_t count);
  * @note   三目标启动时各执行一次（boot/recovery/app）。
  */
 err_t crc_utils_selftest(void);
+
+#ifdef __cplusplus
+}
+#endif

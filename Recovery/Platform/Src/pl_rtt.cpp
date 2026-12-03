@@ -1,5 +1,5 @@
 /**
- * @file    pl_rtt.c
+ * @file    pl_rtt.cpp
  * @brief   SEGGER-RTT 兼容上行通道实现；契约见 pl_rtt.h
  *
  * 本文件实现契约 ①②③④；控制块与缓冲放 .noinit.rtt_cb / .noinit.rtt_buf，
@@ -31,10 +31,22 @@ static bool s_ready = false;
 static uint32_t s_dropped = 0U;
 
 /* 上电 RAM 内容不确定：以 ID 是否匹配判断控制块是否已建。
-   匹配说明刚经历软件复位且现场需保留，不得重写计数与指针。 */
+   匹配说明刚经历软件复位且现场需保留，不得重写计数与指针。
+   但跨固件版本升级时 .noinit 里的旧缓冲指针会失效（布局变化），
+   必须校验指针/尺寸与当前构建一致，否则重建控制块。 */
 static bool cb_initialized(void)
 {
-    return memcmp(s_cb.id, RTT_ID_STR, sizeof(RTT_ID_STR)) == 0;
+    if (memcmp(s_cb.id, RTT_ID_STR, sizeof(RTT_ID_STR)) != 0) {
+        return false;
+    }
+    if ((s_cb.num_up != 1U) || (s_cb.num_down != 0U)) {
+        return false;
+    }
+    if (s_cb.up[0].p_buffer != s_up_buf) {
+        return false;
+    }
+
+    return s_cb.up[0].size_of_buffer == sizeof(s_up_buf);
 }
 
 void pl_rtt_init(void)

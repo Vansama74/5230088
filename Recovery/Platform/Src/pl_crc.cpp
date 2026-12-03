@@ -1,5 +1,5 @@
 /**
- * @file    pl_crc.c
+ * @file    pl_crc.cpp
  * @brief   字节流 CRC32-MPEG2 软件实现；契约见 pl_crc.h
  *
  * 详见 docs/02_HAL_BSP接口设计.md §2.2

@@ -10,6 +10,10 @@
 
 #pragma once
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -64,3 +68,7 @@ err_t pl_flash_write(uint32_t addr, const void *buf, uint32_t len);
 
 /** @brief 判定区域是否全 0xFF；越界返回 false。 */
 bool pl_flash_is_blank(uint32_t addr, uint32_t len);
+
+#ifdef __cplusplus
+}
+#endif

@@ -11,6 +11,10 @@
 
 #pragma once
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #include <stdint.h>
 
 #define PL_RTT_CB_SIZE (48U)    /**< 控制块字节数：16 ID + 8 计数 + 24 上行描述 */
@@ -48,3 +52,7 @@ uint32_t pl_rtt_dropped(void);
 
 /** @brief 当前上行环空闲字节数。 */
 uint32_t pl_rtt_free(void);
+
+#ifdef __cplusplus
+}
+#endif

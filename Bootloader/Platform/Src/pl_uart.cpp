@@ -261,7 +261,7 @@ err_t pl_uart_setup(pl_uart_id_t id, const pl_uart_cfg_t *cfg)
 
 void pl_uart_init(void)
 {
-    pl_uart_cfg_t cfg = {0};
+    pl_uart_cfg_t cfg = {};
 
     cfg.baud = BOARD_UART_BAUD;
     cfg.data_bits = 8U;
@@ -461,7 +461,7 @@ uint32_t pl_uart_overruns(pl_uart_handle_t h)
 err_t pl_uart_set_baud(pl_uart_handle_t h, uint32_t baud)
 {
     uart_ctx_t *ctx = ctx_from_handle(h);
-    pl_uart_cfg_t cfg = {0};
+    pl_uart_cfg_t cfg = {};
 
     if ((ctx == NULL) || (baud == 0U)) {
         return ERR_PARAM;
@@ -503,7 +503,7 @@ err_t pl_uart_autobaud(pl_uart_handle_t h, uint32_t *baud_out, uint32_t timeout_
     uint32_t baud = 0U;
     uint32_t max_cycles = 0U;
     uint32_t start_cy = 0U;
-    pl_uart_cfg_t cfg = {0};
+    pl_uart_cfg_t cfg = {};
     err_t err = ERR_OK;
     GPIO_TypeDef *gpio = NULL;
     uint8_t pin = 0U;
@@ -697,25 +697,25 @@ static void uart_isr(uart_ctx_t *ctx)
     }
 }
 
-void USART1_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void USART1_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
 void USART1_IRQHandler(void)
 {
     uart_isr(&s_uart[PL_UART1]);
 }
 
-void USART3_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void USART3_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
 void USART3_IRQHandler(void)
 {
     uart_isr(&s_uart[PL_UART3]);
 }
 
-void USART7_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void USART7_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
 void USART7_IRQHandler(void)
 {
     uart_isr(&s_uart[PL_UART7]);
 }
 
-void USART8_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void USART8_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
 void USART8_IRQHandler(void)
 {
     uart_isr(&s_uart[PL_UART8]);

@@ -10,6 +10,10 @@
 
 #pragma once
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #include <stdint.h>
 
 #include "err_code.h"
@@ -69,3 +73,7 @@ err_t pl_tick_register_1ms(pl_tick_cb_t cb);
  * @note   纯寄存器写、无等待；当前由 pl_sys 的停振自适应/恢复流程调用。
  */
 void pl_tick_reconfig(void);
+
+#ifdef __cplusplus
+}
+#endif

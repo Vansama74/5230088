@@ -11,6 +11,10 @@
 
 #pragma once
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #include <stdint.h>
 
 #include "err_code.h"
@@ -31,3 +35,7 @@ uint32_t crc32_words_be(const uint32_t *words, uint32_t count);
  * @note   三目标启动时各执行一次（boot/recovery/app）。
  */
 err_t crc_utils_selftest(void);
+
+#ifdef __cplusplus
+}
+#endif

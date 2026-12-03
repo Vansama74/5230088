@@ -12,6 +12,10 @@
 
 #pragma once
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -140,3 +144,7 @@ err_t pl_uart_autobaud(pl_uart_handle_t h, uint32_t *baud_out, uint32_t timeout_
 
 /** @brief 停止发送/接收并使能位清零。 */
 err_t pl_uart_stop(pl_uart_handle_t h);
+
+#ifdef __cplusplus
+}
+#endif

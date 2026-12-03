@@ -1,5 +1,5 @@
 /**
- * @file    pl_net.c
+ * @file    pl_net.cpp
  * @brief   LwIP 适配层薄壳：init/up/poll/IP 配置；不含任何 LwIP 头文件
  *
  * 唯一允许包含 lwip 头文件的文件是 pl_net_adapt.c（docs/02 §6.2）；
@@ -37,7 +37,7 @@ err_t pl_net_up(void)
         return ERR_STATE;
     }
 
-    return pl_net_adapt_create(mac, s_default_ip, s_default_mask, s_default_gw);
+    return (err_t)pl_net_adapt_create(mac, s_default_ip, s_default_mask, s_default_gw);
 }
 
 err_t pl_net_down(void)
@@ -67,7 +67,7 @@ err_t pl_net_set_ip(const uint8_t ip[4], const uint8_t mask[4], const uint8_t gw
         return ERR_PARAM;
     }
 
-    return pl_net_adapt_set_ip(ip, mask, gw);
+    return (err_t)pl_net_adapt_set_ip(ip, mask, gw);
 }
 
 err_t pl_net_get_ip(uint8_t ip[4], uint8_t mask[4], uint8_t gw[4])
@@ -76,7 +76,7 @@ err_t pl_net_get_ip(uint8_t ip[4], uint8_t mask[4], uint8_t gw[4])
         return ERR_PARAM;
     }
 
-    return pl_net_adapt_get_ip(ip, mask, gw);
+    return (err_t)pl_net_adapt_get_ip(ip, mask, gw);
 }
 
 bool pl_net_link_up(void)

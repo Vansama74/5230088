@@ -1,5 +1,5 @@
 /**
- * @file    pl_eth_phy.c
+ * @file    pl_eth_phy.cpp
  * @brief   内置 PHY 的 SMI 访问、上电/自协商与链路状态轮询
  *
  * pl_eth.c 的职责拆分文件（PHY/SMI/链路）；跨文件接口见 pl_eth_internal.h。
@@ -8,6 +8,7 @@
 
 #include "pl_eth_internal.h"
 
+#include <cstdint>
 #include <stddef.h>
 
 #include "ch32v4x7.h"
@@ -150,69 +151,117 @@ bool pl_eth_phy_smi_ok(void)
     return (s_phy_invalid < 3U);
 }
 
-/* PHY 上电：PHY_CR 只写不可读（读回恒 0），必须两相整字写入，与官方
-   eth_driver.c ETH_Configuration() 一致：
-   ① 0x00000000：bit30=0 上电（清 Powerdown）、bit31=0 复位保持；
-   ② 0x80000000：bit31=1 释放复位，bit30 保持 0。
-   不能 &=/|= 拼位（读到 0 再写等于只做一相）。 */
-static void phy_power_on(void)
+/* 分段 PHY 初始化状态机：把原先 2ms+2ms+50ms 的盲等拆成跨 tick 的步骤，
+   供 NetAO 的 RESTARTING 状态在 10ms RTC 内推进；不等待自协商。 */
+enum class PhyInitState : std::uint8_t {
+    Idle = 0,
+    PowerDown,
+    PowerUp,
+    ResetAssert,
+    ResetSettle,
+    CheckId,
+    LedCfg,
+    IrqClear,
+    Done,
+    Error,
+};
+
+static PhyInitState s_pi_state = PhyInitState::Idle;
+static std::uint32_t s_pi_deadline_ms = 0U;
+
+void pl_eth_phy_init_begin(void)
 {
-    ETH->PHY_CR = 0x00000000U;
-    pl_delay_ms(PHY_POWER_UP_DELAY_MS);
-    ETH->PHY_CR = PHY_CR_RESET_RELEASE;
-    pl_delay_ms(PHY_POWER_UP_DELAY_MS);
+    s_phy_invalid = 0U;
+    s_pi_state = PhyInitState::PowerDown;
+    s_pi_deadline_ms = 0U;
 }
 
-/* 内置 PHY 软复位 + 自协商。软复位后与官方一致「盲等」固定时长，不轮询复位位
-   （实测 200MHz 下 BCR 复位位读回长期为 1 的假象，官方驱动从不读复位位），
-   以 PHY ID 可读作为复位完成的判据。 */
+int pl_eth_phy_init_step(void)
+{
+    const std::uint32_t now = pl_tick_ms();
+
+    switch (s_pi_state) {
+        case PhyInitState::Idle:
+            pl_eth_phy_init_begin();
+            return 0;
+        case PhyInitState::PowerDown:
+            ETH->PHY_CR = 0x00000000U;
+            s_pi_deadline_ms = now + PHY_POWER_UP_DELAY_MS;
+            s_pi_state = PhyInitState::PowerUp;
+            return 0;
+        case PhyInitState::PowerUp:
+            if ((std::int32_t)(now - s_pi_deadline_ms) < 0) {
+                return 0;
+            }
+            ETH->PHY_CR = PHY_CR_RESET_RELEASE;
+            s_pi_deadline_ms = now + PHY_POWER_UP_DELAY_MS;
+            s_pi_state = PhyInitState::ResetAssert;
+            return 0;
+        case PhyInitState::ResetAssert:
+            if ((std::int32_t)(now - s_pi_deadline_ms) < 0) {
+                return 0;
+            }
+            (void)phy_write(PHY_REG_BCR, PHY_BCR_RESET);
+            s_pi_deadline_ms = now + PHY_RESET_SETTLE_MS;
+            s_pi_state = PhyInitState::ResetSettle;
+            return 0;
+        case PhyInitState::ResetSettle: {
+            if ((std::int32_t)(now - s_pi_deadline_ms) < 0) {
+                return 0;
+            }
+            if ((phy_read(PHY_REG_ID1) != PHY_ID1_EXPECTED) ||
+                (phy_read(PHY_REG_ID2) != PHY_ID2_EXPECTED)) {
+                pl_log(PL_LOG_ERR, "eth", "PHY no response");
+                s_pi_state = PhyInitState::Error;
+                return -1;
+            }
+            const std::uint16_t bcr = phy_read(PHY_REG_BCR);
+
+            pl_log(PL_LOG_INFO, "eth", "phy id %04x:%04x bcr %04x",
+                   phy_read(PHY_REG_ID1), phy_read(PHY_REG_ID2), bcr);
+            s_pi_state = PhyInitState::LedCfg;
+            return 0;
+        }
+        case PhyInitState::LedCfg: {
+            uint16_t v = 0U;
+
+            (void)phy_write(PHY_PAG_SEL, PHY_REG_PAGE7);
+            v = phy_read(PHY_LED_CTRL);
+            (void)phy_write(PHY_LED_CTRL, (uint16_t)(v | PHY_LED_CTRL_MODE));
+            v = phy_read(PHY_INTERRUPT_MASK);
+            (void)phy_write(PHY_INTERRUPT_MASK,
+                            (uint16_t)((v & ~PHY_INT_MASK_LED_INV_DIS) | PHY_INT_MASK_LED_ENABLE));
+            (void)phy_write(PHY_PAG_SEL, PHY_REG_PAGE0);
+            s_pi_state = PhyInitState::IrqClear;
+            return 0;
+        }
+        case PhyInitState::IrqClear:
+            (void)phy_write(PHY_PAG_SEL, PHY_REG_PAGE0);
+            (void)phy_read(PHY_REG_INTERRUPT_IND);
+            s_pi_state = PhyInitState::Done;
+            return 1;
+        case PhyInitState::Done:
+            return 1;
+        case PhyInitState::Error:
+        default:
+            return -1;
+    }
+}
+
+/* 内置 PHY 阻塞版初始化：分段状态机 + 自协商等待；供 pl_eth_setup 使用。 */
 err_t pl_eth_phy_init(void)
 {
     uint32_t waited = 0U;
-    uint16_t bcr = PHY_BSR_INVALID;
     uint16_t bsr = PHY_BSR_INVALID;
+    int step = 0;
 
-    s_phy_invalid = 0U;
-    phy_power_on();
-    (void)phy_write(PHY_REG_BCR, PHY_BCR_RESET);
-    pl_delay_ms(PHY_RESET_SETTLE_MS);
-
-    if ((phy_read(PHY_REG_ID1) != PHY_ID1_EXPECTED) ||
-        (phy_read(PHY_REG_ID2) != PHY_ID2_EXPECTED)) {
-        pl_log(PL_LOG_ERR, "eth", "PHY no response");
+    pl_eth_phy_init_begin();
+    while ((step = pl_eth_phy_init_step()) == 0) {
+        pl_delay_ms(1U);
+    }
+    if (step < 0) {
         return ERR_IO;
     }
-    bcr = phy_read(PHY_REG_BCR);
-
-    pl_log(PL_LOG_INFO, "eth", "phy id %04x:%04x bcr %04x",
-           phy_read(PHY_REG_ID1), phy_read(PHY_REG_ID2), bcr);
-
-    /* 自协商：软复位后 BCR 保持复位默认 0x3100（ANEN+速率+双工位），与官方驱动
-       一致不再写 BCR——官方软复位后从不改 BCR、从不写 ANRESTART，AN 靠复位默认
-       自动完成。 */
-
-    /* page7 LED 配置：与官方 PHY_LEDCfg 一致——切 page7 → 0x15 |= 3<<5（LED
-       模式）、0x13 清 bit5、置 bit9（led_enable）→ 切回 page0，保证后续 BSR/BCR
-       读的仍是 page0（官方 PHY_LEDCfg 不回 page0，此处按工程惯例切回）。 */
-    {
-        uint16_t v = 0U;
-
-        (void)phy_write(PHY_PAG_SEL, PHY_REG_PAGE7);
-        v = phy_read(PHY_LED_CTRL);
-        (void)phy_write(PHY_LED_CTRL, (uint16_t)(v | PHY_LED_CTRL_MODE));
-        v = phy_read(PHY_INTERRUPT_MASK);
-        (void)phy_write(PHY_INTERRUPT_MASK,
-                        (uint16_t)((v & ~PHY_INT_MASK_LED_INV_DIS) | PHY_INT_MASK_LED_ENABLE));
-        (void)phy_write(PHY_PAG_SEL, PHY_REG_PAGE0);
-    }
-
-    /* 清 PHY 中断状态：官方 PHY_InterruptInit 结尾「写 page0 → 读 0x1E」。上电/
-       复位瞬间的 link-change 挂起中断不清掉，实测自协商会一直不推进（BSR 停在
-       0x7849、ANLPAR 停在 0x0001）；官方每次 ETH_PHYLink 轮询也重复此动作。
-       注意：只清中断，不使能官方 0x13 bit13 的链路灯中断——本工程 ISR 不处理
-       DMASR.PHYSR，使能后中断会不断重触发。 */
-    (void)phy_write(PHY_PAG_SEL, PHY_REG_PAGE0);
-    (void)phy_read(PHY_REG_INTERRUPT_IND);
 
     /* 自协商完成等待：无网线/对端时不会完成，但它不是 setup 的失败条件 ——
        MAC 先跑起来，链路由 pl_eth_poll_link() 持续轮询，插线后可自动恢复。

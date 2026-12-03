@@ -9,9 +9,17 @@
 
 #pragma once
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /**
  * @brief  轮询一次 IAP 通道。
  * @note   当前为空桩；UDP 10011 / USART1 收包与帧分派（docs/06 §2、§3）待
  *         iap_core 落地后实现。网口板级（pl_eth/pl_net/dev_eth）已接入主循环。
  */
 void rec_iap_poll(void);
+
+#ifdef __cplusplus
+}
+#endif

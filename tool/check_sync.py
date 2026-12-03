@@ -24,9 +24,9 @@
    - Device 层：dev_eth.h/c
    - ThirdParty 层：LwIP/ 整个目录
 
-2. **App 独有第三方组件**（docs/01 §8 RTOS 骨架阶段起生效）：FreeRTOS + CMSIS-RTOS
-   V2（`ThirdParty/FreeRTOS/` 整个目录）只引入 App，Bootloader/Recovery 保持裸机
-   （docs/01 §8.2），其缺失属预期。
+2. **App 独有第三方组件**（docs/01 §7 QK 内核阶段起生效）：QP/C++（含自研
+   `ports/riscv-wch/qk` 端口）只引入 App，Bootloader/Recovery 保持裸机
+   （docs/01 §7），其缺失属预期。
 
 3. **App 独有临时测试链接脚本** `Compiler/app_test.ld`（docs/04 §5.5 特例：App
    独立测试版，不参与正式构建、不受同步约束），Bootloader/Recovery 缺失属预期。
@@ -34,6 +34,11 @@
 4. **App 独有 LED 封装** `Device/Common/Led/Inc|Src/dev_led.{h,c}`（docs/02 §3.2
    落地，2026-11-05）：`dev_led` 封装本轮只落 App（boot/recovery 维持裸机主循环
    直驱，待用户裁决共源收口），Bootloader/Recovery 缺失属预期。
+
+5. **Bootloader B 类内容差异**（docs/11 §2.3，2026-12-03 M5 最小 C++ 化）：
+   Boot 的 Platform/Kernel 为自包含 .cpp 完整实现（32KB 分区约束，不引入
+   hal 模板层），其内容与 App/Recovery 的 hal 垫片形态永久不同——比对时忽略
+   Boot 哈希，但 App ↔ Recovery 之间仍逐字节比对。
 
 App 与 Recovery 之间仍逐字节比对（两者必须一致）；其余漂移按 docs/04 §5.6 的
 A/B 类规则由人工裁定。
@@ -70,43 +75,86 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # 只有 Bootloader 是豁免对象；App 与 Recovery 之间仍必须逐字节一致。
 EXPECTED_ABSENT_FILES = {
     "Platform": frozenset({
-        "Inc/pl_eth.h", "Src/pl_eth.c", "Src/pl_eth_phy.c", "Src/pl_eth_internal.h",
-        "Inc/pl_net.h", "Src/pl_net.c",
-        "Src/pl_net_adapt.c", "Src/pl_net_internal.h",
+        "Inc/pl_eth.h", "Src/pl_eth.cpp", "Src/pl_eth_phy.cpp", "Src/pl_eth_internal.h",
+        "Inc/pl_net.h", "Src/pl_net.cpp",
+        "Src/pl_net_adapt.cpp", "Src/pl_net_internal.h",
+        # hal 类（App/Recovery 的 C++ 封装层；Boot 最小 C++ 化不引入，docs/11 §2.3）
+        "Inc/hal_clock.hpp", "Inc/hal_gpio.hpp", "Inc/hal_irq.hpp", "Inc/hal_tick.hpp",
+        "Inc/hal_usart.hpp",
+        "Src/hal_clock.cpp", "Src/hal_gpio.cpp", "Src/hal_irq.cpp", "Src/hal_tick.cpp",
+        "Src/hal_usart.cpp",
     }),
-    "Device": frozenset({"Common/Network/Inc/dev_eth.h", "Common/Network/Src/dev_eth.c"}),
+    "Device": frozenset({"Common/Network/Inc/dev_eth.h", "Common/Network/Src/dev_eth.cpp"}),
 }
 EXPECTED_ABSENT_PREFIXES = {
     "ThirdParty": ("LwIP/",),
 }
-# App 独有的第三方组件前缀（docs/01 §8 RTOS 骨架阶段起生效）：FreeRTOS + CMSIS-RTOS
-# V2 只引入 App（boot/recovery 保持裸机、不编入），boot/recovery 缺失属预期。
+# App 独有的第三方组件前缀（docs/01 §7 QK 内核阶段起生效）：QP/C++（含自研
+# riscv-wch/qk 端口）只引入 App（boot/recovery 保持裸机、不编入），其缺失属预期。
 EXPECTED_ABSENT_ONLY_APP_PREFIXES = {
-    "ThirdParty": ("FreeRTOS/",),
+    "ThirdParty": ("QP/",),
 }
 # App 独有的临时测试链接脚本（docs/04 §5.5 特例：不参与正式构建、不受同步约束），
 # Bootloader/Recovery 缺失属预期。App 独有 LED 封装（docs/02 §3.2，2026-11-05
 # 落地）：dev_led 本轮只落 App，boot/recovery 维持裸机直驱，缺失属预期。
 EXPECTED_ABSENT_ONLY_APP = {
     "Compiler": frozenset({"app_test.ld"}),
-    "Device": frozenset({"Common/Led/Inc/dev_led.h", "Common/Led/Src/dev_led.c"}),
+    "Device": frozenset({
+        "Common/Led/Inc/dev_led.h", "Common/Led/Src/dev_led.cpp",
+        "Common/DipSwitch/Inc/dev_dipswitch.h", "Common/DipSwitch/Src/dev_dipswitch.cpp",
+        "Common/TestKey/Inc/dev_testkey.h", "Common/TestKey/Src/dev_testkey.cpp",
+    }),
+    # App 为 TCP/UDP 链路测试编入的 LwIP 源（Recovery ICMP-only，docs/04 §5.3 有意差异）
+    "ThirdParty": frozenset({
+        "LwIP/core/tcp.c", "LwIP/core/tcp_in.c", "LwIP/core/tcp_out.c", "LwIP/core/udp.c",
+    }),
 }
+# Bootloader B 类内容差异豁免（docs/11 §2.3，2026-12-03 M5 最小 C++ 化）：
+# Boot 的 Platform/Kernel 为自包含 .cpp 完整实现（32KB 分区约束，不引入 hal
+# 模板层），与 App/Recovery 的 hal 垫片形态永久不同；比对时忽略 Boot 的哈希，
+# 但 App ↔ Recovery 之间仍逐字节比对。
+EXPECTED_DIFF_BOOT = {
+    "Platform": frozenset({
+        "Inc/pl_assert.h","Inc/pl_crc.h","Inc/pl_flash.h","Inc/pl_gpio.h",
+        "Inc/pl_irq.h","Inc/pl_iwdg.h","Inc/pl_log.h","Inc/pl_rtt.h",
+        "Inc/pl_sys.h","Inc/pl_tick.h","Inc/pl_uart.h",
+        "Src/pl_assert.cpp","Src/pl_crc.cpp","Src/pl_flash.cpp","Src/pl_gpio.cpp",
+        "Src/pl_irq.cpp","Src/pl_iwdg.cpp","Src/pl_log.cpp","Src/pl_rtt.cpp",
+        "Src/pl_sys.cpp","Src/pl_tick.cpp","Src/pl_uart.cpp",
+    }),
+    "Kernel": frozenset({
+        "Inc/initcall.h","Inc/crc_utils.h","Src/initcall.cpp","Src/crc_utils.cpp",
+    }),
+}
+# App ↔ Recovery 允许内容差异（docs/04 §5.3 有意差异：App 编入 TCP/UDP 测试模块）
+EXPECTED_DIFF_APP_RECOVERY = {
+    "ThirdParty": frozenset({"LwIP/lwipopts.h", "LwIP/README.md"}),
+}
+
+def is_expected_diff_boot(layer, rel):
+    """Bootloader 允许内容差异（docs/11 §2.3）：App 与 Recovery 仍须一致。"""
+    return rel.replace("\\", "/") in EXPECTED_DIFF_BOOT.get(layer, frozenset())
+
+def is_expected_diff_app_recovery(layer, rel):
+    """App↔Recovery 允许内容差异（LwIP TCP/UDP 开关等既有设计）。"""
+    return rel.replace("\\", "/") in EXPECTED_DIFF_APP_RECOVERY.get(layer, frozenset())
 
 
 def is_expected_absent(layer, rel, project):
     """project 对 (layer, rel) 的缺失是否属于设计性缺位（白名单）。"""
+    rel_norm = rel.replace("\\", "/")
     if project == "Bootloader":
-        if layer in EXPECTED_ABSENT_FILES and rel in EXPECTED_ABSENT_FILES[layer]:
+        if layer in EXPECTED_ABSENT_FILES and rel_norm in EXPECTED_ABSENT_FILES[layer]:
             return True
         prefixes = EXPECTED_ABSENT_PREFIXES.get(layer, ())
-        if any(rel.startswith(p) for p in prefixes):
+        if any(rel_norm.startswith(p) for p in prefixes):
             return True
     if project != "App":
         if (layer in EXPECTED_ABSENT_ONLY_APP and
-                rel in EXPECTED_ABSENT_ONLY_APP[layer]):
+                rel_norm in EXPECTED_ABSENT_ONLY_APP[layer]):
             return True
         prefixes = EXPECTED_ABSENT_ONLY_APP_PREFIXES.get(layer, ())
-        if any(rel.startswith(p) for p in prefixes):
+        if any(rel_norm.startswith(p) for p in prefixes):
             return True
     return False
 
@@ -194,6 +242,14 @@ def main(argv=None):
             if len(real_missing) == 0 and len(hashes) == 1:
                 if missing:
                     exempt.append(rel)      # 仅设计性缺位，内容一致
+                continue
+            if is_expected_diff_boot(layer, rel) and (owners.get("App") == owners.get("Recovery")):
+                exempt.append(rel)          # Boot 内容差异属 B 类豁免（App↔Recovery 仍一致）
+                continue
+            if (is_expected_diff_app_recovery(layer, rel) and
+                    (owners.get("App") is not None) and (owners.get("Recovery") is not None) and
+                    (owners.get("Bootloader") is None)):
+                exempt.append(rel)          # App↔Recovery 设计差异（LwIP 开关），Boot 无此文件
                 continue
             drift.append({
                 "file": rel,

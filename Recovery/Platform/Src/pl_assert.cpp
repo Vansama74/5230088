@@ -1,5 +1,5 @@
 /**
- * @file    pl_assert.c
+ * @file    pl_assert.cpp
  * @brief   断言记录与失败处理；契约见 pl_assert.h
  *
  * 本文件实现契约 ②③④⑤；详见 docs/02_HAL_BSP接口设计.md §9.2
@@ -18,7 +18,7 @@
 #define ASSERT_RESET_DELAY_MS (10U) /**< 复位前给日志留发送窗口 */
 #define ASSERT_RTT_LINE_MAX    (96U)
 
-static pl_assert_info_t s_last = {0};
+static pl_assert_info_t s_last = {};
 static uint32_t s_count = 0U;
 
 static void assert_record_internal(const char *file, uint16_t line)
