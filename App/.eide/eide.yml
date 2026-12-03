@@ -22,6 +22,10 @@ virtualFolder:
     - name: L3_HAL
       files:
         - path: Platform/Src/hal_gpio.cpp
+        - path: Platform/Src/hal_irq.cpp
+        - path: Platform/Src/hal_tick.cpp
+        - path: Platform/Src/hal_clock.cpp
+        - path: Platform/Src/hal_usart.cpp
         - path: Platform/Src/pl_irq.cpp
         - path: Platform/Src/pl_tick.cpp
         - path: Platform/Src/pl_gpio.cpp

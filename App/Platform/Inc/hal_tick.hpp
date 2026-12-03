@@ -1,0 +1,64 @@
+/**
+ * @file    hal_tick.hpp
+ * @brief   1kHz 硬件节拍对象：毫秒/微秒时间戳、忙等延时与 1ms 回调
+ *
+ * 契约（改错静默致现场故障）：① 超时判断写成有符号差值，禁止直接比大小；
+ * ② 节拍源实例固定 board_pins.h，1ms 中断；③ ISR 只累加时间并调回调；
+ * ④ delay_* 只能在中断开启的上下文使用；⑤ 回调注册单槽、幂等。
+ * 详见 docs/10_AO架构接口设计.md、docs/02_HAL_BSP接口设计.md §1.2
+ */
+
+#pragma once
+
+#include <cstdint>
+
+#include "err_code.h"
+
+namespace hal {
+
+/** @brief 1ms 周期回调 / 延时委托的签名。 */
+using TickCallback = void (*)(void);
+using DelayFn = void (*)(std::uint32_t ms);
+
+/** @brief 1kHz 节拍：TIM6 计数、1ms 更新中断。 */
+class Tick final {
+public:
+    /** @brief 启动 1kHz 节拍；幂等。 */
+    static void init();
+
+    /** @brief 毫秒时间戳（32 位，49.7 天回绕）。 */
+    static std::uint32_t ms();
+
+    /** @brief 64 位毫秒时间戳（回绕安全）。 */
+    static std::uint64_t ms64();
+
+    /** @brief 微秒时间戳（ms×1000 + TIM6 计数）。 */
+    static std::uint32_t us();
+
+    /** @brief 忙等微秒（<1ms 用 TIM6 计数，否则转 delay_ms）。 */
+    static void delay_us(std::uint32_t us);
+
+    /** @brief 毫秒延时；注册委托后语义由委托实现（RTOS 让出）。 */
+    static void delay_ms(std::uint32_t ms);
+
+    /** @brief 注册毫秒延时委托（RTOS 接入）；单槽覆盖。 */
+    static void set_delay_delegate(DelayFn fn);
+
+    /** @brief 注册 1ms 回调（单槽；已有注册者返回 ERR_BUSY）。 */
+    static err_t register_1ms(TickCallback cb);
+
+    /** @brief 时钟树变更后按当前 PCLK 重配分频，保持 1kHz；ms 不重置。 */
+    static void reconfig();
+
+    /** @brief TIM6 中断入口（供 C 链接 ISR 调用）。 */
+    static void on_tick_isr();
+
+private:
+    static volatile std::uint32_t s_ms;
+    static volatile std::uint32_t s_ms_hi;
+    static TickCallback s_cb;
+    static DelayFn s_delay_delegate;
+    static bool s_initialized;
+};
+
+} // namespace hal

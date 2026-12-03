@@ -22,12 +22,13 @@
 
 /* ---- 前置声明（不包含 pl_eth.h/pl_tick.h，避免 err_t 冲突）。
        C++ 实现必须显式 extern "C"：全部跨 C/C++ 边界（lwIP 是 C） ---- */
-extern "C" {
-int32_t  pl_eth_receive(void *buf, uint16_t *len);
-int32_t  pl_eth_transmit(const void *buf, uint16_t len);
-uint32_t pl_eth_rx_pending(void);
-uint32_t pl_tick_ms(void);
-uint32_t sys_now(void);
+extern "C"
+{
+    int32_t pl_eth_receive(void *buf, uint16_t *len);
+    int32_t pl_eth_transmit(const void *buf, uint16_t len);
+    uint32_t pl_eth_rx_pending(void);
+    uint32_t pl_tick_ms(void);
+    uint32_t sys_now(void);
 }
 
 /* 收包直接写 pbuf 池缓冲：池缓冲必须容得下一整帧，否则 pbuf_alloc 会返回链式 pbuf，
@@ -65,20 +66,24 @@ static err_t low_level_output(struct netif *netif, struct pbuf *p)
 
     (void)netif;
 
-    if (p->tot_len > PL_NET_FRAME_BUF_SIZE) {
+    if (p->tot_len > PL_NET_FRAME_BUF_SIZE)
+    {
         return ERR_IF;
     }
 
     /* 常见路径（TCP/UDP 头与载荷同块，lwIP 默认 TCP_OVERSIZE）：直接提交 */
-    if (p->next == NULL) {
-        if (pl_eth_transmit(p->payload, (uint16_t)p->tot_len) != 0) {
+    if (p->next == NULL)
+    {
+        if (pl_eth_transmit(p->payload, (uint16_t)p->tot_len) != 0)
+        {
             return ERR_IF;
         }
         return ERR_OK;
     }
 
     /* 串接 pbuf 链到整帧缓冲（rv32imac 无 dcache，拷贝后可直接提交） */
-    while (q != NULL) {
+    while (q != NULL)
+    {
         chunk = (uint16_t)q->len;
         (void)memcpy(&s_frame_buf[offset], q->payload, (size_t)chunk);
         offset = (uint16_t)(offset + chunk);
@@ -86,8 +91,9 @@ static err_t low_level_output(struct netif *netif, struct pbuf *p)
     }
     len = offset;
 
-    if (pl_eth_transmit(s_frame_buf, len) != 0) {
-        return ERR_IF;      /* 无空闲描述符/无链路：按接口错误让 LwIP 决定重试/丢帧 */
+    if (pl_eth_transmit(s_frame_buf, len) != 0)
+    {
+        return ERR_IF; /* 无空闲描述符/无链路：按接口错误让 LwIP 决定重试/丢帧 */
     }
     return ERR_OK;
 }
@@ -108,15 +114,15 @@ static err_t ethernetif_init(struct netif *netif)
     return ERR_OK;
 }
 
-int32_t pl_net_adapt_create(const uint8_t mac[6], const uint8_t ip[4],
-                            const uint8_t mask[4], const uint8_t gw[4])
+int32_t pl_net_adapt_create(const uint8_t mac[6], const uint8_t ip[4], const uint8_t mask[4], const uint8_t gw[4])
 {
     ip4_addr_t ipaddr = {0};
     ip4_addr_t netmask = {0};
     ip4_addr_t gwaddr = {0};
 
-    if (s_created) {
-        return 0;   /* ERR_OK：幂等，不重复创建（也避免重置运行期改过的 IP） */
+    if (s_created)
+    {
+        return 0; /* ERR_OK：幂等，不重复创建（也避免重置运行期改过的 IP） */
     }
 
     lwip_init();
@@ -128,8 +134,8 @@ int32_t pl_net_adapt_create(const uint8_t mac[6], const uint8_t ip[4],
     /* input 必须传 ethernet_input（按以太网类型分流 ARP/IPv4）不得传 NULL：
        NO_SYS=1 下 netif_add 会把 input 原样写入 netif->input，NULL 会导致收包时
        空指针跳转复位。FreeRTOS 落地（NO_SYS=0）后改为 tcpip_input。 */
-    if (netif_add(&s_netif, &ipaddr, &netmask, &gwaddr, NULL, ethernetif_init,
-                  ethernet_input) == NULL) {
+    if (netif_add(&s_netif, &ipaddr, &netmask, &gwaddr, NULL, ethernetif_init, ethernet_input) == NULL)
+    {
         return PL_NET_ERR_NOMEM;
     }
     netif_set_default(&s_netif);
@@ -140,10 +146,12 @@ int32_t pl_net_adapt_create(const uint8_t mac[6], const uint8_t ip[4],
     s_netif.hwaddr_len = 6U;
 
     /* 应用创建前可能已到达的链路状态 */
-    if (s_link_up) {
+    if (s_link_up)
+    {
         netif_set_link_up(&s_netif);
     }
-    else {
+    else
+    {
         netif_set_link_down(&s_netif);
     }
 
@@ -157,7 +165,8 @@ static uint32_t s_rx_drop = 0U;
 static void net_adapt_drop(void)
 {
     s_rx_drop++;
-    if ((s_rx_drop == 1U) || ((s_rx_drop % 512U) == 0U)) {
+    if ((s_rx_drop == 1U) || ((s_rx_drop % 512U) == 0U))
+    {
         pl_log(PL_LOG_WARN, "net", "rx drop %lu (pbuf pool/input)", (unsigned long)s_rx_drop);
     }
 }
@@ -175,25 +184,29 @@ bool pl_net_adapt_input(void)
     uint16_t len = 0U;
     struct pbuf *p = NULL;
 
-    if (pl_eth_rx_pending() == 0U) {
+    if (pl_eth_rx_pending() == 0U)
+    {
         return false;
     }
 
     p = pbuf_alloc(PBUF_RAW, (u16_t)PL_NET_FRAME_BUF_SIZE, PBUF_POOL);
-    if (p == NULL) {
-        n = pl_eth_receive(s_frame_buf, &len);  /* 池空：取走并丢弃，归还描述符 */
+    if (p == NULL)
+    {
+        n = pl_eth_receive(s_frame_buf, &len); /* 池空：取走并丢弃，归还描述符 */
         net_adapt_drop();
         return (n > 0) || (n == PL_NET_ERR_IO);
     }
 
     n = pl_eth_receive(p->payload, &len);
-    if (n <= 0) {
+    if (n <= 0)
+    {
         pbuf_free(p);
-        return (n == PL_NET_ERR_IO);    /* 错误帧已归还描述符：批量继续 */
+        return (n == PL_NET_ERR_IO); /* 错误帧已归还描述符：批量继续 */
     }
 
     pbuf_realloc(p, (u16_t)len);
-    if (s_netif.input(p, &s_netif) != ERR_OK) {
+    if (s_netif.input(p, &s_netif) != ERR_OK)
+    {
         pbuf_free(p);
         net_adapt_drop();
     }
@@ -213,7 +226,8 @@ int32_t pl_net_adapt_set_ip(const uint8_t ip[4], const uint8_t mask[4], const ui
     ip4_addr_t netmask = {0};
     ip4_addr_t gwaddr = {0};
 
-    if (!s_created) {
+    if (!s_created)
+    {
         return PL_NET_ERR_STATE;
     }
 
@@ -227,7 +241,8 @@ int32_t pl_net_adapt_set_ip(const uint8_t ip[4], const uint8_t mask[4], const ui
 
 int32_t pl_net_adapt_get_ip(uint8_t ip[4], uint8_t mask[4], uint8_t gw[4])
 {
-    if (!s_created) {
+    if (!s_created)
+    {
         return PL_NET_ERR_STATE;
     }
 
@@ -250,14 +265,17 @@ int32_t pl_net_adapt_get_ip(uint8_t ip[4], uint8_t mask[4], uint8_t gw[4])
 void pl_net_adapt_set_link(bool up)
 {
     s_link_up = up;
-    if (!s_created) {
+    if (!s_created)
+    {
         return;
     }
 
-    if (up) {
+    if (up)
+    {
         netif_set_link_up(&s_netif);
     }
-    else {
+    else
+    {
         netif_set_link_down(&s_netif);
     }
 }
