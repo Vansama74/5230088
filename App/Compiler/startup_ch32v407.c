@@ -23,6 +23,9 @@ extern uint32_t _sdata[];
 extern uint32_t _edata[];
 extern uint32_t _sbss[];
 extern uint32_t _ebss[];
+/* newlib 静态构造遍历：调用链接脚本 .preinit_array/.init_array 中的所有函数。
+   QP 的 AO 静态实例依赖构造函数（docs/09 §6.3），必须在此调用。 */
+extern void __libc_init_array(void);
 
 void Default_Handler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
 void Reset_Handler(void);
@@ -181,6 +184,10 @@ void Reset_Handler(void)
     for (dst = _sbss; dst < _ebss; dst++) {
         *dst = 0U;
     }
+
+    /* C++ 全局/静态对象构造（QP AO 静态实例）：必须在 .data/.bss 就绪之后、
+       任何依赖构造完成的代码之前执行 */
+    __libc_init_array();
 
     SystemInit();
     (void)main();

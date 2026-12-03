@@ -51,6 +51,34 @@ SECTIONS
         PROVIDE(__sw_initcall_end = .);
         . = ALIGN(4);
     } > APP
+    /* C++ 全局/静态构造（QP AO 静态实例）：__libc_init_array 遍历这两个数组。
+       段必须位于可执行区（APP），且符号为 HIDDEN 避免被应用引用。 */
+    .preinit_array :
+    {
+        . = ALIGN(4);
+        PROVIDE_HIDDEN(__preinit_array_start = .);
+        KEEP(*(.preinit_array))
+        PROVIDE_HIDDEN(__preinit_array_end = .);
+        . = ALIGN(4);
+    } > APP
+    .init_array :
+    {
+        . = ALIGN(4);
+        PROVIDE_HIDDEN(__init_array_start = .);
+        KEEP(*(SORT(.init_array.*)))
+        KEEP(*(.init_array))
+        PROVIDE_HIDDEN(__init_array_end = .);
+        . = ALIGN(4);
+    } > APP
+    .fini_array :
+    {
+        . = ALIGN(4);
+        PROVIDE_HIDDEN(__fini_array_start = .);
+        KEEP(*(SORT(.fini_array.*)))
+        KEEP(*(.fini_array))
+        PROVIDE_HIDDEN(__fini_array_end = .);
+        . = ALIGN(4);
+    } > APP
     .data :
     {
         . = ALIGN(4);

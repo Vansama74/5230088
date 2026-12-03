@@ -17,8 +17,10 @@ options:
         virtualPathFiles:
             "<virtual_root>/ThirdParty/LwIP/**": "-w"
             "<virtual_root>/ThirdParty/FreeRTOS/**": "-w"
+            "<virtual_root>/ThirdParty/QP/**": "-w"
     app_debug:
         files: {}
         virtualPathFiles:
             "<virtual_root>/ThirdParty/LwIP/**": "-w"
             "<virtual_root>/ThirdParty/FreeRTOS/**": "-w"
+            "<virtual_root>/ThirdParty/QP/**": "-w"

@@ -354,11 +354,15 @@ static void init_task(void *arg)
     osThreadExit();
 }
 
+/* QP 框架初始化（app_qp.cpp）：QF::init，必须在 AO 构造/启动前 */
+extern void app_qp_init(void);
+
 int main(void)
 {
     pl_sys_init();
     pl_gpio_init();
     initcall_run(__hw_initcall_start, __hw_initcall_end); /* 含 dev_led_init（hw_dev 段，两灯 GPIO 初始化） */
+    app_qp_init();                                       /* QP 8.1.6：tick 源与事件框架就绪 */
 
     pl_log(PL_LOG_INFO, "app", "%s %s v%s", PRODUCT_CODE, BUILD_TARGET_NAME, FW_VERSION);
     pl_log(PL_LOG_INFO, "clk", "sysclk %lu Hz pclk %lu css %s", (unsigned long)pl_sys_clk_hz(),

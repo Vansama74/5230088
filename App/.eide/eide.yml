@@ -45,6 +45,7 @@ virtualFolder:
         - path: Application/Src/app_rtos.c
         - path: Application/Src/app_net_test.c
         - path: Application/Src/app_uart_test.c
+        - path: Application/Src/app_qp.cpp
       folders: []
     - name: Device
       files: []
@@ -126,6 +127,19 @@ virtualFolder:
                 - path: ThirdParty/FreeRTOS/portable/GCC/RISC-V/portASM.S
                 - path: ThirdParty/FreeRTOS/portable/MemMang/heap_4.c
               folders: []
+        - name: QP
+          files:
+            - path: ThirdParty/QP/qp_config.hpp
+            - path: ThirdParty/QP/src/qf/qep_hsm.cpp
+            - path: ThirdParty/QP/src/qf/qf_act.cpp
+            - path: ThirdParty/QP/src/qf/qf_defer.cpp
+            - path: ThirdParty/QP/src/qf/qf_mem.cpp
+            - path: ThirdParty/QP/src/qf/qf_ps.cpp
+            - path: ThirdParty/QP/src/qf/qf_qact.cpp
+            - path: ThirdParty/QP/src/qf/qf_qeq.cpp
+            - path: ThirdParty/QP/src/qf/qf_time.cpp
+            - path: ThirdParty/QP/ports/freertos/qf_port.cpp
+          folders: []
 dependenceList: []
 outDir: ..\build
 miscInfo:
@@ -155,6 +169,9 @@ targets:
         - ThirdParty/FreeRTOS/portable/GCC/RISC-V
         - ThirdParty/FreeRTOS/portable/GCC/RISC-V/chip_specific_extensions/RV32I_PFIC_no_extensions
         - ThirdParty/FreeRTOS/CMSIS_RTOS_V2
+        - ThirdParty/QP
+        - ThirdParty/QP/include
+        - ThirdParty/QP/ports/freertos
       libList: []
     excludeList: []
     settings:
@@ -179,6 +196,7 @@ targets:
             ASM_FLAGS: -IThirdParty/FreeRTOS/portable/GCC/RISC-V/chip_specific_extensions/RV32I_PFIC_no_extensions
           beforeBuildTasks: []
           c/cpp-compiler:
+            CXX_FLAGS: -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-use-cxa-atexit -Wextra -Wshadow -Wconversion -Wpointer-arith -fno-common -g3 -isystem ThirdParty/CH32V407_EVT -isystem ThirdParty/FreeRTOS/include -isystem ThirdParty/FreeRTOS/CMSIS_RTOS_V2 -isystem ThirdParty/QP/include
             C_FLAGS: -Wextra -Wshadow -Wconversion -Wpointer-arith -Wstrict-prototypes -Wmissing-prototypes -fno-common -g3 -isystem ThirdParty/CH32V407_EVT -isystem ThirdParty/FreeRTOS/include -isystem ThirdParty/FreeRTOS/CMSIS_RTOS_V2
             language-c: gnu17
             language-cpp: gnu++17
@@ -244,6 +262,9 @@ targets:
         - ThirdParty/FreeRTOS/portable/GCC/RISC-V
         - ThirdParty/FreeRTOS/portable/GCC/RISC-V/chip_specific_extensions/RV32I_PFIC_no_extensions
         - ThirdParty/FreeRTOS/CMSIS_RTOS_V2
+        - ThirdParty/QP
+        - ThirdParty/QP/include
+        - ThirdParty/QP/ports/freertos
       libList: []
     excludeList: []
     settings:
@@ -268,6 +289,7 @@ targets:
             ASM_FLAGS: -IThirdParty/FreeRTOS/portable/GCC/RISC-V/chip_specific_extensions/RV32I_PFIC_no_extensions
           beforeBuildTasks: []
           c/cpp-compiler:
+            CXX_FLAGS: -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-use-cxa-atexit -Wextra -Wshadow -Wconversion -Wpointer-arith -fno-common -g3 -isystem ThirdParty/CH32V407_EVT -isystem ThirdParty/FreeRTOS/include -isystem ThirdParty/FreeRTOS/CMSIS_RTOS_V2 -isystem ThirdParty/QP/include
             C_FLAGS: -Wextra -Wshadow -Wconversion -Wpointer-arith -Wstrict-prototypes -Wmissing-prototypes -fno-common -g3 -isystem ThirdParty/CH32V407_EVT -isystem ThirdParty/FreeRTOS/include -isystem ThirdParty/FreeRTOS/CMSIS_RTOS_V2
             language-c: gnu17
             language-cpp: gnu++17

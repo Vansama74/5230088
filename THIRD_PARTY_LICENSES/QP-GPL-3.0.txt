@@ -16,9 +16,10 @@ LICENSE（https://www.gnu.org/licenses/gpl-3.0.html）。
      2. one of the closed-source Quantum Leaps commercial licenses."
 
 适用目录（本仓库引入子集，文件头 SPDX 声明逐文件保留）：
-  App/ThirdParty/QP/、Recovery/ThirdParty/QP/、Bootloader/ThirdParty/QP/
-  其中：include/（qp.hpp 等头文件）、src/qf/（qep_hsm.cpp 等）、
+  App/ThirdParty/QP/
+  其中：include/（qp.hpp 等头文件）、src/qf/（qep_hsm.cpp 等 8 个源）、
   ports/freertos/（qp_port.hpp、qf_port.cpp）
+  （QP 仅 App 工程引入；Bootloader/Recovery 不使用 QP）
 
 注意：QP 个别文件可能仅按商业许可发布（以各文件头 SPDX 为准）；引入子集
 经逐文件核对均为 GPL-3.0-or-later 可选。
