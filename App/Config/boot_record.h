@@ -71,7 +71,7 @@ typedef struct __attribute__((packed)) {
 typedef struct __attribute__((packed)) {
     uint32_t magic;             /**< 0x00 固定 0x41524150 */
     uint32_t seq;               /**< 0x04 单调递增序号 */
-    uint8_t ip[4];              /**< 0x08 本机 IPv4，默认 192.168.114.200 */
+    uint8_t ip[4];              /**< 0x08 本机 IPv4，默认 192.168.114.117 */
     uint8_t mask[4];            /**< 0x0C 子网掩码，默认 255.255.255.0 */
     uint8_t gw[4];              /**< 0x10 网关，默认 192.168.114.1 */
     uint16_t tcp_port;          /**< 0x14 业务端口，默认 9528 */

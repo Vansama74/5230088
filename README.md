@@ -106,7 +106,7 @@ python3 tool/check_sync.py --diff     # 漂移文件附 unified diff
 （`Platform/Src/pl_eth.c`，逐项对齐官方 EVT `eth_driver.c`；审计修正 MMC 中断掩码值、
 TX FIFO 冲洗、TBUS 唤醒发送轮询 3 处偏离官方基线的缺陷，删除描述符数量死配置字段）、
 LwIP 2.2.1 NO_SYS=1 轮询适配（`Platform/Src/pl_net.c` / `pl_net_adapt.c`）、板级策略
-（`Device/Common/Network/Src/dev_eth.c`），静态 IP 192.168.114.200/24（网关 192.168.114.1），可响应 ping
+（`Device/Common/Network/Src/dev_eth.c`），静态 IP 192.168.114.117/24（网关 192.168.114.1），可响应 ping
 （2026-11-03 实测 56B/32B/1472B 及 100 包加压全通 0% 丢包，动态 ARP 任意对端可达，
 HSE 扰动→网口自动重建→链路恢复路径上板验证通过）。
 **2026-11-03 第二阶段**：网口板级已同步到 **Recovery**（与 App 逐字节一致并上板 ping
