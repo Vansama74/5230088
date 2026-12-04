@@ -12,14 +12,14 @@
                 "${env:WCH_OPENOCD_ROOT}/OpenOCD/bin/wch-riscv.cfg"
             ],
             "serverArgs": ["-c", "two_wires", "-c", "adapter speed 6000"],
-            "executable": "${workspaceFolder}/../build/app/5230088_app.elf",
+            "executable": "${workspaceFolder}/../build/App/5230088_app.elf",
             "runToEntryPoint": "main",
             "gdbPath": "${env:WCH_GCC_ROOT}/bin/riscv-wch-elf-gdb.exe",
             "armToolchainPath": "${env:WCH_GCC_ROOT}/bin",
             "toolchainPrefix": "riscv-wch-elf",
             "loadFiles": [],
             "postLaunchCommands": [
-                "file ${workspaceFolder}/../build/app/5230088_app.elf"
+                "file ${workspaceFolder}/../build/App/5230088_app.elf"
             ]
         },
         {
@@ -33,16 +33,16 @@
                 "${env:WCH_OPENOCD_ROOT}/OpenOCD/bin/wch-riscv.cfg"
             ],
             "serverArgs": ["-c", "two_wires", "-c", "adapter speed 6000"],
-            "executable": "${workspaceFolder}/../build/app/5230088_app.elf",
+            "executable": "${workspaceFolder}/../build/App/5230088_app.elf",
             "runToEntryPoint": "Reset_Handler",
             "gdbPath": "${env:WCH_GCC_ROOT}/bin/riscv-wch-elf-gdb.exe",
             "armToolchainPath": "${env:WCH_GCC_ROOT}/bin",
             "toolchainPrefix": "riscv-wch-elf",
             "loadFiles": [],
             "postLaunchCommands": [
-                "file ${workspaceFolder}/../build/app/5230088_app.elf",
-                "add-symbol-file ${workspaceFolder}/../build/boot/5230088_boot.elf 0",
-                "add-symbol-file ${workspaceFolder}/../build/recovery/5230088_recovery.elf 0xC000"
+                "file ${workspaceFolder}/../build/App/5230088_app.elf",
+                "add-symbol-file ${workspaceFolder}/../build/Bootloader/5230088_boot.elf 0",
+                "add-symbol-file ${workspaceFolder}/../build/Recovery/5230088_recovery.elf 0xC000"
             ],
             "showDevDebugOutput": "none"
         }

@@ -13,7 +13,7 @@
  *   - 内存：全部静态，位于 .bss。MEM_SIZE=28KB（TCP 发送 pbuf 从该堆分配）、
  *     PBUF_POOL 8×1536B（RX 零拷贝，2026-11-09 峰值实测 ≤2）、ARP 4 条，栈 4KB 由
  *     链接脚本保证，本层不占堆。2026-11-09 RAM 缩减：MEM 32→28KB、池 16→8、
- *     MEMP_PBUF 16→4、SYS_TIMEOUT 16→6，详见 docs/02 §6 与 lwipopts 各行注释。
+ *     MEMP_PBUF 16→4、SYS_TIMEOUT 16→6，详见 docs/②架构契约/②接口契约.md §6 与 lwipopts 各行注释。
  *
  * 版本说明：LWIP_DEBUG/LWIP_NOASSERT 在 2.2.x 移入 lwip/debug.h（#ifdef 判定，
  * 此处仍可定义）；LWIP_ACD 默认 (LWIP_AUTOIP || LWIP_DHCP_DOES_ACD_CHECK)，

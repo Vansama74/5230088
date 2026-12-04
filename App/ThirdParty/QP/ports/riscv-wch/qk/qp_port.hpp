@@ -8,7 +8,7 @@
 //  - 中断/临界区写法参照 QP/C 官方 ports/risc-v/qv/gnu（mstatus.MIE 保存-恢复）
 //  - 软件中断机制镜像本项目已验证的 WCH FreeRTOS 移植（SW_Handler/CSR 0x804）
 //
-// 模型（docs/09 §QK）：
+// 模型（docs/②架构契约/①架构与总规划.md §4.13（原 docs/09 §QK）：
 //  - 单栈：所有 AO 与 ISR 共用主栈（自 _eusrstack 向下，约 53KB）；
 //  - 抢占：ISR 尾部 QK_ISR_EXIT() 查 QK::sched_()，需要时挂起 Software_IRQn
 //    （优先级最低 0xF0），SW_Handler 保存现场后运行 QK::activate_()；
