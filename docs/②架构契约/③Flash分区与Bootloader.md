@@ -470,7 +470,7 @@ Bootloader 在跳转前把 `flags.APP_UNCONFIRMED` 写 `1`（已为 `1` 则不�
 |---|---|
 | 调度 | 裸机主循环，无 RTOS |
 | 网络栈 | LwIP `NO_SYS=1` |
-| 主循环 | `rec_iap_poll(); pl_net_poll(); dev_eth_poll_link(); pl_iwdg_feed();`（IWDG 落地后加入 `pl_iwdg_feed()`） |
+| 主循环 | `svc::Net::instance().poll(0U); dev::Eth::instance().poll_link(); rec_iap_poll(); hal::Iwdg::feed();`（现形态，2026-12-04） |
 | 通道 | UDP 10011 + USART1 救援（115200 8N1） |
 | 堆 | 无；所有缓冲静态分配 |
 | 文件系统 | 无 |
@@ -629,7 +629,7 @@ App:       3s + 自检 → app_ota_confirm() → fail_count=0、APP_UNCONFIRMED=
 |---|---|---|
 | Bootloader | 每次扇区擦除后、每 4KB 拷贝后、CRC 前后、跳转前（2026-12-04 落地） | 单扇区最坏 ≈ 290ms |
 | Recovery | 主循环每轮；0x04 擦除每扇区之间；0x05 每帧写入后（2026-12-04 落地） | 单帧最坏 4×15ms = 60ms |
-| App | 裸机阶段：主循环每轮 `pl_iwdg_feed()`（2026-11-04 已被 RTOS 骨架取代）；RTOS 骨架阶段：`compat_task`（最低优先级用户任务）每轮 `pl_iwdg_feed()`（已落地 2026-11-04，上板实测：运行中停喂 5s 内复位、`IWDGRSTF=1`）；任务拆分后 `dev_wdg_poll()` 所有任务签到新鲜才喂 [待实施] | 裸机 < 2.2s；RTOS 骨架 < 2.2s；RTOS 正式 500ms 签到窗口 |
+| App | 裸机阶段：主循环每轮 `pl_iwdg_feed()`（2026-11-04 已被 RTOS 骨架取代）；QK 单栈阶段（现行，2026-12-03 起）：DiagAO 汇聚喂狗（上板实测：运行中停喂 5s 内复位、`IWDGRSTF=1`）；`dev_wdg` 任务签到为 FreeRTOS 时代计划，已归档 | 裸机/骨架历史值 < 2.2s；现行 DiagAO 周期喂狗 |
 
 **未确认启动计数落盘（D6）**
 

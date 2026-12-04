@@ -37,7 +37,7 @@
 ## 4. 常用命令速查
 
 ```bash
-# 构建（EIDE MCP）：boot 5411dbb3f6af08fb0236984d399fe765、
+# 构建（EIDE MCP；下文十六进制串为三个工程的 miscInfo.uid 指纹，非构建命令）：boot 5411dbb3f6af08fb0236984d399fe765、
 #                    app ddc7f97d64185ecb99dd9c1fcf0a800a、
 #                    recovery 037d824fd684cb9b93d34b800798f452
 # 构建前改过 eide.yml 需先 eide_reload
