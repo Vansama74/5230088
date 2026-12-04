@@ -33,6 +33,7 @@ virtualFolder:
         - path: ../Common/Platform/Src/hal_log.cpp
         - path: ../Common/Platform/Src/hal_assert.cpp
         - path: ../Common/Platform/Src/hal_crc.cpp
+        - path: ../Common/Platform/Src/hal_fault.cpp
         - path: ../Common/Platform/Src/hal_flash.cpp
         - path: ../Common/Platform/Src/hal_iwdg.cpp
         - path: ../Common/Platform/Src/hal_rtt.cpp
@@ -66,6 +67,7 @@ virtualFolder:
     - name: L6_Application
       files:
         - path: Application/Src/app_main.cpp
+        - path: Application/Src/app_startup.cpp
         - path: Application/Src/app_net_test.cpp
         - path: Application/Src/app_uart_test.cpp
         - path: Application/Src/app_iap.cpp
@@ -144,7 +146,7 @@ outDir: ..\build
 miscInfo:
   uid: ddc7f97d64185ecb99dd9c1fcf0a800a
 targets:
-  app:
+  App:
     cppPreprocessAttrs:
       defineList:
         - BUILD_APP=1
@@ -189,6 +191,10 @@ targets:
             - name: copy hex to build root
               abortAfterFailed: false
               command: cmd /c if exist "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" copy /y "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" "${OutDirRoot}\${ProjectName}.hex"
+            - name: copy bin to build root
+              abortAfterFailed: false
+              command: cmd /c if exist "${OutDirRoot}\${ConfigName}\${ProjectName}.bin" copy /y "${OutDirRoot}\${ConfigName}\${ProjectName}.bin" "${OutDirRoot}\${ProjectName}.bin"
+
           asm-compiler:
             ASM_FLAGS: ""
           beforeBuildTasks: []
@@ -234,7 +240,7 @@ targets:
         speed: 50000
         target: STM32F103C8
     uploader: Custom
-  app_debug:
+  AppDebug:
     cppPreprocessAttrs:
       defineList:
         - BUILD_APP=1
@@ -280,6 +286,10 @@ targets:
             - name: copy hex to build root
               abortAfterFailed: false
               command: cmd /c if exist "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" copy /y "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" "${OutDirRoot}\${ProjectName}.hex"
+            - name: copy bin to build root
+              abortAfterFailed: false
+              command: cmd /c if exist "${OutDirRoot}\${ConfigName}\${ProjectName}.bin" copy /y "${OutDirRoot}\${ConfigName}\${ProjectName}.bin" "${OutDirRoot}\${ProjectName}.bin"
+
           asm-compiler:
             ASM_FLAGS: ""
           beforeBuildTasks: []

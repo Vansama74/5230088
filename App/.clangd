@@ -1,5 +1,5 @@
 CompileFlags:
-  CompilationDatabase: ./../build/app
+  CompilationDatabase: ./../build/App
   Add:
     - --target=riscv32-unknown-elf
     - -Wno-unknown-attributes
@@ -12,6 +12,12 @@ CompileFlags:
     - C:/wch-gcc12/riscv-wch-elf/include/c++/12.2.0/backward
     - C:/wch-gcc12/lib/gcc/riscv-wch-elf/12.2.0/include
     - C:/wch-gcc12/lib/gcc/riscv-wch-elf/12.2.0/include-fixed
+    - c:\users\yy\.eide\tools\wch-gcc12\riscv-wch-elf\include\c++\12.2.0
+    - c:\users\yy\.eide\tools\wch-gcc12\riscv-wch-elf\include\c++\12.2.0\riscv-wch-elf
+    - c:\users\yy\.eide\tools\wch-gcc12\riscv-wch-elf\include\c++\12.2.0\backward
+    - c:\users\yy\.eide\tools\wch-gcc12\lib\gcc\riscv-wch-elf\12.2.0\include
+    - c:\users\yy\.eide\tools\wch-gcc12\lib\gcc\riscv-wch-elf\12.2.0\include-fixed
+    - c:\users\yy\.eide\tools\wch-gcc12\riscv-wch-elf\include
     - -isystemc:\users\yy\.eide\tools\wch-gcc12\riscv-wch-elf\include\c++\12.2.0
     - -isystemc:\users\yy\.eide\tools\wch-gcc12\riscv-wch-elf\include\c++\12.2.0\riscv-wch-elf
     - -isystemc:\users\yy\.eide\tools\wch-gcc12\riscv-wch-elf\include\c++\12.2.0\backward
