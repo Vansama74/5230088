@@ -121,7 +121,9 @@ private:
 
 namespace detail {
 
-constexpr USART_TypeDef *usart_reg(std::uint8_t n)
+/* 外设基址宏含指针转换（非常量表达式），不能用 constexpr（clangd
+   -Winvalid-constexpr）；运行期调用开销可忽略。 */
+inline USART_TypeDef *usart_reg(std::uint8_t n)
 {
     return (n == 1U) ? USART1 : ((n == 3U) ? USART3 : ((n == 7U) ? USART7 : USART8));
 }

@@ -1,4 +1,0 @@
-# 多根工作区无法为三个子工程指定各自的编译数据库；
-# 单独打开任一子工程时，以该子工程目录下的 .clangd 为准（App/、Bootloader/、Recovery/ 各一份）。
-#
-# 本文件不再提供 CompileFlags，避免根目录的 Linux 路径影响子工程。

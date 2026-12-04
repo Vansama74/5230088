@@ -12,12 +12,10 @@
 
 #include "ao_events.hpp"
 #include "app_diag_ao.h"
-#include "app_led_ao.h"
 #include "app_net_ao.h"
 #include "app_test_ao.h"
 #include "board_config.h"
 #include "dev_dipswitch.h"
-#include "dev_led.h"
 #include "hal_log.hpp"
 #include "pl_net.h"
 #include "pl_sys.h"
