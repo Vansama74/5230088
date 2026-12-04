@@ -12,7 +12,7 @@
 
 #pragma once
 
-#include <stdint.h>
+#include <cstdint>
 
 #include "iap_proto.h"
 
@@ -42,10 +42,11 @@
 #error "APP_NET_TEST_BENCH must be 0..5"
 #endif
 
-/** @brief 拨码 mode 0：TCP 服务端测试（板端监听，等待对端连接） */
-#define APP_NET_TEST_MODE_TCP       (0U)
-/** @brief 拨码 mode 1：UDP 发送测试（板端定频发往对端） */
-#define APP_NET_TEST_MODE_UDP       (1U)
+/** @brief 测试类型（C6：替代跨模块裸传的 0/1 魔法数；数值与拨码 mode 一致） */
+enum class TestKind : std::uint8_t {
+    Tcp = 0, /**< TCP 服务端测试（板端监听，等待对端连接） */
+    Udp = 1  /**< UDP 发送测试（板端定频发往对端） */
+};
 
 #define APP_NET_TEST_TCP_PORT       (9528U)         /**< TCP 监听端口；与 boot_record.tcp_port 出厂默认一致 */
 #define APP_NET_TEST_UDP_PORT       (IAP_UDP_PORT)  /**< UDP 目标端口；沿用 IAP 出厂默认 10011 */
@@ -58,10 +59,10 @@
 #define APP_NET_TEST_PEER_IP3       (27U)
 
 /**
- * @brief  由 NetAO 显式设置测试模式并启动/切换对应测试（mode 0=TCP，1=UDP）。
- * @note   NetAO RTC 内调用；模式切换会先停旧测试。非 0/1 模式停止测试。
+ * @brief  由 NetAO 显式设置测试类型并启动/切换对应测试。
+ * @note   NetAO RTC 内调用；切换会先停旧测试。
  */
-void app_net_test_set_mode(uint8_t mode);
+void app_net_test_set_mode(TestKind kind);
 
 /** @brief 停止当前网络测试（断开 PCB、释放资源）；NetAO RTC 内调用。 */
 void app_net_test_stop(void);

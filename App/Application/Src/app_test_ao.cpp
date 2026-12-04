@@ -38,7 +38,6 @@ void publish_heartbeat()
     }
 
     hb->src = static_cast<std::uint8_t>(ao_evt::AoId::Test);
-    hb->stack_free_words = 0U; /* QK 单栈：水位由 Diag 统一观测 */
     (void)ao::post(ao_evt::AoId::Test, ao_evt::AoId::Diag, DiagAO::instance(), hb);
 }
 

@@ -49,8 +49,7 @@ enum class AoId : std::uint8_t { Supervisor = 0U, Led = 1U, Test = 2U, Net = 3U,
 enum class TestKind : std::uint8_t { None = 0U, NetTcp, NetUdp, Uart };
 
 struct EvtHeartbeat : QP::QEvt {
-    std::uint8_t  src;                /**< AoId 数值 */
-    std::uint16_t stack_free_words;   /**< 发送方任务栈余量（高水位） */
+    std::uint8_t src;                 /**< AoId 数值（栈水位由 Diag 统一观测，QK 单栈） */
 };
 
 struct EvtAssert : QP::QEvt {

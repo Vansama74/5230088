@@ -13,12 +13,12 @@
 #include "app_diag_ao.h"
 #include "app_iap.h"
 #include "app_net_test.h"
+#include "svc_net.hpp"
 #include "app_supervisor_ao.h"
 #include "dev_eth.h"
+#include "eth_dev.hpp"
 #include "hal_tick.hpp"
-#include "pl_eth.h"
 #include "hal_log.hpp"
-#include "pl_net.h"
 
 /* QDEFER 自检：1=每次进入 RESTARTING 时自投一个无害 SIG_NET_TEST_STOP，
    验证 defer/recall 路径；正常构建保持 0。 */
@@ -49,7 +49,6 @@ void post_heartbeat()
     }
 
     hb->src = static_cast<std::uint8_t>(ao_evt::AoId::Net);
-    hb->stack_free_words = 0U; /* QK 单栈：水位由 Diag 统一观测 */
     (void)ao::post(ao_evt::AoId::Net, ao_evt::AoId::Diag, DiagAO::instance(), hb);
 }
 
@@ -109,8 +108,8 @@ void NetAO::publish_link(bool up, bool via_selfheal)
         return;
     }
 
-    const std::uint8_t mbps = up ? static_cast<std::uint8_t>(pl_eth_link_mbps()) : 0U;
-    const bool full_duplex = up ? pl_eth_link_full_duplex() : false;
+    const std::uint8_t mbps = up ? static_cast<std::uint8_t>(dev::Eth::instance().link_mbps()) : 0U;
+    const bool full_duplex = up ? dev::Eth::instance().link_full_duplex() : false;
 
     ev->mbps = mbps;
     ev->full_duplex = full_duplex;
@@ -147,7 +146,7 @@ void NetAO::publish_health(std::uint8_t fault, std::uint32_t count)
 
 void NetAO::tick_services()
 {
-    pl_net_poll();
+    svc::Net::instance().poll(0U);
     app_net_test_poll();
     app::IapService::instance().poll(); /* 0E 会话：超时/延迟复位（NetAO RTC） */
 
@@ -166,7 +165,7 @@ void NetAO::begin_restart()
     }
 
     restart_count_++;
-    const err_t err = dev_eth_restart_begin();
+    const err_t err = dev::Eth::instance().restart_begin();
 
     if (err == ERR_OK) {
         restart_begun_ = true;
@@ -181,17 +180,45 @@ void NetAO::begin_restart()
                               : k_backoff_max_ms;
 }
 
+NetAO::CmdResult NetAO::handle_common_cmd(const QP::QEvt *e)
+{
+    switch (e->sig) {
+        case ao_evt::SIG_NET_REBUILD:
+            return CmdResult::Restart;
+        case ao_evt::SIG_NET_TCP_START:
+            app_net_test_set_mode(TestKind::Tcp);
+            return CmdResult::Handled;
+        case ao_evt::SIG_NET_UDP_START:
+            app_net_test_set_mode(TestKind::Udp);
+            return CmdResult::Handled;
+        case ao_evt::SIG_NET_TCP_STOP:
+        case ao_evt::SIG_NET_TEST_STOP:
+            app_net_test_stop();
+            return CmdResult::Handled;
+        case ao_evt::SIG_NET_SET_IP: {
+            auto const *ev = Q_EVT_CAST(ao_evt::EvtNetIp);
+
+            if (svc::Net::instance().set_ip(ev->ip, ev->mask, ev->gw) != ERR_OK) {
+                hal::Log::write(hal::Log::Level::Err, "net", "set ip failed");
+            }
+            return CmdResult::Handled;
+        }
+        default:
+            return CmdResult::NotHandled;
+    }
+}
+
 Q_STATE_DEF(NetAO, initial)
 {
     (void)e;
 
     /* RX 桥：ISR 只投事件；本 AO 是 lwIP 唯一执行上下文 */
-    (void)pl_eth_set_rx_cb(&NetAO::eth_rx_isr, nullptr);
+    (void)dev::Eth::instance().set_rx_cb(&NetAO::eth_rx_isr, nullptr);
     app::IapService::instance().init(); /* 0E：UDP 10011 监听（NetAO RTC 内） */
     tick_.armX(k_tick_ms, k_tick_ms);
     link_.armX(k_link_ms, k_link_ms);
 
-    link_up_ = dev_eth_link_up();
+    link_up_ = dev::Eth::instance().link_up();
 
     return tran(Q_STATE_CAST(link_up_ ? &NetAO::running : &NetAO::waiting_link));
 }
@@ -211,10 +238,10 @@ Q_STATE_DEF(NetAO, waiting_link)
             tick_services();
             return Q_RET_HANDLED;
         case ao_evt::SIG_NET_LINK_POLL: {
-            const pl_eth_health_t health = dev_eth_health_poll();
+            const pl_eth_health_t health = dev::Eth::instance().health_poll();
 
-            dev_eth_poll_link();
-            if (dev_eth_link_up()) {
+            dev::Eth::instance().poll_link();
+            if (dev::Eth::instance().link_up()) {
                 link_up_ = true;
                 publish_link(true, via_selfheal_);
                 via_selfheal_ = false;
@@ -227,27 +254,15 @@ Q_STATE_DEF(NetAO, waiting_link)
             }
             return Q_RET_HANDLED;
         }
-        case ao_evt::SIG_NET_REBUILD:
-            return tran(Q_STATE_CAST(&NetAO::restarting));
-        case ao_evt::SIG_NET_TCP_START:
-            app_net_test_set_mode(0U);
-            return Q_RET_HANDLED;
-        case ao_evt::SIG_NET_UDP_START:
-            app_net_test_set_mode(1U);
-            return Q_RET_HANDLED;
-        case ao_evt::SIG_NET_TCP_STOP:
-        case ao_evt::SIG_NET_TEST_STOP:
-            app_net_test_stop();
-            return Q_RET_HANDLED;
-        case ao_evt::SIG_NET_SET_IP: {
-            auto const *ev = Q_EVT_CAST(ao_evt::EvtNetIp);
-
-            if (pl_net_set_ip(ev->ip, ev->mask, ev->gw) != ERR_OK) {
-                hal::Log::write(hal::Log::Level::Err, "net", "set ip failed");
-            }
-            return Q_RET_HANDLED;
-        }
         default:
+            switch (handle_common_cmd(e)) {
+                case CmdResult::Restart:
+                    return tran(Q_STATE_CAST(&NetAO::restarting));
+                case CmdResult::Handled:
+                    return Q_RET_HANDLED;
+                default:
+                    break;
+            }
             break;
     }
 
@@ -261,15 +276,15 @@ Q_STATE_DEF(NetAO, running)
         case Q_EXIT_SIG:
             return Q_RET_HANDLED;
         case ao_evt::SIG_RX_READY:
-            pl_net_poll();
+            svc::Net::instance().poll(0U);
             return Q_RET_HANDLED;
         case ao_evt::SIG_NET_TICK:
             tick_services();
             return Q_RET_HANDLED;
         case ao_evt::SIG_NET_LINK_POLL: {
-            const pl_eth_health_t health = dev_eth_health_poll();
+            const pl_eth_health_t health = dev::Eth::instance().health_poll();
 
-            dev_eth_poll_link();
+            dev::Eth::instance().poll_link();
 
             if (health != PL_ETH_HEALTH_OK) {
                 hal::Log::write(hal::Log::Level::Err, "eth", "health %s", health_name(static_cast<std::uint8_t>(health)));
@@ -277,7 +292,7 @@ Q_STATE_DEF(NetAO, running)
                 return tran(Q_STATE_CAST(&NetAO::restarting));
             }
 
-            if (!dev_eth_link_up()) {
+            if (!dev::Eth::instance().link_up()) {
                 if (link_up_) {
                     link_up_ = false;
                     publish_link(false, false);
@@ -286,27 +301,15 @@ Q_STATE_DEF(NetAO, running)
             }
             return Q_RET_HANDLED;
         }
-        case ao_evt::SIG_NET_REBUILD:
-            return tran(Q_STATE_CAST(&NetAO::restarting));
-        case ao_evt::SIG_NET_TCP_START:
-            app_net_test_set_mode(0U);
-            return Q_RET_HANDLED;
-        case ao_evt::SIG_NET_UDP_START:
-            app_net_test_set_mode(1U);
-            return Q_RET_HANDLED;
-        case ao_evt::SIG_NET_TCP_STOP:
-        case ao_evt::SIG_NET_TEST_STOP:
-            app_net_test_stop();
-            return Q_RET_HANDLED;
-        case ao_evt::SIG_NET_SET_IP: {
-            auto const *ev = Q_EVT_CAST(ao_evt::EvtNetIp);
-
-            if (pl_net_set_ip(ev->ip, ev->mask, ev->gw) != ERR_OK) {
-                hal::Log::write(hal::Log::Level::Err, "net", "set ip failed");
-            }
-            return Q_RET_HANDLED;
-        }
         default:
+            switch (handle_common_cmd(e)) {
+                case CmdResult::Restart:
+                    return tran(Q_STATE_CAST(&NetAO::restarting));
+                case CmdResult::Handled:
+                    return Q_RET_HANDLED;
+                default:
+                    break;
+            }
             break;
     }
 
@@ -353,7 +356,7 @@ Q_STATE_DEF(NetAO, restarting)
             }
 
             if (restart_begun_) {
-                const err_t err = dev_eth_restart_step();
+                const err_t err = dev::Eth::instance().restart_step();
 
                 if (err == ERR_BUSY) {
                     /* 进行中 */

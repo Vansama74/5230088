@@ -44,6 +44,13 @@ private:
     /** @brief 10ms 节拍内的公共收包/测试/心跳。 */
     void tick_services();
 
+    /** @brief C5：waiting_link/running 两个活动状态共用的命令处理（消除逐字
+        重复的 TCP/UDP 启停、SET_IP、REBUILD 五个 case）。restarting 的 defer
+        语义不同，保留其自处理。
+        @return NotHandled=非公用命令；Handled=已处理；Restart=请求转 restarting。 */
+    enum class CmdResult : std::uint8_t { NotHandled, Handled, Restart };
+    CmdResult handle_common_cmd(const QP::QEvt *e);
+
     /** @brief 进入分段重启（begin + 由 NET_TICK 推进）。 */
     void begin_restart();
 
@@ -51,7 +58,6 @@ private:
     QP::QTimeEvt link_;          /**< 1s 链路轮询 */
     QP::QEQueue defer_q_;        /**< RESTARTING 期间延迟命令（QDEFER/QRECALL） */
     std::uint32_t hb_ticks_{0U};
-    std::uint32_t down_since_ms_{0U};
     bool link_up_{false};
     bool via_selfheal_{false};
     bool restart_begun_{false};
