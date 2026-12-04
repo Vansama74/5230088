@@ -24,14 +24,6 @@ virtualFolder:
     - name: Platform
       files:
         - path: Platform/Src/pl_sys.cpp
-        - path: Platform/Src/pl_gpio.cpp
-        - path: Platform/Src/pl_irq.cpp
-        - path: Platform/Src/pl_iwdg.cpp
-        - path: Platform/Src/pl_uart.cpp
-        - path: Platform/Src/pl_flash.cpp
-        - path: Platform/Src/pl_crc.cpp
-        - path: Platform/Src/pl_assert.cpp
-        - path: Platform/Src/pl_log.cpp
         - path: ../Common/Platform/Src/pl_rtc_bkp.cpp
         - path: ../Common/Platform/Src/hal_flash.cpp
         - path: ../Common/Platform/Src/hal_iwdg.cpp
@@ -40,6 +32,10 @@ virtualFolder:
         - path: ../Common/Platform/Src/hal_tick.cpp
         - path: ../Common/Platform/Src/hal_clock.cpp
         - path: ../Common/Platform/Src/hal_irq.cpp
+        - path: ../Common/Platform/Src/hal_gpio.cpp
+        - path: ../Common/Platform/Src/hal_usart.cpp
+        - path: ../Common/Platform/Src/pl_uart.cpp
+        - path: ../Common/Platform/Src/pl_irq.cpp
       folders: []
     - name: Device
       files:

@@ -63,6 +63,27 @@ EXPECTED_SOURCE_PREFIXES = {
     "Bootloader": ("Kernel/",),
 }
 
+# Boot 的 Common 精确引用集（M7，2026-12-04：自研 Platform 副本删除，改链
+# Common 类与垫片；Boot 只用 Platform 的一部分 + BootMeta/Param）。
+EXPECTED_SOURCE_FILES = {
+    "Bootloader": frozenset({
+        "Platform/Src/hal_flash.cpp",
+        "Platform/Src/hal_iwdg.cpp",
+        "Platform/Src/hal_log.cpp",
+        "Platform/Src/hal_assert.cpp",
+        "Platform/Src/hal_tick.cpp",
+        "Platform/Src/hal_clock.cpp",
+        "Platform/Src/hal_irq.cpp",
+        "Platform/Src/hal_gpio.cpp",
+        "Platform/Src/hal_usart.cpp",
+        "Platform/Src/pl_uart.cpp",
+        "Platform/Src/pl_irq.cpp",
+        "Platform/Src/pl_rtc_bkp.cpp",
+        "Device/Common/BootMeta/Src/dev_bootmeta.cpp",
+        "Device/Common/Param/Src/dev_param.cpp",
+    }),
+}
+
 # 每工程 incList 应包含的 Common 头文件目录（相对工程根，`/` 分隔）。
 EXPECTED_INC_DIRS = {
     "App": (
@@ -86,9 +107,10 @@ EXPECTED_INC_DIRS = {
     ),
 }
 
-# 过渡例外（P0 验收「Boot 翻译版登记为过渡例外」，docs/11 §4）：
-# Boot 的 Platform 为自包含翻译版 pl_*（M5' 换用 Common 类后删除），
-# Device 为空占位目录（incList 的 Device/Inc 保留）；两者允许在工程内存在。
+# 过渡例外（M7 后仅剩 Boot 的 pl_sys 特化，docs/11 §4）：
+# Boot 的 Platform 目录仅保留 pl_sys.cpp（HSI-only 特化，与 Common 版行为
+# 不同，正式登记为设计差异）；Device 为空占位目录（incList 的 Device/Inc
+# 保留）。其余 pl_* 翻译副本已于 M7（2026-12-04）删除。
 TRANSITIONAL_EXCEPTIONS = {
     "Bootloader": frozenset({"Platform", "Device"}),
 }
@@ -248,6 +270,9 @@ def collect_problems(layers):
                     if proj != "App" and rel in EXPECTED_SOURCE_ONLY_APP:
                         continue
                     expected_src.append(rel)
+        for rel in EXPECTED_SOURCE_FILES.get(proj, ()):
+            if rel not in expected_src:
+                expected_src.append(rel)
         registered = set()
         for p in files:
             rel = common_rel_of(p, proj_root)

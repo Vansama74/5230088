@@ -12,9 +12,9 @@
 #include "dev_bootmeta.hpp"
 #include "dev_param.hpp"
 #include "flash_map.h"
-#include "pl_flash.h"
-#include "pl_iwdg.h"
-#include "pl_log.h"
+#include "hal_flash.hpp"
+#include "hal_iwdg.hpp"
+#include "hal_log.hpp"
 #include "pl_rtc_bkp.h"
 #include "pl_sys.h"
 
@@ -39,7 +39,7 @@ std::uint8_t s_copy_buf[k_copy_buf_bytes] __attribute__((aligned(4)));
 /** @brief 逐扇区拷贝：erase app 扇区 → 按页读 src 写 app → 回读校验 → 喂狗。 */
 bool copy_sector(std::uint32_t dst, std::uint32_t src, std::uint32_t bytes)
 {
-    if (pl_flash_erase(dst, PL_FLASH_SECTOR_SIZE) != ERR_OK) {
+    if (hal::Flash::erase(dst, PL_FLASH_SECTOR_SIZE) != ERR_OK) {
         return false;
     }
 
@@ -48,14 +48,14 @@ bool copy_sector(std::uint32_t dst, std::uint32_t src, std::uint32_t bytes)
         const std::uint32_t chunk = (bytes - done) > k_copy_buf_bytes ? k_copy_buf_bytes
                                                                       : (bytes - done);
         boot_led_service();
-        if (pl_flash_read(src + done, s_copy_buf, chunk) != ERR_OK) {
+        if (hal::Flash::read(src + done, s_copy_buf, chunk) != ERR_OK) {
             return false;
         }
-        if (pl_flash_write(dst + done, s_copy_buf, chunk) != ERR_OK) {
+        if (hal::Flash::write(dst + done, s_copy_buf, chunk) != ERR_OK) {
             return false;
         }
         done += chunk;
-        pl_iwdg_feed();
+        hal::Iwdg::feed();
     }
     return true;
 }
@@ -74,7 +74,7 @@ bool Controller::app_crc_ok(const dev_bootmeta_t &meta)
     if ((meta.app_size == 0U) || (meta.app_size > APP_SIZE) || ((meta.app_size & 3U) != 0U)) {
         return false;
     }
-    pl_iwdg_feed();
+    hal::Iwdg::feed();
     return crc32_words_be(reinterpret_cast<const std::uint32_t *>(APP_BASE),
                           meta.app_size / 4U) == meta.app_crc32;
 }
@@ -88,7 +88,7 @@ bool Controller::golden_ok(const dev_bootmeta_t &meta)
         ((meta.golden_size & 3U) != 0U)) {
         return false;
     }
-    pl_iwdg_feed();
+    hal::Iwdg::feed();
     return crc32_words_be(reinterpret_cast<const std::uint32_t *>(GOLDEN_BASE),
                           meta.golden_size / 4U) == meta.golden_crc32;
 }
@@ -114,7 +114,7 @@ void Controller::run()
             meta.update_sta = BOOT_STATE_RECOVERY_REQ;
             (void)dev::BootMeta::instance().write(meta);
         }
-        pl_log(PL_LOG_INFO, "boot", "bkp force recovery");
+        hal::Log::write(hal::Log::Level::Info, "boot", "bkp force recovery");
         enter_recovery();
     }
 
@@ -124,7 +124,7 @@ void Controller::run()
             /* C. 两份记录均无效：写默认记录 → 进 Recovery（docs/05 §6.2） */
             (void)dev::BootMeta::instance().read(meta); /* 默认记录 */
             (void)dev::BootMeta::instance().write(meta);
-            pl_log(PL_LOG_WARN, "boot", "no valid bootmeta, default");
+            hal::Log::write(hal::Log::Level::Warn, "boot", "no valid bootmeta, default");
             enter_recovery();
         }
 
@@ -134,7 +134,7 @@ void Controller::run()
             dev_param_t p = {};
             (void)dev::Param::instance().load(p); /* 出厂默认 */
             (void)dev::Param::instance().save(p);
-            pl_log(PL_LOG_WARN, "boot", "no valid param, defaults");
+            hal::Log::write(hal::Log::Level::Warn, "boot", "no valid param, defaults");
         }
 
         (void)dev::BootMeta::instance().read(meta);
@@ -153,7 +153,7 @@ void Controller::run()
                     meta.fail_count++;
                 }
                 (void)dev::BootMeta::instance().write(meta);
-                pl_log(PL_LOG_WARN, "boot", "unconfirmed boot %u/3", (unsigned)meta.fail_count);
+                hal::Log::write(hal::Log::Level::Warn, "boot", "unconfirmed boot %u/3", (unsigned)meta.fail_count);
 
                 if (meta.fail_count >= 3U) {
                     if (golden_ok(meta) && (meta.app_crc32 == meta.golden_crc32)) {
@@ -175,7 +175,7 @@ void Controller::run()
 
         /* D. 记录有效分支（docs/05 §6.2） */
         if (meta.layout_ver != 1U) {
-            pl_log(PL_LOG_ERR, "boot", "layout_ver %u unsupported", (unsigned)meta.layout_ver);
+            hal::Log::write(hal::Log::Level::Err, "boot", "layout_ver %u unsupported", (unsigned)meta.layout_ver);
             enter_recovery();
         }
         if ((meta.flags & BOOT_FLAG_FORCE_RECOVERY) != 0U) {
@@ -223,16 +223,16 @@ bool Controller::install(dev_bootmeta_t &meta)
 {
     /* 前置条件（docs/05 §6.3）：长度、Staging CRC、版本格式、layout_ver */
     if ((meta.stg_size == 0U) || (meta.stg_size > APP_SIZE) || ((meta.stg_size & 3U) != 0U)) {
-        pl_log(PL_LOG_ERR, "boot", "install: bad stg_size %lu", (unsigned long)meta.stg_size);
+        hal::Log::write(hal::Log::Level::Err, "boot", "install: bad stg_size %lu", (unsigned long)meta.stg_size);
         mark_failed(meta, k_err_stg_crc);
         return false;
     }
 
-    pl_iwdg_feed();
+    hal::Iwdg::feed();
     const std::uint32_t stg_crc =
         crc32_words_be(reinterpret_cast<const std::uint32_t *>(STAGING_BASE), meta.stg_size / 4U);
     if (stg_crc != meta.stg_crc32) {
-        pl_log(PL_LOG_ERR, "boot", "install: stg crc %08lx != %08lx", (unsigned long)stg_crc,
+        hal::Log::write(hal::Log::Level::Err, "boot", "install: stg crc %08lx != %08lx", (unsigned long)stg_crc,
                (unsigned long)meta.stg_crc32);
         mark_failed(meta, k_err_stg_crc);
         return false;
@@ -249,7 +249,7 @@ bool Controller::install(dev_bootmeta_t &meta)
     std::uint32_t off = 0U;
     for (; off < full; off += PL_FLASH_SECTOR_SIZE) {
         if (!copy_sector(APP_BASE + off, STAGING_BASE + off, PL_FLASH_SECTOR_SIZE)) {
-            pl_log(PL_LOG_ERR, "boot", "install copy failed @%08lx", (unsigned long)off);
+            hal::Log::write(hal::Log::Level::Err, "boot", "install copy failed @%08lx", (unsigned long)off);
             mark_failed(meta, 0x0009U); /* E_FLASH */
             return false;
         }
@@ -262,11 +262,11 @@ bool Controller::install(dev_bootmeta_t &meta)
     }
 
     /* 整片 CRC 复算 + 提交（docs/05 §6.3 步 4/5） */
-    pl_iwdg_feed();
+    hal::Iwdg::feed();
     const std::uint32_t app_crc =
         crc32_words_be(reinterpret_cast<const std::uint32_t *>(APP_BASE), meta.stg_size / 4U);
     if (app_crc != meta.stg_crc32) {
-        pl_log(PL_LOG_ERR, "boot", "install verify crc %08lx", (unsigned long)app_crc);
+        hal::Log::write(hal::Log::Level::Err, "boot", "install verify crc %08lx", (unsigned long)app_crc);
         mark_failed(meta, k_err_app_crc);
         return false;
     }
@@ -283,7 +283,7 @@ bool Controller::install(dev_bootmeta_t &meta)
         return false;
     }
 
-    pl_log(PL_LOG_INFO, "boot", "install done, app %lu bytes crc %08lx",
+    hal::Log::write(hal::Log::Level::Info, "boot", "install done, app %lu bytes crc %08lx",
            (unsigned long)meta.app_size, (unsigned long)meta.app_crc32);
     return true;
 }
@@ -292,7 +292,7 @@ bool Controller::rollback(dev_bootmeta_t &meta)
 {
     /* Golden 校验（docs/05 §8 步 1）；失败不回滚 */
     if (!golden_ok(meta)) {
-        pl_log(PL_LOG_ERR, "boot", "rollback: golden invalid");
+        hal::Log::write(hal::Log::Level::Err, "boot", "rollback: golden invalid");
         mark_failed(meta, k_err_golden_crc);
         return false;
     }
@@ -320,7 +320,7 @@ bool Controller::rollback(dev_bootmeta_t &meta)
         }
     }
 
-    pl_iwdg_feed();
+    hal::Iwdg::feed();
     const std::uint32_t app_crc =
         crc32_words_be(reinterpret_cast<const std::uint32_t *>(APP_BASE), meta.golden_size / 4U);
     if (app_crc != meta.golden_crc32) {
@@ -340,7 +340,7 @@ bool Controller::rollback(dev_bootmeta_t &meta)
         return false;
     }
 
-    pl_log(PL_LOG_INFO, "boot", "rollback done #%u", (unsigned)meta.rollback_cnt);
+    hal::Log::write(hal::Log::Level::Info, "boot", "rollback done #%u", (unsigned)meta.rollback_cnt);
     return true;
 }
 
@@ -365,8 +365,8 @@ void Controller::jump_app(dev_bootmeta_t &meta)
     }
     (void)pl_rtc_bkp_write(1U, PL_RTC_BKP_CODE);
 
-    pl_log(PL_LOG_INFO, "boot", "jump app @0x%lx", (unsigned long)APP_BASE);
-    pl_iwdg_feed();
+    hal::Log::write(hal::Log::Level::Info, "boot", "jump app @0x%lx", (unsigned long)APP_BASE);
+    hal::Iwdg::feed();
     pl_sys_jump(APP_BASE);
     for (;;) {
     }
@@ -374,8 +374,8 @@ void Controller::jump_app(dev_bootmeta_t &meta)
 
 void Controller::enter_recovery()
 {
-    pl_log(PL_LOG_INFO, "boot", "enter recovery @0x%lx", (unsigned long)RECOVERY_BASE);
-    pl_iwdg_feed();
+    hal::Log::write(hal::Log::Level::Info, "boot", "enter recovery @0x%lx", (unsigned long)RECOVERY_BASE);
+    hal::Iwdg::feed();
     pl_sys_jump(RECOVERY_BASE);
     for (;;) {
     }

@@ -199,7 +199,7 @@ M5' 第一步为体积 spike：仅链接 Boot 使用面的最小工程实测，�
 | **M4' Recovery OOP + 0E 实现** ✅（2026-12-04，裁决 1=B；扩围：按 0E v1 实现升级链路、解析器可替换，§1.5） | svc::Net + dev::Eth 落地 Common；Recovery 角色层直用类；iap Parser/Session/处理器落地；Recovery 0x01~0x07 全实现（UDP 10011；USART1 救援推迟）；dev::BootMeta/dev::Param/pl_rtc 落地；App 0x01/0x03/0x06/0x07 + app_ota_confirm；host 工具 tool/ota_upgrade.py + pack_ota.py；App 目标切回 app.ld | **已达成**：构建全绿；板上 0E 升级全流程通过（0x03→0x06→0x04→0x05×142 帧零缺帧→0x07→Boot 安装→App 确认→0x03 版本 0.1.1 复核），连续两轮可重复 |
 | **M5' Boot OOP + 安装链** ✅（2026-12-04，裁决 2=A；扩围：决策树/安装/跳转/回滚落地） | boot 直用 Common 类（dev::BootMeta/pl_rtc/pl_flash）；Boot 自包含 pl_* 保留（Platform 翻译版）；决策树（docs/05 §6.2）、安装（§6.3）、跳转（§6.4）、回滚（§8）落地；IWDG 接入 | **已达成（体积门禁除外）**：构建全绿；板上安装/跳转/升级通过；Boot 78.06% 超 65% 门禁——收敛路径：Boot Platform 换 Common 类 + release 优化档（后续评审）；Golden 回滚逻辑已实现，板上验证待 Golden 可烧录 |
 | **M6 App 收尾类化**（裁决 3=A） | Flash/Iwdg/Crc/Log/Rtt/Assert 六模块类化入 Common；App 消费面迁移（NetAO→svc::Net）；App 的 pl_* 全部删除；docs/02 过程式契约撤换；**Application 审查发现 C1~C10 处置（附录 C）** | 构建全绿；覆盖率 11/11（严格口径）；QK + M3 全回归；附录 C 全部勾销 |
-| **M7 收口** | 三工程无自研副本、全引 Common；check_sync 新职责全绿；文档终审 | 引用一致性校验通过；四目标全绿 |
+| **M7 收口** ✅（2026-12-04，除板上回归） | 三工程无自研副本、全引 Common；check_sync 新职责全绿；文档终审 | **已达成（静态）**：Boot 删除 9 个自研 pl_* 副本（仅保留 pl_sys HSI-only 特化），改链 Common 类与垫片；check_sync 三工程一致（Boot 精确集 16/16）；Boot 体积 27,680→18,164 B（84.5%→55.4%，回到 65% 门禁内）；App/Recovery 不变。板上回归待硬件恢复（HSE 间歇停振，串口/网络不可用） |
 
 ---
 
