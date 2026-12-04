@@ -8,7 +8,18 @@
 
 #pragma once
 
+#include <cstdint>
+
 namespace ao {
+
+namespace pool {
+
+/* 事件池三档尺寸（单一定义：ao_pool.cpp 建池、ao_stats.cpp 归桶共用） */
+constexpr std::uint32_t k_small_evt_size = 16U;
+constexpr std::uint32_t k_medium_evt_size = 48U;
+constexpr std::uint32_t k_large_evt_size = 160U;
+
+} // namespace pool
 
 /** @brief 初始化 16/48/160 B 三个静态事件池（容量 32/16/8）；幂等。 */
 void pool_init();

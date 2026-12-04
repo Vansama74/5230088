@@ -296,10 +296,10 @@ static void net_test_apply_mode(uint8_t mode)
     IP_ADDR4(&s_net_test.peer, APP_NET_TEST_PEER_IP0, APP_NET_TEST_PEER_IP1, APP_NET_TEST_PEER_IP2,
              APP_NET_TEST_PEER_IP3);
 
-    if (mode == (uint8_t)TestKind::Tcp) {
+    if (mode == 0U) {
         ok = net_test_start_tcp();
     }
-    else if (mode == (uint8_t)TestKind::Udp) {
+    else if (mode == 1U) {
         ok = net_test_start_udp();
     }
     else {
@@ -431,9 +431,9 @@ void app_net_test_poll(void)
     }
 }
 
-void app_net_test_set_mode(TestKind kind)
+void app_net_test_set_mode(ao_evt::TestKind kind)
 {
-    uint8_t mode = (uint8_t)kind;
+    uint8_t mode = (kind == ao_evt::TestKind::NetTcp) ? 0U : 1U;
 #if NET_TEST_MODE_OVERRIDDEN
     mode = (uint8_t)(APP_NET_TEST_MODE_OVERRIDE);
 #endif
@@ -1091,9 +1091,9 @@ void app_net_test_poll(void)
     }
 }
 
-void app_net_test_set_mode(TestKind kind)
+void app_net_test_set_mode(ao_evt::TestKind kind)
 {
-    uint8_t mode = (uint8_t)kind;
+    uint8_t mode = (kind == ao_evt::TestKind::NetTcp) ? 0U : 1U;
     (void)mode;
     if (!s_bench.started) {
         s_bench.started = true;

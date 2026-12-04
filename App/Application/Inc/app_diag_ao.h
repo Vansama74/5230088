@@ -21,7 +21,7 @@ class DiagAO final : public AoBase {
 public:
     static DiagAO &instance();
 
-    /** @brief 创建任务/队列、启动 IWDG（由 ao_boot 最后调用）。 */
+    /** @brief 激活 AO（QK 单栈）并启动 IWDG（由 ao_boot 最后调用）。 */
     static void start_ao();
 
 private:

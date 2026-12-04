@@ -186,10 +186,10 @@ NetAO::CmdResult NetAO::handle_common_cmd(const QP::QEvt *e)
         case ao_evt::SIG_NET_REBUILD:
             return CmdResult::Restart;
         case ao_evt::SIG_NET_TCP_START:
-            app_net_test_set_mode(TestKind::Tcp);
+            app_net_test_set_mode(ao_evt::TestKind::NetTcp);
             return CmdResult::Handled;
         case ao_evt::SIG_NET_UDP_START:
-            app_net_test_set_mode(TestKind::Udp);
+            app_net_test_set_mode(ao_evt::TestKind::NetUdp);
             return CmdResult::Handled;
         case ao_evt::SIG_NET_TCP_STOP:
         case ao_evt::SIG_NET_TEST_STOP:

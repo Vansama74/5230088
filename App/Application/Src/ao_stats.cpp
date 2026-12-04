@@ -4,6 +4,7 @@
  */
 
 #include "ao_stats.hpp"
+#include "ao_pool.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -78,10 +79,10 @@ void pool_drop(std::size_t evt_size)
 {
     std::uint8_t idx = 0U;
 
-    if (evt_size > 48U) {
+    if (evt_size > ao::pool::k_medium_evt_size) {
         idx = 2U;
     }
-    else if (evt_size > 16U) {
+    else if (evt_size > ao::pool::k_small_evt_size) {
         idx = 1U;
     }
 

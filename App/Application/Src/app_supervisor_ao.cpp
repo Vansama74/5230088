@@ -49,7 +49,9 @@ std::uint32_t s_clk_test_start_ms = 0U;
 bool s_clk_test_done = false;
 #endif
 
-std::uint8_t read_dip_mode()
+} // namespace
+
+std::uint8_t Supervisor::read_dip_mode()
 {
 #if (APP_SUP_MODE_OVERRIDE) <= (0xFU)
     return static_cast<std::uint8_t>(APP_SUP_MODE_OVERRIDE);
@@ -58,7 +60,7 @@ std::uint8_t read_dip_mode()
 #endif
 }
 
-void publish_heartbeat()
+void Supervisor::publish_heartbeat()
 {
     auto *hb = ao::new_evt<ao_evt::EvtHeartbeat>(ao_evt::SIG_HEARTBEAT);
     if (hb == nullptr) {
@@ -69,7 +71,7 @@ void publish_heartbeat()
     (void)ao::post(ao_evt::AoId::Supervisor, ao_evt::AoId::Diag, DiagAO::instance(), hb);
 }
 
-void publish_mode_to_test(std::uint8_t mode)
+void Supervisor::publish_mode_to_test(std::uint8_t mode)
 {
     auto *ev = ao::new_evt<ao_evt::EvtMode>(ao_evt::SIG_MODE_SET);
     if (ev == nullptr) {
@@ -80,7 +82,7 @@ void publish_mode_to_test(std::uint8_t mode)
     (void)ao::post(ao_evt::AoId::Supervisor, ao_evt::AoId::Test, TestAO::instance(), ev);
 }
 
-void publish_test_route(std::uint8_t mode)
+void Supervisor::publish_test_route(std::uint8_t mode)
 {
     if (mode <= 6U) {
         auto *ev = ao::new_evt<ao_evt::EvtTest>(ao_evt::SIG_TEST_START);
@@ -110,13 +112,11 @@ void publish_test_route(std::uint8_t mode)
     }
 }
 
-void route_mode(std::uint8_t mode)
+void Supervisor::route_mode(std::uint8_t mode)
 {
     publish_mode_to_test(mode);
     publish_test_route(mode);
 }
-
-} // namespace
 
 Supervisor::Supervisor()
     : AoBase(Q_STATE_CAST(&Supervisor::initial), ao_evt::AoId::Supervisor),

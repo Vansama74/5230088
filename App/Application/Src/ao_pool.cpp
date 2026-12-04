@@ -14,9 +14,9 @@
 namespace ao {
 namespace {
 
-constexpr std::uint32_t k_small_evt = 16U;
-constexpr std::uint32_t k_medium_evt = 48U;
-constexpr std::uint32_t k_large_evt = 160U;
+constexpr std::uint32_t k_small_evt = ao::pool::k_small_evt_size;
+constexpr std::uint32_t k_medium_evt = ao::pool::k_medium_evt_size;
+constexpr std::uint32_t k_large_evt = ao::pool::k_large_evt_size;
 constexpr std::uint32_t k_small_count = 32U;
 constexpr std::uint32_t k_medium_count = 16U;
 constexpr std::uint32_t k_large_count = 8U;

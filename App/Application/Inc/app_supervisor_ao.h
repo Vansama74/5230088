@@ -26,6 +26,21 @@ private:
     Q_STATE_DECL(initial);
     Q_STATE_DECL(running);
 
+    /** @brief C3：拨码模式读取（编译期覆盖优先）。 */
+    std::uint8_t read_dip_mode();
+
+    /** @brief C3：心跳投递（每秒一次给 DiagAO）。 */
+    void publish_heartbeat();
+
+    /** @brief C3：把拨码模式投递给 TestAO（MODE_SET）。 */
+    void publish_mode_to_test(std::uint8_t mode);
+
+    /** @brief C3：把拨码模式路由为测试启动/停止（TEST_START/TEST_STOP）。 */
+    void publish_test_route(std::uint8_t mode);
+
+    /** @brief C3：模式路由入口（publish_mode_to_test + publish_test_route）。 */
+    void route_mode(std::uint8_t mode);
+
     /** @brief 非阻塞串口重同步：每个 10ms tick 重试一次，超时强制重建。 */
     void uart_resync_step();
 

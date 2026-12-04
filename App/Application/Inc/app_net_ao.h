@@ -21,7 +21,7 @@ class NetAO final : public AoBase {
 public:
     static NetAO &instance();
 
-    /** @brief 创建任务/队列、注册 ETH RX 桥并启动（由 ao_boot 调用）。 */
+    /** @brief 激活 AO（QK 单栈：队列 + 初始伪事件）、注册 ETH RX 桥（由 ao_boot 调用）。 */
     static void start_ao();
 
 private:
