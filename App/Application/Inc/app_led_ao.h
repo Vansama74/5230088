@@ -28,7 +28,7 @@ private:
     Q_STATE_DECL(initial);
     Q_STATE_DECL(running);
 
-    QP::QTimeEvt tick_;
+    QP::QTimeEvt tick_;          /**< 100ms：翻转/心跳节拍 */
     std::uint32_t hb_ticks_{0U};
 };
 

@@ -36,8 +36,8 @@ private:
     std::uint8_t mode_{0xFFU};
     std::uint32_t dip_ticks_{0U};
     std::uint32_t hb_ticks_{0U};
-    bool link_up_{true};
-    bool fault_{false};
+    bool link_up_{true};  /* 链路状态（阶段 LED 固定后仅保留状态，供后续诊断） */
+    bool fault_{false};   /* 健康故障状态（同上） */
     bool uart_resync_active_{false};
     std::uint32_t uart_resync_deadline_ms_{0U};
     std::uint32_t pending_clk_events_{0U};

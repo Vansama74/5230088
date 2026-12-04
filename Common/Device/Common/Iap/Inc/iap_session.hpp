@@ -55,6 +55,12 @@ public:
         return owner_active_;
     }
 
+    /** @brief 已收到的有效 0x05 数据帧累计数（RUN 灯数据同步闪烁用）。 */
+    std::uint32_t rx_frames() const
+    {
+        return rx_frames_;
+    }
+
 private:
     using HandlerFn = void (Session::*)(const Frame &req);
 
@@ -94,6 +100,7 @@ private:
     std::uint8_t stg_version_[32]{};
 
     std::uint8_t bitmap_[IAP_FRAME_MAX_PAYLOAD / 8U]{}; /* 256 bit */
+    std::uint32_t rx_frames_{0U};                       /* 有效 0x05 帧累计（LED 同步） */
 
     /* 帧工作区（docs/06 §6.3：1KB 级缓冲禁上栈；Session 为静态实例） */
     Frame m_req_{};

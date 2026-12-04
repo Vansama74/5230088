@@ -30,7 +30,6 @@ void pl_tick_init(void)
 {
     uint32_t pclk = 0U;
     uint32_t psc = 0U;
-
     if (s_initialized) {
         return;
     }

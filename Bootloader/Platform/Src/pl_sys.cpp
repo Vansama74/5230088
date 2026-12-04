@@ -376,7 +376,7 @@ static bool hse_start_and_wait(void)
 
 /* 使能 CSS（RM §3.3.6）：监测器由硬件按 HSERDY 门控（就绪才监测、关闭即停测），
    因此本函数只在 HSE 稳定后调用；恢复流程里重写一次以覆盖硬件可能的清除动作。 */
-static void clock_css_on(void)
+static void __attribute__((unused)) clock_css_on(void)
 {
     RCC->CTLR |= RCC_CSSON;
 }
@@ -411,7 +411,10 @@ static bool clock_try_recover(void)
     s_retry_interval_ms = HSE_RETRY_MIN_MS;
     pl_tick_reconfig();
     clock_sig_capture();
-    clock_css_on();                 /* 回到 HSE-PLL 后重新武装 CSS（幂等，RM 未述硬件清位，实测确认） */
+    /* Boot 不做 CSS 武装：Boot 版 pl_sys 没有 HSE 停振恢复链（NMI 只计数），
+       HSE 间歇停振时 CSS 会反复进 NMI，主代码近乎停滞、启动流程卡死
+       （2026-12-04 板上实证：pl_sys_init 成功分支后启动流程不再推进）。
+       CSS 兜底只属于 App（有完整 NMI + 退避恢复逻辑）。 */
     s_events |= PL_SYS_EV_HSE_RECOVERED | PL_SYS_EV_CLK_CHANGED;
     clock_notify_changed(previous);
 
@@ -466,9 +469,9 @@ static void clock_setup_finish(void)
    触发时硬件已完成兜底：切 SYSCLK 到 HSI、关 HSE 与 PLL、置 CSSF。ISR 纪律：
    只清 CSSF（同时撤销 NMI 挂起，否则 NMI 反复进入）、计数、置标志，把后续恢复
    交给主循环既有自适应流程；不打印、不分配、不操作网口。 */
-void NMI_Handler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void NMI_Handler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
 
-void NMI_Handler(void)
+extern "C" void NMI_Handler(void)
 {
     if ((RCC->INTR & RCC_CSSF) != 0U) {
         RCC->INTR |= RCC_CSSC;
@@ -509,32 +512,24 @@ void pl_sys_init(void)
     sdi_printf_enable();
 #endif
 
-    /* 阶段 1：HSE 提前起振，与下面 HSI 相位并行（起振等待在阶段 5，见 clock_enter_hse_pll） */
-    RCC->CTLR |= RCC_HSEON;
+    /* Boot 只跑 HSI 20MHz，不建 HSE-PLL：
+       HSE 晶振存在间歇停振（2026-12-04 板上实证：RCC->CTLR/CFGR0 在 200MHz
+       HSE-PLL 正常态与 180MHz 硬件兜底态（PLL 源被硬件切 HSI）之间摇摆，
+       Boot 每次在 HSE 停振瞬间挂死、启动流程停在 pl_sys_init 成功分支
+       之后）。Boot 职责（决策/安装/跳转/UART 115200）在 20MHz 下完全够用，
+       flash 擦写时间由 FPEC 硬件定时决定、与 CPU 频率无关。
+       200MHz 由 App 建立——App 有完整的 HSE 停振监测与退避恢复链。
+       收益：Boot 完全不依赖 HSE，晶振好坏都能完成升级/引导。 */
+    clock_switch_hsi();   /* 确保 SYSCLK=HSI（含烧录残留下 SW=PLL 的收敛） */
+    clock_pll_off_repair(); /* 关 PLL 并修正 SYSPLL 输入 mux，防残留 HSE 源 */
+    RCC->CTLR &= ~RCC_HSEON; /* 不驱动不稳定的 HSE 晶振 */
 
-    /* 阶段 2：无论上电默认（SW=HSI）还是烧录残留（SW=PLL、PLLON=1），
-       先把 SYSCLK 落回 HSI，保证后续关 PLL/写 CFGR 在稳定 20MHz 下进行 */
-    clock_switch_hsi();
-
-    /* 阶段 3~9：HSE-PLL 建立（顺序见 clock_enter_hse_pll 注释） */
-    if (!clock_enter_hse_pll()) {
-        clock_force_hsi();
-        s_last_error = ERR_IO;
-        s_hse_lost = true;
-        s_lost_ms = pl_tick_ms();
-        s_state = SYS_CLK_ADAPT;
-        s_retry_interval_ms = HSE_RETRY_MIN_MS;
-        s_next_retry_ms = s_lost_ms + HSE_RETRY_MIN_MS;
-        clock_setup_finish();
-        return;
-    }
-
-    s_sysclk_hz = CORE_SYSCLK_HZ;
-    s_pclk1_hz = CORE_SYSCLK_HZ;
-    s_pclk2_hz = CORE_SYSCLK_HZ;
-    SystemCoreClock = CORE_SYSCLK_HZ;
-    s_state = SYS_CLK_HSE_PLL;
-    clock_css_on();                 /* HSE/PLL 已稳定，开启硬件级停振兜底 */
+    s_sysclk_hz = CORE_HSI_HZ;
+    s_pclk1_hz = CORE_HSI_HZ;
+    s_pclk2_hz = CORE_HSI_HZ;
+    SystemCoreClock = CORE_HSI_HZ;
+    s_state = SYS_CLK_ADAPT;
+    s_last_error = ERR_OK;
     clock_setup_finish();
 }
 
@@ -712,6 +707,14 @@ void pl_sys_jump(uint32_t entry)
     /* docs/05 §6.4：关中断 → 停外设/时钟回 HSI → 冗余设 sp → fence.i → jr */
     pl_irq_disable();
     __asm__ volatile("csrw mie, 0" : : : "memory");
+    /* 清 PFIC 全部中断使能与挂起位：csrw mie 只清 MIE，PFIC 侧（IENR/IPSR）
+       仍是 Boot 留下的 TIM6 等使能 + 挂起。App reset_entry 一开 MIE，
+       挂起中断立即进 App 的 ISR，而此时 .bss 未初始化（回调表为垃圾）→
+       跳飞 → 反复重启（2026-12-04 板上实证）。 */
+    for (uint32_t i = 0U; i < 8U; i++) {
+        PFIC->IRER[i] = 0xFFFFFFFFU;
+        PFIC->IPRR[i] = 0xFFFFFFFFU;
+    }
     pl_sys_deinit();
 
     __asm__ volatile("la sp, _eusrstack" : : : "memory");
@@ -732,7 +735,21 @@ void pl_sys_deinit(void)
                        RCC_PB2Periph_AFIO);
     RCC->PB1PCENR &= ~(RCC_PB1Periph_TIM6);
     RCC->CTLR &= ~RCC_CSSON;
-    clock_force_hsi();
+    /* HSE 运行中停振后硬件兜底（PLL 切 HSI 源保持 ~180MHz）会短暂把持时钟：
+       一次性 SW=HSI/关 PLL 会被硬件覆盖（SWS 被拉回 PLL），跳转后 App 在
+       90MHz flash 访问时钟 + 预取未建立的窗口取指饿死（2026-12-04 板上实证：
+       App 首指令 fetch 风暴，gp 永不更新）。
+       跳转前必须把时钟稳定落到 HSI：循环"切 SW=HSI → 关 PLL → 修 mux"直到
+       SWS=HSI 且 PLLRDY=0 稳定读回（实测 PLL 关掉后硬件不再把持）。 */
+    for (uint32_t attempt = 0U; attempt < 8U; attempt++) {
+        clock_switch_hsi();
+        clock_pll_off_repair();
+        clock_state_hsi();
+        if (((RCC->CFGR0 & RCC_SWS) == RCC_SWS_HSI) &&
+            ((RCC->CTLR & RCC_PLLON) == 0U)) {
+            break;
+        }
+    }
     RCC->CTLR &= ~RCC_HSEON;
 
     s_hse_lost = false;

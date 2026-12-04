@@ -11,6 +11,8 @@
 
 #pragma once
 
+#include <cstdint>
+
 namespace rec {
 
 /** @brief 会话初始化 + UDP 10011 监听（svc::Net）；主循环前调用一次。 */
@@ -21,5 +23,8 @@ void rec_iap_poll();
 
 /** @brief 下载会话是否进行中（60s 等待 0x04 逻辑用）。 */
 bool rec_iap_downloading();
+
+/** @brief 已收到的有效 0x05 数据帧累计数（RUN 灯数据同步闪烁用）。 */
+std::uint32_t rec_iap_rx_frames();
 
 } // namespace rec

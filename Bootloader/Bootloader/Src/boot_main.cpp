@@ -23,6 +23,10 @@
 
 namespace {
 
+constexpr std::uint32_t k_stat_toggle_ms = 1000U; /* 2s 周期，占空比 0.5 */
+std::uint32_t s_led_next_ms = 0U;
+bool s_led_started = false;
+
 void led_off()
 {
     pl_gpio_write((pl_port_t)BOARD_LED_STAT_PORT, (uint8_t)BOARD_LED_STAT_PIN, false);
@@ -35,13 +39,48 @@ void led_off()
 
 } // namespace
 
+/* HardFault 兜底：跳转 App 的窗口期（App 尚未写 mtvec）意外异常会落入 Boot
+   向量表；先把现场落到固定 RAM（0x20022000，App .bss 之上、栈水位之下，
+   启动不清），软复位重走决策流程。格式与 App 侧一致。 */
+extern "C" void HardFault_Handler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+
+extern "C" void HardFault_Handler(void)
+{
+    volatile std::uint32_t *rec = (volatile std::uint32_t *)0x20022000U;
+
+    rec[0] = 0xDEADF00DU;
+    __asm__ volatile("csrr %0, mepc" : "=r"(rec[1]));
+    __asm__ volatile("csrr %0, mcause" : "=r"(rec[2]));
+    __asm__ volatile("csrr %0, mtval" : "=r"(rec[3]));
+    rec[4] = rec[4] + 1U;
+    pl_sys_reset();
+}
+
+/* Bootloader 阶段 LED 服务：STAT 2s 一闪、RUN 常灭。长任务（安装/回滚）中调用。 */
+extern "C" void boot_led_service(void)
+{
+    const std::uint32_t now = pl_tick_ms();
+
+    if (!s_led_started) {
+        s_led_started = true;
+        s_led_next_ms = now + k_stat_toggle_ms;
+        pl_gpio_write((pl_port_t)BOARD_LED_STAT_PORT, (uint8_t)BOARD_LED_STAT_PIN, true);
+        return;
+    }
+    if ((std::int32_t)(now - s_led_next_ms) >= 0) {
+        s_led_next_ms += k_stat_toggle_ms;
+        pl_gpio_toggle((pl_port_t)BOARD_LED_STAT_PORT, (uint8_t)BOARD_LED_STAT_PIN);
+    }
+}
+
 int main(void)
 {
     pl_sys_init();
-    pl_gpio_init();
-    initcall_run(__hw_initcall_start, __hw_initcall_end);
-
+    pl_tick_init(); /* 时基先于 initcall 内任何延时依赖（2026-12-04 实证） */
+    pl_gpio_init(); /* gpio 完成 */
+    initcall_run(__hw_initcall_start, __hw_initcall_end); /* initcall 完成 */
     led_off();
+    boot_led_service(); /* STAT 亮起，RUN 保持常灭 */
 
     pl_log(PL_LOG_INFO, "boot", "%s %s v%s", PRODUCT_CODE, BUILD_TARGET_NAME, FW_VERSION);
 

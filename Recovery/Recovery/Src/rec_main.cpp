@@ -34,7 +34,8 @@ using namespace rec;
 namespace {
 
 constexpr std::uint32_t k_loop_ms = 1U;
-constexpr std::uint32_t k_led_toggle_ms = 1000U;      /* LED_STAT 2s 周期：亮灭各 1s */
+constexpr std::uint32_t k_led_toggle_ms = 250U;       /* STAT 500ms 周期：一秒两闪，占空比 0.5 */
+constexpr std::uint32_t k_run_revert_ms = 500U;       /* 数据停 500ms 后 RUN 回常亮 */
 constexpr std::uint32_t k_wait_04_ms = 60000U;        /* docs/05 §7.2 等待 0x04 */
 constexpr std::uint16_t k_err_timeout = 0x0108U;      /* E_TIMEOUT（docs/06 §9.2） */
 
@@ -73,10 +74,13 @@ void apply_params()
 int main(void)
 {
     pl_sys_init();
+    pl_tick_init(); /* 时基先于 initcall 内任何延时依赖（2026-12-04 实证） */
     pl_gpio_init();
     initcall_run(__hw_initcall_start, __hw_initcall_end);
 
     led_off();
+    /* Recovery 阶段：STAT 500ms 周期闪烁（主循环驱动）；RUN 常亮，收数据时同步闪烁 */
+    pl_gpio_write((pl_port_t)BOARD_LED_RUN_PORT, (uint8_t)BOARD_LED_RUN_PIN, true);
 
     pl_log(PL_LOG_INFO, "rec", "%s %s v%s", PRODUCT_CODE, BUILD_TARGET_NAME, FW_VERSION);
     if (crc_utils_selftest() != ERR_OK) {
@@ -112,15 +116,40 @@ int main(void)
     std::uint32_t deadline_ms = pl_tick_ms() + k_wait_04_ms;
 
     std::uint32_t led_next_ms = pl_tick_ms() + k_led_toggle_ms;
+    std::uint32_t run_last_ms = 0U;
+    std::uint32_t run_rx_seen = 0U;
+    bool run_blink = false;
+    bool run_on = true;
     for (;;) {
         svc::Net::instance().poll(0U);
         dev::Eth::instance().poll_link();
         rec_iap_poll();
         pl_iwdg_feed();
 
+        /* STAT：500ms 周期（一秒两闪） */
         if ((int32_t)(pl_tick_ms() - led_next_ms) >= 0) {
             led_next_ms += k_led_toggle_ms;
             pl_gpio_toggle((pl_port_t)BOARD_LED_STAT_PORT, (uint8_t)BOARD_LED_STAT_PIN);
+        }
+
+        /* RUN：常亮；每收到一个有效 0x05 数据帧翻转一次（与数据同步）；
+           数据停止 500ms 后回常亮 */
+        {
+            const std::uint32_t now = pl_tick_ms();
+            const std::uint32_t rx = rec_iap_rx_frames();
+
+            if (rx != run_rx_seen) {
+                run_rx_seen = rx;
+                run_blink = true;
+                run_on = !run_on;
+                run_last_ms = now;
+                pl_gpio_write((pl_port_t)BOARD_LED_RUN_PORT, (uint8_t)BOARD_LED_RUN_PIN, run_on);
+            }
+            else if (run_blink && ((int32_t)(now - run_last_ms) >= (int32_t)k_run_revert_ms)) {
+                run_blink = false;
+                run_on = true;
+                pl_gpio_write((pl_port_t)BOARD_LED_RUN_PORT, (uint8_t)BOARD_LED_RUN_PIN, true);
+            }
         }
 
         /* 等待 0x04：会话建立后不再计时；超时落 FAILED 并按 App 有效性复位 */

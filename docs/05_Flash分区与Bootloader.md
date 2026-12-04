@@ -347,7 +347,7 @@ boot_main()
 
 **跳转前的一次写入**：`boot_jump_to_app()` 在跳转前若 `flags.APP_UNCONFIRMED=0`，写 `1` 并 `seq+1`；已为 `1` 时不重复写。安装与回滚的提交步骤已在同一次写入中置 `1`，因此正常升级不会额外增加擦写次数。正常运行时每电源周期写 2 次 BOOTMETA（跳转前置 `1`、确认后清 `0`），按 2 扇区轮换、50K 次擦写（表 3-18 器件级 NEND）计算，约 50K 次启动寿命（10 次/天约 13 年）。
 
-**判定优先级**：A（BKP 强制）> B（未确认计数）> C（记录无效）> D（记录有效）。A 会覆盖 `STAGED`，即显式强制恢复优先于已下载的暂存镜像。
+**判定优先级**：A（BKP 强制）> B（未确认计数）> C（记录无效）> D（记录有效）。A 会覆盖 `STAGED`，即显式强制恢复优先于已下载的暂存镜像。**例外（2026-12-04 板上实证）**：`update_sta ∈ {STAGED, INSTALLING}` 时跳过 B 分支——待安装镜像的安装/重装优先于旧 App 的未确认回滚判定；同时 0x04 新会话会把 `flags.APP_UNCONFIRMED` 与 `fail_count` 清零（旧 App 的确认状态由新镜像取代），避免「快速重启未确认 → fail_count≥3 → 回滚分支抢占 STAGED」的死锁。
 
 **出厂烧录**：必须同时写入 BOOTMETA 的 `app_size`/`app_crc32`/`app_version`/`golden_*`/`layout_ver`/`serial`。只烧 App 不写 BOOTMETA 时，条件 C 会重建默认记录并进 Recovery。
 
@@ -717,11 +717,14 @@ Golden 版本不单独存储；降级比较只针对当前 App 的 `app_version`
 4. 使用 `layout_ver=2` 的 `.ota` 包，通过 0x06→0x04→0x05→0x07 安装新 App。
 5. 旧 `.ota` 包（`layout_ver=1`）由上位机拒绝；设备不解析 `.ota` 包头，只按自身 BOOTMETA 的 `layout_ver` 处理 0x04。
 
-### 10.5 App 版本回写
+### 10.5 App 确认与版本回写
 
 1. 安装时若 0x04 带 `version[32]`，`app_version` 取该值。
 2. 未带版本时，`app_version` 置空；App 首次启动确认时若 `FW_VERSION != app_version`，写一次 BOOTMETA。
 3. 版本字符串只在变化时写，避免每次启动擦扇区。
+4. **FAILED → IDLE（2026-12-04 补）**：App 确认时若 `update_sta == FAILED`，一并恢复 `IDLE`
+   （状态机允许 FAILED→IDLE）。否则「App 启动失败 N 次 → Boot 写 FAILED 进 Recovery →
+   FAILED 分支发现 App CRC 完好又跳回 App」之后，`0x03` 永远上报状态 2（FAILED）。
 
 ## 11. 与参考项目（3833024）的差异
 

@@ -12,6 +12,7 @@
 #include "ch32v4x7.h"
 #include "initcall.h"
 #include "pl_irq.h"
+#include "pl_iwdg.h"
 
 #define FLASH_KEY1          (0x45670123U)
 #define FLASH_KEY2          (0xCDEF89ABU)
@@ -40,11 +41,14 @@ static bool is_range_valid(uint32_t addr, uint32_t len)
 }
 
 /* 快速页编程写缓冲就绪：EVT 要求每写一个 32 位字后等 WRBSY 自动清 0 */
+static void wait_loop_feed(void); /* 前置声明：wait_wr_ready 在前 */
+
 static err_t wait_wr_ready(void)
 {
     uint32_t loops = FLASH_OP_TIMEOUT;
 
     while (((FLASH->STATR & FLASH_STATR_WRBSY) != 0U) && (loops > 0U)) {
+        wait_loop_feed();
         loops--;
     }
     return (loops == 0U) ? ERR_FLASH : ERR_OK;
@@ -52,11 +56,23 @@ static err_t wait_wr_ready(void)
 
 static uint32_t s_page_buf[PL_FLASH_PAGE_SIZE / 4U];
 
+static void wait_loop_feed(void)
+{
+    /* 忙等周期喂狗：擦写最坏超时约 4.3s，与 IWDG 5s 窗口临界；
+       不喂狗会在慢擦写时被咬死 → 复位重装死循环（2026-12-04 板上实证）。 */
+    static uint32_t s_loops = 0U;
+
+    if ((++s_loops & 0xFFFFU) == 0U) {
+        pl_iwdg_feed();
+    }
+}
+
 static err_t wait_ready(void)
 {
     uint32_t loops = FLASH_OP_TIMEOUT;
 
     while (((FLASH->STATR & FLASH_STATR_BSY) != 0U) && (loops > 0U)) {
+        wait_loop_feed();
         loops--;
     }
     if (loops == 0U) {
@@ -81,6 +97,18 @@ static void flash_exit_enhanced_read(void)
         }
     }
     FLASH->CTLR &= ~FLASH_CTLR_RSENACT;
+}
+
+/* 恢复增强读模式：擦写完成后重新置 EHMOD 并等 EHMODS=1（跳转 App 前保持
+   flash 读取性能，2026-12-04 板上实证相关，见 pl_sys_deinit 修复注释）。 */
+static void flash_enter_enhanced_read(void)
+{
+    FLASH->CTLR |= FLASH_CTLR_EHMOD;
+    for (uint32_t i = 0U; i < 100000U; i++) {
+        if ((FLASH->STATR & FLASH_STATR_EHMODS) != 0U) {
+            break;
+        }
+    }
 }
 
 /* 清 EOP/WRPRTERR（写 1 清零） */
@@ -170,6 +198,7 @@ err_t pl_flash_erase_sector(uint32_t addr)
     FLASH->CTLR |= FLASH_CTLR_STRT;
     ret = wait_ready();
     FLASH->CTLR &= ~FLASH_CTLR_PER;
+    flash_enter_enhanced_read();
     FLASH->CTLR |= FLASH_CTLR_LOCK;
     pl_irq_restore(irq_state);
 
@@ -271,6 +300,7 @@ err_t pl_flash_write(uint32_t addr, const void *buf, uint32_t len)
         }
     }
 
+    flash_enter_enhanced_read();
     FLASH->CTLR |= FLASH_CTLR_LOCK;
     pl_irq_restore(irq_state);
 

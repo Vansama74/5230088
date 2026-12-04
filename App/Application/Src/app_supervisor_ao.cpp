@@ -40,7 +40,6 @@ namespace {
 constexpr std::uint32_t k_tick_ms = 10U;
 constexpr std::uint32_t k_dip_ticks = 10U;  /* 10 × 10ms = 100ms */
 constexpr std::uint32_t k_hb_ticks = 100U;  /* 1s */
-constexpr std::uint8_t k_mode_uart_test = 3U;
 constexpr std::uint32_t k_uart_resync_wait_ms = 20U;
 
 QP::QEvtPtr l_queue[16U];
@@ -69,28 +68,6 @@ void publish_heartbeat()
     hb->src = static_cast<std::uint8_t>(ao_evt::AoId::Supervisor);
     hb->stack_free_words = 0U; /* QK 单栈：水位由 Diag 统一观测 */
     (void)ao::post(ao_evt::AoId::Supervisor, ao_evt::AoId::Diag, DiagAO::instance(), hb);
-}
-
-/** @brief 按当前 mode/链路/故障刷新两灯；Supervisor 是 LED 的唯一决策者。 */
-void publish_led(std::uint8_t mode, bool link_up, bool fault)
-{
-    auto *ev = ao::new_evt<ao_evt::EvtLed>(ao_evt::SIG_LED_SET);
-    if (ev == nullptr) {
-        return;
-    }
-
-    dev::LedMode stat = dev::LedMode::Solid;
-
-    if (!link_up) {
-        stat = dev::LedMode::Blink2s;
-    }
-    else if (fault || (mode == k_mode_uart_test)) {
-        stat = dev::LedMode::Blink500ms;
-    }
-
-    ev->stat_mode = static_cast<std::uint8_t>(stat);
-    ev->run_mode = static_cast<std::uint8_t>(dev::LedMode::Heartbeat1s);
-    (void)ao::post(ao_evt::AoId::Supervisor, ao_evt::AoId::Led, LedAO::instance(), ev);
 }
 
 void publish_mode_to_test(std::uint8_t mode)
@@ -134,9 +111,8 @@ void publish_test_route(std::uint8_t mode)
     }
 }
 
-void route_mode(std::uint8_t mode, bool link_up, bool fault)
+void route_mode(std::uint8_t mode)
 {
-    publish_led(mode, link_up, fault);
     publish_mode_to_test(mode);
     publish_test_route(mode);
 }
@@ -283,18 +259,16 @@ Q_STATE_DEF(Supervisor, running)
         case ao_evt::SIG_DIP_CHANGED: {
             auto const *ev = Q_EVT_CAST(ao_evt::EvtDip);
 
-            route_mode(ev->mode, link_up_, fault_);
+            route_mode(ev->mode);
             return Q_RET_HANDLED;
         }
         case ao_evt::SIG_LINK_UP: {
             link_up_ = true;
             fault_ = false;
-            publish_led(mode_, link_up_, fault_);
             return Q_RET_HANDLED;
         }
         case ao_evt::SIG_LINK_DOWN: {
             link_up_ = false;
-            publish_led(mode_, link_up_, fault_);
             return Q_RET_HANDLED;
         }
         case ao_evt::SIG_HEALTH_FAULT: {
@@ -303,7 +277,6 @@ Q_STATE_DEF(Supervisor, running)
             fault_ = true;
             pl_log(PL_LOG_WARN, "sup", "health fault %u #%lu", (unsigned)ev->fault,
                    (unsigned long)ev->count);
-            publish_led(mode_, link_up_, fault_);
             return Q_RET_HANDLED;
         }
         case ao_evt::SIG_REBUILD_DUE: {

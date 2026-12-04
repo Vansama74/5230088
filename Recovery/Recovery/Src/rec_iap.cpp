@@ -92,4 +92,9 @@ bool rec_iap_downloading()
     return s_session.downloading();
 }
 
+std::uint32_t rec_iap_rx_frames()
+{
+    return s_session.rx_frames();
+}
+
 } // namespace rec

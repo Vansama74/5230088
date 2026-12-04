@@ -21,8 +21,10 @@ constexpr std::uint8_t mode_bit(LedMode m)
 }
 
 constexpr std::uint8_t k_stat_mask = mode_bit(LedMode::Off) | mode_bit(LedMode::Solid) |
-                                     mode_bit(LedMode::Blink500ms) | mode_bit(LedMode::Blink2s);
-constexpr std::uint8_t k_run_mask = mode_bit(LedMode::Off) | mode_bit(LedMode::Heartbeat1s);
+                                     mode_bit(LedMode::Blink500ms) | mode_bit(LedMode::Blink2s) |
+                                     mode_bit(LedMode::Breath2s);
+constexpr std::uint8_t k_run_mask = mode_bit(LedMode::Off) | mode_bit(LedMode::Heartbeat1s) |
+                                     mode_bit(LedMode::Blink2s) | mode_bit(LedMode::Breath2s);
 
 void led_initcall(void)
 {
@@ -94,6 +96,33 @@ void Led::poll()
 
     next_toggle_ms_ += interval;
     hal::gpio_detail::toggle(port_, pin_);
+}
+
+void Led::breath_tick_1ms()
+{
+    /* 呼吸渲染：每 1ms 一个 PWM 子相位。周期 3s：渐亮 1s + 渐暗 1s + 灭 1s。
+       PWM 10ms 周期（100Hz）、10 级亮度、每级 100ms。
+       最低亮度门槛：低于 3 级（30% 占空比）直接熄灭——低占空比短脉冲
+       （1~2ms 亮）在视觉上有闪烁感（2026-12-04 板上实测）。
+       %3000 由编译器优化为乘法-移位序列，无除法指令。 */
+    const std::uint32_t phase = pl_tick_ms() % 3000U;
+    bool on = false;
+
+    if (phase < 2000U) { /* 前 2s：渐亮/渐暗；后 1s：灭 */
+        const std::uint32_t ramp = (phase < 1000U) ? phase : (1999U - phase);
+        const std::uint32_t level = (ramp / 100U) + 1U;
+
+        if (level >= 3U) { /* <30% 占空比视为灭（消除低亮度闪烁感） */
+            on = (phase % 10U) < level;
+        }
+    }
+
+    if (Led::run().mode_ == LedMode::Breath2s) {
+        hal::gpio_detail::write(Led::run().port_, Led::run().pin_, on);
+    }
+    if (Led::stat().mode_ == LedMode::Breath2s) {
+        hal::gpio_detail::write(Led::stat().port_, Led::stat().pin_, on);
+    }
 }
 
 void Led::init_driver()

@@ -15,7 +15,7 @@ namespace app {
 
 namespace {
 constexpr std::uint32_t k_tick_ms = 100U;
-constexpr std::uint32_t k_hb_ticks = 10U; /* 10 × 100ms = 1s */
+constexpr std::uint32_t k_hb_ticks = 10U;  /* 10 × 100ms = 1s */
 
 QP::QEvtPtr l_queue[16U];
 } // namespace
@@ -45,7 +45,7 @@ Q_STATE_DEF(LedAO, initial)
     (void)e;
 
     dev::Led::stat().set(dev::LedMode::Solid);
-    dev::Led::run().set(dev::LedMode::Heartbeat1s);
+    dev::Led::run().set(dev::LedMode::Breath2s); /* 阶段指示：App 时 RUN 2s 一次呼吸 */
     tick_.armX(k_tick_ms, k_tick_ms);
 
     return tran(Q_STATE_CAST(&LedAO::running));

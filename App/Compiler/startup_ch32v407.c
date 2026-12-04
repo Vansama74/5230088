@@ -129,7 +129,7 @@ void DMA2_Channel11_IRQHandler(void) __attribute__((weak, alias("Default_Handler
 
 /*
  * 复位入口：_start 占镜像首 4 字节，随后紧跟中断向量表。
- * CSR 初值取自 WCH EVT startup_ch32v4x7.S：0x805 清 INTC bit8；0xBC0 预取=0x21；
+ * CSR 初值取自 WCH EVT startup_ch32v4x7.S：0xBC0 预取=0x21（最先开启：180MHz 硬件兜底态下跳转进入时取指依赖预取，2026-12-04 板上实证）；0x805 清 INTC bit8；
  * 0xBC1 嵌套级=1；0x804=0x7 开嵌套与硬件堆栈；mstatus=0x688 置 FS/MIE/MPIE。
  */
 __asm__(
@@ -143,6 +143,8 @@ __asm__(
     "    .option pop\n"
     ".section .text.reset_entry,\"ax\",@progbits\n"
     "reset_entry:\n"
+    "    li   t0, 0x21\n"
+    "    csrw 0xBC0, t0\n"
     "    .option push\n"
     "    .option norelax\n"
     "    la   gp, __global_pointer$\n"
@@ -150,8 +152,6 @@ __asm__(
     "    la   sp, _eusrstack\n"
     "    li   t0, 0x100\n"
     "    csrc 0x805, t0\n"
-    "    li   t0, 0x21\n"
-    "    csrw 0xBC0, t0\n"
     "    li   t0, 0x01\n"
     "    csrw 0xBC1, t0\n"
     "    li   t0, 0x07\n"
@@ -159,7 +159,11 @@ __asm__(
     "    la   t0, _start\n"
     "    ori  t0, t0, 3\n"
     "    csrw mtvec, t0\n"
-    "    li   t0, 0x688\n"
+    /* MIE 延后到 Reset_Handler 完成 .data/.bss 初始化之后再开（0x680 = 0x688
+       去掉 MIE 位）：Boot 遗留的 PFIC 挂起中断若在此处立即进入，ISR 会读
+       未初始化的 .bss 回调表 → 跳飞 → 反复重启（2026-12-04 板上实证）。
+       配套修复：Boot pl_sys_jump 跳转前清 PFIC IENR/IPRR。 */
+    "    li   t0, 0x680\n"
     "    csrw mstatus, t0\n"
     "    j    Reset_Handler\n"
 );
@@ -174,7 +178,6 @@ void Reset_Handler(void)
 {
     uint32_t *src = _sidata;
     uint32_t *dst = _sdata;
-
     while (dst < _edata) {
         *dst = *src;
         dst++;
@@ -189,9 +192,11 @@ void Reset_Handler(void)
        任何依赖构造完成的代码之前执行 */
     __libc_init_array();
 
+    /* .data/.bss/构造全部就绪，安全开中断（reset_entry 里只置了 0x680） */
+    __asm__ volatile("csrs mstatus, 8" : : : "memory");
+
     SystemInit();
     (void)main();
-
     for (;;) {
     }
 }

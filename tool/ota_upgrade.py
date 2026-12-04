@@ -258,11 +258,13 @@ def main(argv=None):
     # S6 复位 → Bootloader 安装
     if not host.reboot():
         raise SystemExit("失败：0x07 无应答（设备可能已复位，继续等待）")
-    print("S6 0x07 已应答，设备复位并安装（等待 10s）...")
-    time.sleep(10.0)
+    # 安装最坏约 19s（64 扇区 × 擦 50ms + 写 16 页 × 15ms）+ App 启动自检 3s：
+    # 等待 22s 后进入 S7 轮询（2026-12-04 实测一次安装 >10s 导致 S7 误报超时）。
+    print("S6 0x07 已应答，设备复位并安装（等待 22s）...")
+    time.sleep(22.0)
 
     # S7 轮询确认
-    for i in range(10):
+    for i in range(30):
         st = host.report_status()
         if st is not None:
             print("S7 查询 #%d: 版本 %s 状态 %d" % (i + 1, st["version"], st["state"]))

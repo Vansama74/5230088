@@ -25,9 +25,11 @@
 #include "initcall.h"
 #include "pl_crc.h"
 #include "pl_gpio.h"
+#include "pl_iwdg.h"
 #include "pl_log.h"
 #include "pl_net.h"
 #include "pl_sys.h"
+#include "pl_tick.h"
 
 /* CRC 自检：Kernel 固定向量由 crc_utils_selftest() 完成；这里只补 Platform
    硬件 CRC（pl_crc32）的字节流口径验证（docs/02 §2.2、§10.2） */
@@ -57,6 +59,25 @@ static bool app_crc_selftest(void)
 /* QP/QK 框架初始化（app_qp.cpp，C 链接）：QF::init + 事件池 + TIM6 tick */
 extern "C" void app_qp_init(void);
 
+/* HardFault 兜底：App 启动早期 trap 时（mtvec 已指向 App 表）会进这里。
+   原 weak Default_Handler 是死循环 → IWDG 5s 复位风暴，现场无处可查
+   （2026-12-04 板上实证：tick 停在 836ms、反复重启）。改为记录现场后软复位。
+   记录放 .noinit（软件复位不清、不在 .bss 清零范围）：
+   [0]=0xDEADF00D, [1]=mepc, [2]=mcause, [3]=mtval, [4]=发生次数。 */
+static volatile uint32_t g_fault_rec[6] __attribute__((section(".noinit")));
+
+extern "C" void HardFault_Handler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+
+extern "C" void HardFault_Handler(void)
+{
+    g_fault_rec[0] = 0xDEADF00DU;
+    __asm__ volatile("csrr %0, mepc" : "=r"(g_fault_rec[1]));
+    __asm__ volatile("csrr %0, mcause" : "=r"(g_fault_rec[2]));
+    __asm__ volatile("csrr %0, mtval" : "=r"(g_fault_rec[3]));
+    g_fault_rec[4] = g_fault_rec[4] + 1U;
+    pl_sys_reset();
+}
+
 int main(void)
 {
     uint8_t ip[4] = {0};
@@ -64,27 +85,44 @@ int main(void)
     uint8_t gw[4] = {0};
     uint8_t mac[6] = {0};
     err_t err = ERR_OK;
-
     pl_sys_init();
+    /* 时基先于一切延时依赖初始化：hw initcall 里有 ETH 等模块在 hal_tick
+       之前调用 pl_delay_ms（2026-12-04 板上实证死等点）。 */
+    pl_tick_init();
+    /* 首启喂狗：Boot 跳转前 IWDG 已在运行（Boot/Recovery 启动的，无法停止），
+       App 启动链 dev_eth_start 可阻塞 3s，若不在早期喂狗，慢安装（>20s）后
+       首启会被 5s 超时咬死 → 未确认计数累积（2026-12-04 板上实证）。 */
+    pl_iwdg_feed();
     pl_gpio_init();
     initcall_run(__hw_initcall_start, __hw_initcall_end); /* 含 dev_led_init（两灯 GPIO） */
     app_qp_init();                                       /* QP/QK 内核与事件框架就绪 */
+    pl_iwdg_feed();
 
     pl_log(PL_LOG_INFO, "app", "%s %s v%s", PRODUCT_CODE, BUILD_TARGET_NAME, FW_VERSION);
     pl_log(PL_LOG_INFO, "clk", "sysclk %lu Hz pclk %lu css %s", (unsigned long)pl_sys_clk_hz(),
            (unsigned long)pl_sys_pclk_hz(0U), pl_sys_css_enabled() ? "on" : "off");
+    if (g_fault_rec[0] == 0xDEADF00DU)
+    {
+        /* 上次运行 trap 现场（.noinit 跨复位保留）：定位早期崩溃用 */
+        pl_log(PL_LOG_ERR, "fault", "prev trap mepc=%08lx mcause=%lu mtval=%08lx n=%lu",
+               (unsigned long)g_fault_rec[1], (unsigned long)g_fault_rec[2],
+               (unsigned long)g_fault_rec[3], (unsigned long)g_fault_rec[4]);
+        g_fault_rec[0] = 0U;
+    }
     if (!app_crc_selftest())
     {
         pl_log(PL_LOG_ERR, "crc", "selftest failed");
     }
 
     /* 网口 bring-up：MAC 由 dev_eth_init 派生，此处启动收发与 netif。
-       QK 调度器尚未运行，pl_delay_ms 走 TIM6 忙等（≤3s，IWDG 未启动）。 */
+       QK 调度器尚未运行，pl_delay_ms 走 TIM6 忙等（≤3s）；
+       IWDG 可能已由 Boot/Recovery 启动（无法停止），进入 3s 等待前先喂满窗口。 */
     if (dev_eth_get_mac(mac) == ERR_OK)
     {
         pl_log(PL_LOG_INFO, "eth", "mac %02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
     }
 
+    pl_iwdg_feed();
     err = dev_eth_start();
     if (err != ERR_OK)
     {

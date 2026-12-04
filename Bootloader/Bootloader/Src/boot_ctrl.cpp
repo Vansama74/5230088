@@ -18,6 +18,8 @@
 #include "pl_rtc_bkp.h"
 #include "pl_sys.h"
 
+extern "C" void boot_led_service(void); /* boot_main.cpp：STAT 2s 闪烁 */
+
 namespace boot {
 
 namespace {
@@ -45,6 +47,7 @@ bool copy_sector(std::uint32_t dst, std::uint32_t src, std::uint32_t bytes)
     while (done < bytes) {
         const std::uint32_t chunk = (bytes - done) > k_copy_buf_bytes ? k_copy_buf_bytes
                                                                       : (bytes - done);
+        boot_led_service();
         if (pl_flash_read(src + done, s_copy_buf, chunk) != ERR_OK) {
             return false;
         }
@@ -116,6 +119,7 @@ void Controller::run()
     }
 
     for (;;) {
+        boot_led_service();
         if (!dev::BootMeta::instance().any_valid()) {
             /* C. 两份记录均无效：写默认记录 → 进 Recovery（docs/05 §6.2） */
             (void)dev::BootMeta::instance().read(meta); /* 默认记录 */
@@ -135,8 +139,12 @@ void Controller::run()
 
         (void)dev::BootMeta::instance().read(meta);
 
-        /* B. 未确认启动计数（docs/05 §6.2、§9） */
-        if ((meta.flags & BOOT_FLAG_APP_UNCONFIRMED) != 0U) {
+        /* B. 未确认启动计数（docs/05 §6.2、§9）。
+           例外：STAGED/INSTALLING 为待安装镜像，安装/重装优先于旧 App 的回滚判定
+           （BootMeta 的 UNCONFIRMED/fail_count 属于旧 App，0x04 新会话已清零）。 */
+        const bool pending_install = (meta.update_sta == BOOT_STATE_STAGED) ||
+                                     (meta.update_sta == BOOT_STATE_INSTALLING);
+        if (!pending_install && ((meta.flags & BOOT_FLAG_APP_UNCONFIRMED) != 0U)) {
             if (cause.pin) {
                 (void)pl_rtc_bkp_write(1U, 0U); /* 人工 NRST：不计入，留给下次判定 */
             }

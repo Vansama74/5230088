@@ -14,6 +14,7 @@
 #include "ao_events.hpp"
 #include "ao_pool.hpp"
 #include "app_diag_ao.h"
+#include "dev_led.h"
 #include "pl_log.h"
 #include "pl_tick.h"
 
@@ -39,9 +40,12 @@ extern "C" {
 volatile std::uint32_t g_qk_idle_sp = 0U;
 }
 
-/* TIM6 1ms 回调（ISR 上下文）：QK 内核 tick 源，驱动 QTimeEvt。 */
+/* TIM6 1ms 回调（ISR 上下文）：QK 内核 tick 源，驱动 QTimeEvt。
+   呼吸 PWM 渲染也挂本槽：只写 GPIO（先例 Usart dir_cb），
+   不投事件——1ms 事件流会挤占 AO 队列导致心跳丢失/喂狗停（2026-12-04 实证）。 */
 static void qk_tick_cb(void)
 {
+    dev::Led::breath_tick_1ms();
     QK_ISR_ENTRY();
     QP::QTimeEvt::tick(0U, nullptr);
     QK_ISR_EXIT();

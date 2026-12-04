@@ -404,7 +404,11 @@ void Session::h_prepare(const Frame &req)
         pl_iwdg_feed();
     }
 
-    /* 落盘 DOWNLOADING + stg_*（先写记录再动作的逆序：擦完即写，掉电由状态恢复） */
+    /* 落盘 DOWNLOADING + stg_*（先写记录再动作的逆序：擦完即写，掉电由状态恢复）。
+       新镜像取代旧 App：清除上一轮 App 的未确认标记与失败计数，否则 Boot 的
+       "连续未确认 → 回滚"分支会先于 STAGED 安装判定命中（2026-12-04 板上实证）。 */
+    m.flags &= ~BOOT_FLAG_APP_UNCONFIRMED;
+    m.fail_count = 0U;
     m.update_sta = BOOT_STATE_DOWNLOADING;
     m.stg_size = image_size;
     m.stg_crc32 = 0U;
@@ -465,6 +469,8 @@ void Session::h_transfer(const Frame &req)
             return; /* 末帧长度必须等于剩余 word 数 */
         }
     }
+
+    rx_frames_++; /* 有效数据帧（含重复帧）：RUN 灯按帧同步闪烁 */
 
     const std::uint32_t bit = seq - 1U;
     if ((bitmap_[bit / 8U] & (std::uint8_t)(1U << (bit % 8U))) != 0U) {

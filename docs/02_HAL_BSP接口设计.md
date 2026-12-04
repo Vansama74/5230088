@@ -170,6 +170,8 @@ err_t           pl_sys_clk_change_register(pl_sys_clk_cb_t cb); /* 时钟变化�
 
 **boot/recovery 的 pl_sys 精简版**（2026-11-04 修正，与 app 版的差异）：不编入运行中停振自适应与 HSE 重试恢复（`pl_sys_clk_service()` 系列仅 app 有），也不做烧录残留处理（boot/recovery 由复位默认态 SW=HSI 进入，无需先落回 HSI 的预置）。核心建立顺序与上文一致：使能 HSE 等 HSERDY → 配 CFGR0（PLLSRC=HSE、PLLMULL16）与 CFGR2（SYSPLLSRC=PLL 档、SYSPLLDIV1）→ PLLON=1 等 PLLRDY → Flash SCKMOD=SYSPLL/2 → **HPRE=÷2 晚设（先于 SW=PLL）** → SYSPLL_GATE=1 → SW=PLL 等 **SWS==RCC_SWS_PLL**；兜底为 SW=HSI 等 SWS=HSI + 关 PLL + 恢复 AHB/APB 1 分频（HCLK=SYSCLK=HSI=20MHz）。2026-11-04 修复前该版本存在 SWS 判定误用写入值 `RCC_SW_PLL`(0x2)（与状态位 0x8 恒不等，必超时走兜底）且 HPRE 早设、兜底未恢复分频的缺陷——实际 HCLK=HSI/2=10MHz 而软件按 20MHz 记录，串口实际 57600、tick 漂移（boot LED_STAT 实测 ≈54ms 而非 500ms）；修复后 200MHz 路径与 HSI 兜底路径的软硬件时钟认知一致（上板寄存器级验证：CFGR0=0x2019008A 即 SWS=PLL/PLLSRC=HSE/PLLMULL16/HPRE=÷2，串口 115200、tick 实测 1kHz）。注意 boot/recovery 无运行中停振处理：若 HSE 在运行中停振，硬件自动兜底到 PLL-from-HSI（本板实测 180MHz 态，见下行），boot/recovery 不会自动恢复——该场景的恢复是 app 独有能力。
 
+**2026-12-04 更新：Boot 改为 HSI-only（不建 HSE-PLL）**。本板 HSE 晶振出现**间歇停振**（寄存器级实证：`RCC->CTLR`/`CFGR0` 在 200MHz HSE-PLL 正常态与 180MHz 硬件兜底态之间摇摆），Boot 每次在停振瞬间挂死（`boot_stage` 里程碑标记停在 `pl_sys_init` 成功分支之后）。Boot 的职责（决策/安装/跳转/UART 115200）在 HSI 20MHz 下完全够用，flash 擦写时间由 FPEC 硬件定时决定、与 CPU 频率无关；因此 `Bootloader/Platform/Src/pl_sys.cpp` 的 `pl_sys_init` 改为：`SW=HSI` → 关 `PLLON` → 修 `SYSPLL` 输入 mux → 清 `HSEON`（不驱动不稳定晶振）→ 频率状态按 HSI 20MHz，完全不触碰 HSE。200MHz 仍只由 App 建立（App 有完整的停振监测/自适应/退避恢复链）。Recovery 的 pl_sys 用 Common 版，行为不变（其网络不通时 LED 提示即可）。
+
 **运行中停振检测、自适应与恢复**（2026-10-28 改版，替代原「ISR 内强压 HSI」实现）：旧实现在检出后每 100ms 把 CFGR0 压回 20MHz，与芯片自身的 HSE 失效兜底抢写——实测 CFGR0 在 `0x2020000A`（硬件 180MHz）与 `0x20200000`（固件 20MHz）之间来回切换，串口与定时全错。新实现分三层：
 
 1. **检测（TIM6 1ms 回调，100ms 节流，ISR）**：只读寄存器、只置标志，不改任何时钟寄存器、不打日志。正常态（`s_state==SYS_CLK_HSE_PLL`）判据为「HSE 路径不健康 或 `SWS!=PLL`」，HSE 路径健康 = `HSEON==1 && HSERDY==1 && CFGR0.PLLSRC==HSE && CFGR2.SYSPLLSRC==PLL 档`（实测停振时硬件会同时清 `HSEON`、清 `HSERDY` 并把 PLL 输入切到 HSI）。自适应态判据为「时钟状态非法」或「时钟树签名（CFGR0 时钟字段 + CFGR2 SYSPLL 字段 + CTLR HSE/PLL 就绪位）与已采纳值不一致」。首次命中**立即**锁存 `s_hse_lost`、记录 `s_lost_ms` 并置 `s_service_req`（现场实测：CPU 恢复运行后 9ms 内锁存，落在同一个 100ms 周期内）。
@@ -684,11 +686,13 @@ void     pl_gpio_toggle(pl_port_t port, uint8_t pin);
 
 | 阶段 | LED_STAT（PE0，蓝） | LED_RUN（PE1，红） | 驱动方式 |
 |---|---|---|---|
-| boot | **500ms 周期闪烁**（亮 250ms/灭 250ms） | 熄灭（输出低） | `boot_main()` 主循环：tick 累计、非阻塞翻转，常量 `LED_STAT_BOOT_PERIOD_MS`=500，翻转间隔=周期/2 |
-| recovery | **2s 周期闪烁**（亮 1s/灭 1s） | 熄灭（输出低） | `rec_main()` 主循环：同上，常量 `LED_STAT_RECOVERY_PERIOD_MS`=2000 |
-| app | **常亮**（init_task 起输出高并保持） | **1s 周期心跳**（亮 500ms/灭 500ms） | `init_task` 一次性段 `dev_led_set_stat(SOLID)` + `dev_led_set_run(HEARTBEAT_1S)`；`compat_task` 循环体 `dev_led_poll()`（内部 tick 累计、非阻塞） |
+| boot | **2s 周期闪烁**（亮 1s/灭 1s） | 熄灭（输出低） | `boot_led_service()`（boot_main）：pl_tick 累计、非阻塞翻转，翻转间隔 1s；决策循环与安装/回滚拷贝中调用 |
+| recovery | **一秒两闪**（500ms 周期，亮 250ms/灭 250ms） | **常亮**；正在接收 App 数据（0x05 帧）时**与数据同步翻转**，数据停止 500ms 后回常亮 | `rec_main()` 主循环：STAT 每 250ms 翻转；RUN 按 `iap::Session::rx_frames()` 增量翻转、500ms 无新帧回常亮 |
+| app | **常亮** | **3s 一次呼吸**（渐亮 1s + 渐暗 1s + 灭 1s，PWM 100Hz/10 级；低于 30% 占空比视为灭） | `LedAO` INIT：`dev::Led::stat().set(Solid)` + `dev::Led::run().set(Breath2s)`；呼吸渲染由 TIM6 1ms ISR 槽 `breath_tick_1ms()` 驱动（只写 GPIO，不投事件——1ms 事件流会挤占 AO 队列致心跳丢失，2026-12-04 实证）；Supervisor 不再按链路/故障改灯 |
 
-**LED_RUN 存活语义**：LED_RUN 只在 app 阶段由 `compat_task` 循环体经 `dev_led_poll()` 驱动。任务循环体卡死（阻塞/死循环/hardfault）即停闪；app 未运行（boot/recovery 阶段）时保持熄灭。`dev_led_poll()` 的调用点必须在任务/主循环循环体内——这是存活语义的锚点，禁止 ISR/软定时器回调（见上表「中断/DMA」行）。超时判断一律写成有符号差值（`(int32_t)(pl_tick_ms() - due) >= 0`，见 §1.2 契约①），dev_led 内部已按此实现。
+**占空比**：全部闪烁模式亮灭各半（0.5）。
+
+**LED_RUN 存活语义**：app 阶段 RUN 由 LedAO 的 QTimeEvt 节拍驱动 `dev::Led::poll()`；LedAO 卡死即停闪。`poll()` 的调用点必须在任务/AO/主循环体内——禁止 ISR/软定时器回调（见上表「中断/DMA」行）。超时判断一律写成有符号差值（`(int32_t)(pl_tick_ms() - due) >= 0`，见 §1.2 契约①），dev::Led 内部已按此实现。
 
 **模式表（`dev_led_mode_t`，2026-11-05 落地）**
 
@@ -697,10 +701,11 @@ void     pl_gpio_toggle(pl_port_t port, uint8_t pin);
 | `DEV_LED_MODE_OFF` | 常灭 | — | — | ● | ● |
 | `DEV_LED_MODE_SOLID` | 常亮 | — | — | ● | — |
 | `DEV_LED_MODE_BLINK_500MS` | 闪烁 | 500ms | 250ms | ● | — |
-| `DEV_LED_MODE_BLINK_2S` | 闪烁 | 2s | 1s | ● | — |
+| `DEV_LED_MODE_BLINK_2S` | 闪烁 | 2s | 1s | ● | ●（app 运行灯） |
 | `DEV_LED_MODE_HEARTBEAT_1S` | 心跳 | 1s | 500ms | — | ● |
+| `DEV_LED_MODE_BREATH_2S` | 呼吸 | 3s（渐亮 1s+渐暗 1s+灭 1s） | PWM 10ms 周期（100Hz）/10 级，亮度台阶 100ms；低于 30% 占空比视为灭；渲染走 ISR `breath_tick_1ms()` | ● | ● |
 
-模式切换即时生效：常亮/常灭立即写电平；闪烁从灭相起计时（首次翻转在间隔后），相位按 tick 累计。越出本灯可用子集（表中 ●）的模式归一为 `DEV_LED_MODE_OFF`。
+模式切换即时生效：常亮/常灭立即写电平；闪烁从灭相起计时（首次翻转在间隔后），相位按 tick 累计；呼吸按绝对时间计算相位（幂等）；渲染入口为 ISR 槽（只写 GPIO），模式 set 仍在任务侧。越出本灯可用子集（表中 ●）的模式归一为 `DEV_LED_MODE_OFF`。
 
 **已落地接口**（`dev_led` 2026-11-05 落地，`Device/Common/Led/`）
 
@@ -710,7 +715,7 @@ typedef enum { DEV_LED_MODE_OFF, DEV_LED_MODE_SOLID, DEV_LED_MODE_BLINK_500MS,
 
 void dev_led_init(void);                    /* hw_dev initcall（.hw_initcall.2）：两灯 GPIO 初始化，毛刺规避内化 */
 void dev_led_set_stat(dev_led_mode_t mode); /* 可用子集：OFF/SOLID/BLINK_500MS/BLINK_2S */
-void dev_led_set_run(dev_led_mode_t mode);  /* 可用子集：OFF/HEARTBEAT_1S */
+void dev_led_set_run(dev_led_mode_t mode);  /* 可用子集：OFF/HEARTBEAT_1S/BLINK_2S/BREATH_2S */
 void dev_led_poll(void);                    /* 仅任务/主循环循环体调用；非阻塞，到点翻转 */
 ```
 

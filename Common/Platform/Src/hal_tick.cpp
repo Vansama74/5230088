@@ -13,6 +13,7 @@
 #include "hal_clock.hpp"
 #include "hal_irq.hpp"
 #include "initcall.h"
+#include "pl_sys.h"
 
 #if (BOARD_TICK_TIMER != 6U)
 #error "BOARD_TICK_TIMER 仅支持 6（TIM6）"
@@ -98,6 +99,18 @@ std::uint32_t Tick::us()
     return (ms_first * k_ms_period) + cnt;
 }
 
+/* mcycle 忙等兜底：TIM6 未初始化时使用（hw initcall 早期，如 ETH 的 initcall
+   排在 hal_tick 之前却调用延时）。不依赖任何中断与 TIM6 状态。
+   2026-12-04 板上实证：initcall_run → dev_eth_init → pl_eth_setup → delay_ms
+   因 TIM6 未初始化、s_ms 恒 0 而永久死等（QK 迁移移除 RTOS delegate 后暴露）。 */
+static void busy_wait_cycles(std::uint32_t cycles)
+{
+    const std::uint32_t start = pl_sys_cycles();
+
+    while (static_cast<std::uint32_t>(pl_sys_cycles() - start) < cycles) {
+    }
+}
+
 void Tick::delay_us(std::uint32_t us)
 {
     std::uint32_t start = 0U;
@@ -109,6 +122,10 @@ void Tick::delay_us(std::uint32_t us)
     }
     if (us >= k_ms_period) {
         delay_ms((us + k_ms_period - 1U) / k_ms_period);
+        return;
+    }
+    if (!s_initialized) {
+        busy_wait_cycles(us * (pl_sys_clk_hz() / 1000000U));
         return;
     }
 
@@ -131,6 +148,11 @@ void Tick::delay_ms(std::uint32_t ms_delay)
     /* RTOS 接入后（App 注册委托）：让出 CPU；未注册：TIM6 忙等 */
     if (delegate != nullptr) {
         delegate(ms_delay);
+        return;
+    }
+    if (!s_initialized) {
+        /* TIM6 未就绪（hw initcall 早期）：mcycle 忙等，避免 s_ms 恒 0 死等 */
+        busy_wait_cycles(ms_delay * (pl_sys_clk_hz() / 1000U));
         return;
     }
 
