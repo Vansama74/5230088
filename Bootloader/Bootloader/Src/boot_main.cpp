@@ -19,7 +19,7 @@
 #include "pl_iwdg.h"
 #include "pl_log.h"
 #include "pl_sys.h"
-#include "pl_tick.h"
+#include "hal_tick.hpp"
 
 namespace {
 
@@ -59,7 +59,7 @@ extern "C" void HardFault_Handler(void)
 /* Bootloader 阶段 LED 服务：STAT 2s 一闪、RUN 常灭。长任务（安装/回滚）中调用。 */
 extern "C" void boot_led_service(void)
 {
-    const std::uint32_t now = pl_tick_ms();
+    const std::uint32_t now = hal::Tick::ms();
 
     if (!s_led_started) {
         s_led_started = true;
@@ -76,7 +76,7 @@ extern "C" void boot_led_service(void)
 int main(void)
 {
     pl_sys_init();
-    pl_tick_init(); /* 时基先于 initcall 内任何延时依赖（2026-12-04 实证） */
+    hal::Tick::init(); /* 时基先于 initcall 内任何延时依赖（2026-12-04 实证） */
     pl_gpio_init(); /* gpio 完成 */
     initcall_run(__hw_initcall_start, __hw_initcall_end); /* initcall 完成 */
     led_off();
@@ -96,6 +96,6 @@ int main(void)
     /* run() 永不返回；防御性占位 */
     for (;;) {
         pl_iwdg_feed();
-        pl_delay_ms(1U);
+        hal::Tick::delay_ms(1U);
     }
 }

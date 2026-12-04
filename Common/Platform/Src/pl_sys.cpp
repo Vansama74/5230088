@@ -20,7 +20,7 @@
 #include "core_clk.h"
 #include "initcall.h"
 #include "pl_irq.h"
-#include "pl_tick.h"
+#include "hal_tick.hpp"
 
 #define HSE_STARTUP_LOOP    (0x6000U)       /**< 与 EVT HSE_STARTUP_TIMEOUT 同值（@20MHz≈15ms） */
 #define PLL_STARTUP_LOOP    (0x10000U)
@@ -127,7 +127,7 @@ static void clock_state_hsi(void)
 }
 
 /* 频率已更新（s_sysclk_hz 为最新值）后通知注册者。
-   调用顺序固定：调用方先 pl_tick_reconfig() 对齐 TIM6 1ms 时基（延时函数依赖
+   调用顺序固定：调用方先 hal::Tick::reconfig() 对齐 TIM6 1ms 时基（延时函数依赖
    新频率），再调本函数——App 侧回调此时重算 SysTick CMP（RTOS tick 保持 1kHz）。
    上下文：pl_sys_clk_service()（任务/主循环，中断开启），非 ISR/NMI；
    回调必须非阻塞（契约见 pl_sys.h）。 */
@@ -295,7 +295,7 @@ static void clock_adopt_actual(void)
             s_hse_lost = true;
         }
     }
-    pl_tick_reconfig();             /* 时基与频率状态在同一次动作内对齐 */
+    hal::Tick::reconfig();             /* 时基与频率状态在同一次动作内对齐 */
     clock_sig_capture();
 
     if (sysclk != previous) {
@@ -366,7 +366,7 @@ static bool hse_start_and_wait(void)
         if ((RCC->CTLR & RCC_HSERDY) != 0U) {
             return true;
         }
-        pl_delay_us(50U);
+        hal::Tick::delay_us(50U);
         waited_us += 50U;
     }
     RCC->CTLR &= ~RCC_HSEON;
@@ -409,7 +409,7 @@ static bool clock_try_recover(void)
     s_last_error = ERR_OK;
     s_service_req = 0U;             /* 丢弃恢复过程中 ISR 产生的滞后处理请求 */
     s_retry_interval_ms = HSE_RETRY_MIN_MS;
-    pl_tick_reconfig();
+    hal::Tick::reconfig();
     clock_sig_capture();
     clock_css_on();                 /* 回到 HSE-PLL 后重新武装 CSS（幂等，RM 未述硬件清位，实测确认） */
     s_events |= PL_SYS_EV_HSE_RECOVERED | PL_SYS_EV_CLK_CHANGED;
@@ -438,7 +438,7 @@ static void clock_monitor_1ms(void)
         if ((!hse_path_alive()) || ((RCC->CFGR0 & RCC_SWS) != RCC_SWS_PLL)) {
             if (!s_hse_lost) {
                 s_hse_lost = true;          /* 首次检出立即锁存，不延迟 */
-                s_lost_ms = pl_tick_ms();
+                s_lost_ms = hal::Tick::ms();
             }
             s_service_req = 1U;
             return;
@@ -459,7 +459,7 @@ static void clock_setup_finish(void)
 {
     s_initialized = true;
     clock_sig_capture();
-    (void)pl_tick_register_1ms(clock_monitor_1ms);
+    (void)hal::Tick::register_1ms(clock_monitor_1ms);
 }
 
 /* CSS 中断（RM §3.3.6）固定路由到 NMI 向量，无需 PFIC 使能位（RCC_INTR 无 CSSIE）。
@@ -475,7 +475,7 @@ extern "C" void NMI_Handler(void)
         s_css_events++;
         if (!s_hse_lost) {
             s_hse_lost = true;
-            s_lost_ms = pl_tick_ms();
+            s_lost_ms = hal::Tick::ms();
         }
         s_service_req = 1U;
         return;
@@ -521,7 +521,7 @@ void pl_sys_init(void)
         clock_force_hsi();
         s_last_error = ERR_IO;
         s_hse_lost = true;
-        s_lost_ms = pl_tick_ms();
+        s_lost_ms = hal::Tick::ms();
         s_state = SYS_CLK_ADAPT;
         s_retry_interval_ms = HSE_RETRY_MIN_MS;
         s_next_retry_ms = s_lost_ms + HSE_RETRY_MIN_MS;
@@ -549,7 +549,7 @@ void pl_sys_clk_service(void)
     if (!s_initialized) {
         return;
     }
-    now = pl_tick_ms();
+    now = hal::Tick::ms();
 
     /* NMI 侧 CSS 计数变化 → 上报事件（与 HSE_LOST 状态机解耦，多次触发都能看到） */
     if (s_css_events != s_css_reported) {

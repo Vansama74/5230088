@@ -21,8 +21,8 @@
 #include "hal_log.hpp"
 #include "pl_net.h"
 #include "pl_sys.h"
-#include "pl_tick.h"
-#include "pl_uart.h"
+#include "hal_tick.hpp"
+#include "hal_usart.hpp"
 
 namespace app {
 
@@ -145,14 +145,14 @@ void Supervisor::uart_resync_step()
         return;
     }
 
-    pl_uart_handle_t uart = pl_uart_get(PL_UART1);
-    const err_t err = pl_uart_set_baud(uart, BOARD_UART_BAUD);
-    const bool timeout = (static_cast<std::int32_t>(pl_tick_ms() - uart_resync_deadline_ms_) >= 0);
+    auto &uart = hal::Usart<1>::instance();
+    const err_t err = uart.set_baud(BOARD_UART_BAUD);
+    const bool timeout = (static_cast<std::int32_t>(hal::Tick::ms() - uart_resync_deadline_ms_) >= 0);
 
     if ((err == ERR_OK) || (err != ERR_BUSY) || timeout) {
         if (err != ERR_OK) {
-            (void)pl_uart_stop(uart);
-            pl_uart_init();
+            (void)uart.stop();
+            uart.init();
         }
         uart_resync_active_ = false;
         process_clock_events();
@@ -192,7 +192,7 @@ Q_STATE_DEF(Supervisor, initial)
     link_up_ = pl_net_link_up();
     fault_ = false;
 #if (APP_SUP_CLK_TEST != 0U)
-    s_clk_test_start_ms = pl_tick_ms();
+    s_clk_test_start_ms = hal::Tick::ms();
     s_clk_test_done = false;
 #endif
     tick_.armX(k_tick_ms, k_tick_ms);
@@ -217,16 +217,16 @@ Q_STATE_DEF(Supervisor, running)
                 pending_clk_events_ |= events;
                 if (!uart_resync_active_) {
                     uart_resync_active_ = true;
-                    uart_resync_deadline_ms_ = pl_tick_ms() + k_uart_resync_wait_ms;
+                    uart_resync_deadline_ms_ = hal::Tick::ms() + k_uart_resync_wait_ms;
                 }
             }
 #if (APP_SUP_CLK_TEST != 0U)
-            if ((!s_clk_test_done) && ((pl_tick_ms() - s_clk_test_start_ms) >= 3000U)) {
+            if ((!s_clk_test_done) && ((hal::Tick::ms() - s_clk_test_start_ms) >= 3000U)) {
                 s_clk_test_done = true;
                 pending_clk_events_ |= PL_SYS_EV_HSE_RECOVERED;
                 if (!uart_resync_active_) {
                     uart_resync_active_ = true;
-                    uart_resync_deadline_ms_ = pl_tick_ms() + k_uart_resync_wait_ms;
+                    uart_resync_deadline_ms_ = hal::Tick::ms() + k_uart_resync_wait_ms;
                 }
             }
 #endif

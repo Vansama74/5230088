@@ -13,7 +13,7 @@
 #include "board_config.h"
 #include "pl_rtt.h"
 #include "pl_sys.h"
-#include "pl_tick.h"
+#include "hal_tick.hpp"
 
 #define ASSERT_RESET_DELAY_MS (10U) /**< 复位前给日志留发送窗口 */
 #define ASSERT_RTT_LINE_MAX    (96U)
@@ -39,7 +39,7 @@ static void assert_rtt_dump(const char *file, uint16_t line)
 
     len = snprintf(buf, sizeof(buf), "assert %s:%u count=%lu t=%lu\r\n",
                    (file == NULL) ? "?" : file, (unsigned)line,
-                   (unsigned long)s_last.count, (unsigned long)pl_tick_ms());
+                   (unsigned long)s_last.count, (unsigned long)hal::Tick::ms());
     if ((len > 0) && ((size_t)len < sizeof(buf))) {
         (void)pl_rtt_write(buf, (uint32_t)len);
     }
@@ -60,7 +60,7 @@ void pl_assert_fail(const char *file, uint16_t line)
     assert_record_internal(file, line);
     assert_rtt_dump(file, line);
     pl_log(PL_LOG_ERR, "assert", "%s:%u", (file == NULL) ? "?" : file, (unsigned)line);
-    pl_delay_ms(ASSERT_RESET_DELAY_MS);
+    hal::Tick::delay_ms(ASSERT_RESET_DELAY_MS);
     pl_sys_reset();
 }
 

@@ -29,7 +29,6 @@ virtualFolder:
         - path: ../Common/Platform/Src/hal_clock.cpp
         - path: ../Common/Platform/Src/hal_usart.cpp
         - path: ../Common/Platform/Src/pl_sys.cpp
-        - path: ../Common/Platform/Src/pl_tick.cpp
         - path: ../Common/Platform/Src/pl_gpio.cpp
         - path: ../Common/Platform/Src/pl_irq.cpp
         - path: ../Common/Platform/Src/hal_iwdg.cpp

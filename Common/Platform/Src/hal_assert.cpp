@@ -14,7 +14,7 @@
 #include "hal_log.hpp"
 #include "hal_rtt.hpp"
 #include "pl_sys.h"
-#include "pl_tick.h"
+#include "hal_tick.hpp"
 
 namespace {
 
@@ -42,7 +42,7 @@ void assert_rtt_dump(const char *file, std::uint16_t line)
 
     len = snprintf(buf, sizeof(buf), "assert %s:%u count=%lu t=%lu\r\n",
                    (file == nullptr) ? "?" : file, (unsigned)line,
-                   (unsigned long)s_last.count, (unsigned long)pl_tick_ms());
+                   (unsigned long)s_last.count, (unsigned long)hal::Tick::ms());
     if ((len > 0) && (static_cast<size_t>(len) < sizeof(buf))) {
         (void)hal::Rtt::write(buf, static_cast<std::uint32_t>(len));
     }
@@ -67,7 +67,7 @@ void Assert::fail(const char *file, std::uint16_t line)
     assert_record_internal(file, line);
     assert_rtt_dump(file, line);
     Log::write(Log::Level::Err, "assert", "%s:%u", (file == nullptr) ? "?" : file, (unsigned)line);
-    pl_delay_ms(k_assert_reset_delay_ms);
+    hal::Tick::delay_ms(k_assert_reset_delay_ms);
     pl_sys_reset();
 }
 

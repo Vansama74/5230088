@@ -17,7 +17,7 @@
 #include "app_diag_ao.h"
 #include "dev_led.h"
 #include "hal_log.hpp"
-#include "pl_tick.h"
+#include "hal_tick.hpp"
 
 /* 断言记录（hal::Assert）；Q_onError 可能在内核临界区被调用，
    只允许纯内存操作 + 复位，禁止日志/阻塞 */
@@ -59,7 +59,7 @@ void app_qp_init(void)
     QP::QF::init();   /* 内部经 QK_INIT() 配置软件中断（优先级/使能） */
     ao::pool_init();  /* 三尺寸静态事件池，先于任何 Q_NEW */
 
-    (void)pl_tick_register_1ms_aux(qk_tick_cb); /* 主槽归 pl_sys 停振监测 */
+    (void)hal::Tick::register_1ms_aux(qk_tick_cb); /* 主槽归 pl_sys 停振监测 */
 
     /* 上次复位若由 QP 断言触发，打印现场（.noinit 保留；magic 校验） */
     if ((s_qp_assert_magic == k_qp_assert_magic) && (s_qp_assert_count != 0U)) {

@@ -67,3 +67,7 @@ private:
 };
 
 } // namespace hal
+
+/* C 边界：lwIP 适配层（pl_net_adapt.cpp）不能包含本头（err_code.h 与 lwIP
+   err_t 冲突，docs/11 附录 C C4），经此函数取毫秒时基。 */
+extern "C" std::uint32_t hal_tick_ms_c(void);

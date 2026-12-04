@@ -20,9 +20,9 @@
 #include "board_config.h"
 #include "board_pins.h"
 #include "initcall.h"
-#include "pl_gpio.h"
+#include "hal_gpio.hpp"
 #include "hal_log.hpp"
-#include "pl_tick.h"
+#include "hal_tick.hpp"
 #include "pl_uart.h"
 
 #define UT_FRAME_LEN            (32U)       /**< 回环帧字节数 */
@@ -71,7 +71,7 @@ static ut_ctx_t s_ut = {
 /** @brief USART8 DE 回调（ISR 上下文）：只写 GPIO，契约见 pl_uart.h ④。 */
 static void ut_dir_cb(bool tx)
 {
-    pl_gpio_write((pl_port_t)BOARD_USART8_DE_PORT, BOARD_USART8_DE_PIN, tx);
+    hal::gpio_detail::write(BOARD_USART8_DE_PORT, BOARD_USART8_DE_PIN, tx);
 }
 
 /** @brief RX 桥（ISR 上下文）：只投 SIG_UART_RX，数据在 TestAO RTC 内取。 */
@@ -142,8 +142,8 @@ static void ut_start_loop(pl_uart_id_t id, pl_uart_parity_t parity, bool half_du
     s_ut.h = pl_uart_get(id);
     s_ut.kind = UT_KIND_LOOP;
     s_ut.rx_pos = 0U;
-    s_ut.next_send_ms = pl_tick_ms() + UT_SEND_PERIOD_MS;
-    s_ut.stat_due_ms = pl_tick_ms() + UT_STAT_PERIOD_MS;
+    s_ut.next_send_ms = hal::Tick::ms() + UT_SEND_PERIOD_MS;
+    s_ut.stat_due_ms = hal::Tick::ms() + UT_STAT_PERIOD_MS;
     (void)pl_uart_rx_flush(s_ut.h);
     (void)pl_uart_set_rx_notify(s_ut.h, ut_rx_isr,
                                 reinterpret_cast<void *>(static_cast<uintptr_t>(id)));
@@ -187,7 +187,7 @@ static void ut_apply_mode(uint8_t mode)
         s_ut.id = PL_UART1;
         s_ut.h = pl_uart_get(PL_UART1);
         s_ut.kind = UT_KIND_AUTOBAUD;
-        s_ut.ab_next_ms = pl_tick_ms();
+        s_ut.ab_next_ms = hal::Tick::ms();
         s_ut.measuring = false;
         s_ut.usart1_dirty = true;
         (void)pl_uart_set_rx_notify(s_ut.h, ut_rx_isr,
@@ -199,9 +199,9 @@ static void ut_apply_mode(uint8_t mode)
         break;
     case APP_UART_TEST_MODE_HALF8:
         /* DE 脚先写低再切输出（契约 ①：输出前先建立电平）；dir_cb 必须在 setup 前注册 */
-        pl_gpio_write((pl_port_t)BOARD_USART8_DE_PORT, BOARD_USART8_DE_PIN, false);
-        (void)pl_gpio_config((pl_port_t)BOARD_USART8_DE_PORT, BOARD_USART8_DE_PIN,
-                             PL_GPIO_OUT_PP, PL_PULL_NONE);
+        hal::gpio_detail::write(BOARD_USART8_DE_PORT, BOARD_USART8_DE_PIN, false);
+        (void)hal::gpio_detail::config(BOARD_USART8_DE_PORT, BOARD_USART8_DE_PIN,
+                             hal::GpioMode::OutPP, hal::GpioPull::None);
         (void)pl_uart_set_dir_cb(pl_uart_get(PL_UART8), ut_dir_cb);
         ut_start_loop(PL_UART8, PL_UART_PARITY_NONE, true);
         break;
@@ -217,7 +217,7 @@ static void ut_apply_mode(uint8_t mode)
 /** @brief 回环测试：500ms 发一帧；收侧由 SIG_UART_RX 事件驱动比对。 */
 static void ut_loop_poll(void)
 {
-    uint32_t now = pl_tick_ms();
+    uint32_t now = hal::Tick::ms();
 
     if ((int32_t)(now - s_ut.next_send_ms) >= 0) {
         s_ut.next_send_ms = now + UT_SEND_PERIOD_MS;
@@ -270,7 +270,7 @@ void app_uart_test_on_rx(void)
 /** @brief 自适应波特率：EXTI 非阻塞测量，成功按新波特率回一条确认帧。 */
 static void ut_autobaud_poll(void)
 {
-    uint32_t now = pl_tick_ms();
+    uint32_t now = hal::Tick::ms();
     uint32_t baud = 0U;
     err_t err = ERR_OK;
 

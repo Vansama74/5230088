@@ -9,7 +9,7 @@
 #include <cstdint>
 
 #include "hal_log.hpp"
-#include "pl_tick.h"
+#include "hal_tick.hpp"
 
 namespace ao {
 namespace {
@@ -152,7 +152,7 @@ void record(ao_evt::AoId src, ao_evt::AoId dst, QP::QSignal sig)
     QF_CRIT_STAT
     QF_CRIT_ENTRY();
     TraceRec &r = s_trace[s_trace_head];
-    r.ms = pl_tick_ms();
+    r.ms = hal::Tick::ms();
     r.sig = static_cast<std::uint16_t>(sig);
     r.src = static_cast<std::uint8_t>(src);
     r.dst = static_cast<std::uint8_t>(dst);

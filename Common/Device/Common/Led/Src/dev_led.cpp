@@ -10,7 +10,7 @@
 #include "board_pins.h"
 #include "hal_gpio.hpp"
 #include "initcall.h"
-#include "pl_tick.h"
+#include "hal_tick.hpp"
 
 namespace dev {
 namespace {
@@ -79,7 +79,7 @@ void Led::set(LedMode mode)
     /* 契约②：即时生效；常亮立即置亮，其余先置灭，闪烁从灭相起计时 */
     hal::gpio_detail::write(port_, pin_, mode == LedMode::Solid);
     if (interval != 0U) {
-        next_toggle_ms_ = pl_tick_ms() + interval;
+        next_toggle_ms_ = hal::Tick::ms() + interval;
     }
 }
 
@@ -90,7 +90,7 @@ void Led::poll()
     if (interval == 0U) {
         return; /* 常亮/常灭：恒等操作 */
     }
-    if (static_cast<std::int32_t>(pl_tick_ms() - next_toggle_ms_) < 0) {
+    if (static_cast<std::int32_t>(hal::Tick::ms() - next_toggle_ms_) < 0) {
         return; /* 未到点 */
     }
 
@@ -105,7 +105,7 @@ void Led::breath_tick_1ms()
        最低亮度门槛：低于 3 级（30% 占空比）直接熄灭——低占空比短脉冲
        （1~2ms 亮）在视觉上有闪烁感（2026-12-04 板上实测）。
        %3000 由编译器优化为乘法-移位序列，无除法指令。 */
-    const std::uint32_t phase = pl_tick_ms() % 3000U;
+    const std::uint32_t phase = hal::Tick::ms() % 3000U;
     bool on = false;
 
     if (phase < 2000U) { /* 前 2s：渐亮/渐暗；后 1s：灭 */

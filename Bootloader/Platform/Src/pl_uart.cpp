@@ -20,7 +20,7 @@
 #include "pl_gpio.h"
 #include "pl_irq.h"
 #include "pl_sys.h"
-#include "pl_tick.h"
+#include "hal_tick.hpp"
 
 #if ((BOARD_UART_TX_RING & (BOARD_UART_TX_RING - 1U)) != 0U) || (BOARD_UART_TX_RING > 32768U)
 #error "BOARD_UART_TX_RING must be a power of two, <= 32768"
@@ -342,7 +342,7 @@ err_t pl_uart_write(pl_uart_handle_t h, const void *buf, uint32_t len)
 
 err_t pl_uart_write_wait(pl_uart_handle_t h, const void *buf, uint32_t len, uint32_t timeout_ms)
 {
-    uint32_t start = pl_tick_ms();
+    uint32_t start = hal::Tick::ms();
     err_t ret = ERR_BUSY;
 
     for (;;) {
@@ -350,7 +350,7 @@ err_t pl_uart_write_wait(pl_uart_handle_t h, const void *buf, uint32_t len, uint
         if (ret != ERR_BUSY) {
             return ret;
         }
-        if ((int32_t)(pl_tick_ms() - start) >= (int32_t)timeout_ms) {
+        if ((int32_t)(hal::Tick::ms() - start) >= (int32_t)timeout_ms) {
             return ERR_TIMEOUT;
         }
     }
@@ -376,14 +376,14 @@ uint32_t pl_uart_tx_free(pl_uart_handle_t h)
 err_t pl_uart_flush(pl_uart_handle_t h, uint32_t timeout_ms)
 {
     uart_ctx_t *ctx = ctx_from_handle(h);
-    uint32_t start = pl_tick_ms();
+    uint32_t start = hal::Tick::ms();
 
     if (ctx == NULL) {
         return ERR_PARAM;
     }
 
     while ((tx_count(ctx) != 0U) || ctx->tx_active) {
-        if ((int32_t)(pl_tick_ms() - start) >= (int32_t)timeout_ms) {
+        if ((int32_t)(hal::Tick::ms() - start) >= (int32_t)timeout_ms) {
             return ERR_TIMEOUT;
         }
     }

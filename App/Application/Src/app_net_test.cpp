@@ -7,7 +7,7 @@
  *   APP_NET_TEST_BENCH == 0  正常 10ms 计数测试（mode 由拨码或 MODE_OVERRIDE 决定）
  *   APP_NET_TEST_BENCH != 0  压测场景 1..5（忽略 mode，固定启动对应服务）
  * 注意：lwIP 的 err_t 与 Kernel err_code.h 的 err_t 不能同处一个编译单元，
- * 故本文件只用 pl_tick_ms()/pl_net_link_up() 的前置声明，不包含 pl_tick.h、pl_net.h。
+ * 故本文件只用 hal_tick_ms_c()/pl_net_link_up() 的前置声明，不包含 pl_tick.h、pl_net.h。
  * 详见 docs/02_HAL_BSP接口设计.md §6.4
  */
 
@@ -24,7 +24,7 @@
 
 /* 与 pl_tick.h / pl_net.h 原型一致（避免包含这两个头引入冲突的 err_t） */
 extern "C" {
-uint32_t pl_tick_ms(void);
+extern "C" std::uint32_t hal_tick_ms_c(void);
 bool pl_net_link_up(void);
 }
 
@@ -283,7 +283,7 @@ static bool net_test_start_udp(void)
 /** @brief 按 mode 重建测试：先停旧测试，再启动新测试（mode ≥2 保持空闲）。 */
 static void net_test_apply_mode(uint8_t mode)
 {
-    uint32_t now = pl_tick_ms();
+    uint32_t now = hal_tick_ms_c();
     bool ok = true;
 
     net_test_stop();
@@ -394,7 +394,7 @@ void app_net_test_poll(void)
         return;
     }
 
-    now = pl_tick_ms();
+    now = hal_tick_ms_c();
 
     /* 启动失败（内存/端口）按 5s 重试；成功启动后 retry_due_ms 恒为 0 */
     if ((s_net_test.kind == NET_TEST_KIND_IDLE) && (s_net_test.retry_due_ms != 0U)
@@ -612,7 +612,7 @@ static err_t net_bench_tcp_flood_accept(void *arg, struct tcp_pcb *newpcb, err_t
     tcp_recv(newpcb, net_bench_flood_recv);
     tcp_err(newpcb, net_bench_tcp_err);
     tcp_nagle_disable(newpcb);
-    net_bench_reset_stat(pl_tick_ms());
+    net_bench_reset_stat(hal_tick_ms_c());
 
     hal::Log::write(hal::Log::Level::Info, "nettest", "flood peer %u.%u.%u.%u:%u", (unsigned)ip4_addr1(ip_2_ip4(&newpcb->remote_ip)),
            (unsigned)ip4_addr2(ip_2_ip4(&newpcb->remote_ip)), (unsigned)ip4_addr3(ip_2_ip4(&newpcb->remote_ip)),
@@ -742,7 +742,7 @@ static err_t net_bench_tcp_echo_accept(void *arg, struct tcp_pcb *newpcb, err_t 
     tcp_recv(newpcb, net_bench_tcp_echo_recv);
     tcp_err(newpcb, net_bench_tcp_err);
     tcp_nagle_disable(newpcb);
-    net_bench_reset_stat(pl_tick_ms());
+    net_bench_reset_stat(hal_tick_ms_c());
 
     hal::Log::write(hal::Log::Level::Info, "nettest", "echo peer %u.%u.%u.%u:%u", (unsigned)ip4_addr1(ip_2_ip4(&newpcb->remote_ip)),
            (unsigned)ip4_addr2(ip_2_ip4(&newpcb->remote_ip)), (unsigned)ip4_addr3(ip_2_ip4(&newpcb->remote_ip)),
@@ -778,7 +778,7 @@ static err_t net_bench_tcp_storm_accept(void *arg, struct tcp_pcb *newpcb, err_t
         return ERR_MEM;
     }
 
-    now = pl_tick_ms();
+    now = hal_tick_ms_c();
     s_bench.accept_ok++;
     if (s_bench.last_accept_ms != 0U) {
         uint32_t gap = now - s_bench.last_accept_ms;
@@ -918,7 +918,7 @@ static bool net_bench_start_udp(bool echo)
 /** @brief 按场景启动服务；失败置 5s 重试。 */
 static void net_bench_start(void)
 {
-    uint32_t now = pl_tick_ms();
+    uint32_t now = hal_tick_ms_c();
     bool ok = true;
     uint8_t dip = dev::DipSwitch::instance().mode();
 
@@ -1054,7 +1054,7 @@ void app_net_test_poll(void)
         return;
     }
 
-    now = pl_tick_ms();
+    now = hal_tick_ms_c();
 
     /* 启动失败（端口/内存）：5s 后清干净重来 */
     if ((s_bench.tcp_listen == NULL) && (s_bench.udp == NULL) && (s_bench.retry_due_ms != 0U)

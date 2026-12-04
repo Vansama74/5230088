@@ -236,6 +236,12 @@ void Tick::on_tick_isr()
 
 } // namespace hal
 
+/* C 边界：见 hal_tick.hpp（lwIP 适配层专用） */
+extern "C" std::uint32_t hal_tick_ms_c(void)
+{
+    return hal::Tick::ms();
+}
+
 static void hal_tick_initcall(void)
 {
     hal::Tick::init();

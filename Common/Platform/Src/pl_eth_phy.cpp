@@ -13,7 +13,7 @@
 
 #include "ch32v4x7.h"
 #include "hal_log.hpp"
-#include "pl_tick.h"
+#include "hal_tick.hpp"
 
 /* MACMIIAR：SMI 管理接口 */
 #define ETH_MACMIIAR_MB            (0x00000001U)   /* MII busy */
@@ -113,7 +113,7 @@ static bool phy_write(uint16_t reg, uint16_t value)
    （理由见 LINK_POLL_PERIOD_MS 注释）。 */
 bool pl_eth_phy_poll_due(void)
 {
-    uint32_t now = pl_tick_ms();
+    uint32_t now = hal::Tick::ms();
 
     if ((int32_t)(now - s_last_link_poll_ms) < (int32_t)LINK_POLL_PERIOD_MS) {
         return false;
@@ -178,7 +178,7 @@ void pl_eth_phy_init_begin(void)
 
 int pl_eth_phy_init_step(void)
 {
-    const std::uint32_t now = pl_tick_ms();
+    const std::uint32_t now = hal::Tick::ms();
 
     switch (s_pi_state) {
         case PhyInitState::Idle:
@@ -257,7 +257,7 @@ err_t pl_eth_phy_init(void)
 
     pl_eth_phy_init_begin();
     while ((step = pl_eth_phy_init_step()) == 0) {
-        pl_delay_ms(1U);
+        hal::Tick::delay_ms(1U);
     }
     if (step < 0) {
         return ERR_IO;
@@ -272,7 +272,7 @@ err_t pl_eth_phy_init(void)
             hal::Log::write(hal::Log::Level::Info, "eth", "an complete bsr %04x", bsr);
             break;
         }
-        pl_delay_ms(LINK_POLL_PERIOD_MS);
+        hal::Tick::delay_ms(LINK_POLL_PERIOD_MS);
     }
     if (waited >= PHY_AN_WAIT_MS) {
         hal::Log::write(hal::Log::Level::Warn, "eth", "an pending bsr %04x (no link?)", bsr);

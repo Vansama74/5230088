@@ -17,7 +17,7 @@
 #include "hal_log.hpp"
 #include "pl_net.h"
 #include "pl_sys.h"
-#include "pl_tick.h"
+#include "hal_tick.hpp"
 
 #define LINK_POLL_PERIOD_MS (1000U)
 
@@ -172,7 +172,7 @@ err_t dev_eth_restart(void)
     }
 
     while ((err = dev_eth_restart_step()) == ERR_BUSY) {
-        pl_delay_ms(1U);
+        hal::Tick::delay_ms(1U);
     }
 
     return err;
@@ -187,10 +187,10 @@ void dev_eth_poll_link(void)
 {
     static uint32_t last = 0U;
 
-    if ((uint32_t)(pl_tick_ms() - last) < LINK_POLL_PERIOD_MS) {
+    if ((uint32_t)(hal::Tick::ms() - last) < LINK_POLL_PERIOD_MS) {
         return;
     }
-    last = pl_tick_ms();
+    last = hal::Tick::ms();
 
     pl_eth_poll_link();
 }

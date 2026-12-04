@@ -5,7 +5,7 @@
  * 启动编排（QK 化，docs/09 §3.7）：
  *   main()           hw 段 initcall → QP/QK 初始化（QF::init + 事件池 + TIM6
  *                    tick）→ 横幅/自检 → dev_eth_start（QK 尚未运行，
- *                    pl_delay_ms 走 TIM6 忙等，PHY 自协商 ≤3s）→ sw 段
+ *                    hal::Tick::delay_ms 走 TIM6 忙等，PHY 自协商 ≤3s）→ sw 段
  *                    initcall（AO 启动，含 IWDG）→ QF::run()（QK 调度器，
  *                    永不返回）。
  *
@@ -24,12 +24,12 @@
 #include "fw_version.h"
 #include "initcall.h"
 #include "hal_crc.hpp"
-#include "pl_gpio.h"
+#include "hal_gpio.hpp"
 #include "hal_iwdg.hpp"
 #include "hal_log.hpp"
 #include "pl_net.h"
 #include "pl_sys.h"
-#include "pl_tick.h"
+#include "hal_tick.hpp"
 
 /* CRC 自检：Kernel 固定向量由 crc_utils_selftest() 完成；这里只补 Platform
    硬件 CRC（hal::Crc::compute）的字节流口径验证（docs/02 §2.2、§10.2） */
@@ -88,12 +88,12 @@ int main(void)
     pl_sys_init();
     /* 时基先于一切延时依赖初始化：hw initcall 里有 ETH 等模块在 hal_tick
        之前调用 pl_delay_ms（2026-12-04 板上实证死等点）。 */
-    pl_tick_init();
+    hal::Tick::init();
     /* 首启喂狗：Boot 跳转前 IWDG 已在运行（Boot/Recovery 启动的，无法停止），
        App 启动链 dev_eth_start 可阻塞 3s，若不在早期喂狗，慢安装（>20s）后
        首启会被 5s 超时咬死 → 未确认计数累积（2026-12-04 板上实证）。 */
     hal::Iwdg::feed();
-    pl_gpio_init();
+    hal::gpio_detail::init_ports();
     initcall_run(__hw_initcall_start, __hw_initcall_end); /* 含 dev_led_init（两灯 GPIO） */
     app_qp_init();                                       /* QP/QK 内核与事件框架就绪 */
     hal::Iwdg::feed();
@@ -115,7 +115,7 @@ int main(void)
     }
 
     /* 网口 bring-up：MAC 由 dev_eth_init 派生，此处启动收发与 netif。
-       QK 调度器尚未运行，pl_delay_ms 走 TIM6 忙等（≤3s）；
+       QK 调度器尚未运行，hal::Tick::delay_ms 走 TIM6 忙等（≤3s）；
        IWDG 可能已由 Boot/Recovery 启动（无法停止），进入 3s 等待前先喂满窗口。 */
     if (dev_eth_get_mac(mac) == ERR_OK)
     {

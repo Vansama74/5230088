@@ -28,8 +28,8 @@ extern "C"
     int32_t pl_eth_receive(void *buf, uint16_t *len);
     int32_t pl_eth_transmit(const void *buf, uint16_t len);
     uint32_t pl_eth_rx_pending(void);
-    uint32_t pl_tick_ms(void);
     uint32_t sys_now(void);
+    uint32_t hal_tick_ms_c(void);
 }
 
 /* 收包直接写 pbuf 池缓冲：池缓冲必须容得下一整帧，否则 pbuf_alloc 会返回链式 pbuf，
@@ -50,7 +50,7 @@ static bool s_link_up = false;
 /** @brief LwIP 时基：毫秒。 */
 extern "C" uint32_t sys_now(void)
 {
-    return pl_tick_ms();
+    return hal_tick_ms_c();
 }
 
 /**

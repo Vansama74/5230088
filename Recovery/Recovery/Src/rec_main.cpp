@@ -26,7 +26,7 @@
 #include "hal_iwdg.hpp"
 #include "hal_log.hpp"
 #include "pl_sys.h"
-#include "pl_tick.h"
+#include "hal_tick.hpp"
 #include "svc_net.hpp"
 
 using namespace rec;
@@ -74,7 +74,7 @@ void apply_params()
 int main(void)
 {
     pl_sys_init();
-    pl_tick_init(); /* 时基先于 initcall 内任何延时依赖（2026-12-04 实证） */
+    hal::Tick::init(); /* 时基先于 initcall 内任何延时依赖（2026-12-04 实证） */
     pl_gpio_init();
     initcall_run(__hw_initcall_start, __hw_initcall_end);
 
@@ -113,9 +113,9 @@ int main(void)
     const bool wait_for_04 = (meta.update_sta == BOOT_STATE_RECOVERY_REQ) ||
                              (meta.update_sta == BOOT_STATE_DOWNLOADING);
     const bool app_valid = (meta.app_size != 0U) && (meta.app_size <= APP_SIZE);
-    std::uint32_t deadline_ms = pl_tick_ms() + k_wait_04_ms;
+    std::uint32_t deadline_ms = hal::Tick::ms() + k_wait_04_ms;
 
-    std::uint32_t led_next_ms = pl_tick_ms() + k_led_toggle_ms;
+    std::uint32_t led_next_ms = hal::Tick::ms() + k_led_toggle_ms;
     std::uint32_t run_last_ms = 0U;
     std::uint32_t run_rx_seen = 0U;
     bool run_blink = false;
@@ -127,7 +127,7 @@ int main(void)
         hal::Iwdg::feed();
 
         /* STAT：500ms 周期（一秒两闪） */
-        if ((int32_t)(pl_tick_ms() - led_next_ms) >= 0) {
+        if ((int32_t)(hal::Tick::ms() - led_next_ms) >= 0) {
             led_next_ms += k_led_toggle_ms;
             pl_gpio_toggle((pl_port_t)BOARD_LED_STAT_PORT, (uint8_t)BOARD_LED_STAT_PIN);
         }
@@ -135,7 +135,7 @@ int main(void)
         /* RUN：常亮；每收到一个有效 0x05 数据帧翻转一次（与数据同步）；
            数据停止 500ms 后回常亮 */
         {
-            const std::uint32_t now = pl_tick_ms();
+            const std::uint32_t now = hal::Tick::ms();
             const std::uint32_t rx = rec_iap_rx_frames();
 
             if (rx != run_rx_seen) {
@@ -153,7 +153,7 @@ int main(void)
         }
 
         /* 等待 0x04：会话建立后不再计时；超时落 FAILED 并按 App 有效性复位 */
-        if (!rec_iap_downloading() && ((int32_t)(pl_tick_ms() - deadline_ms) >= 0)) {
+        if (!rec_iap_downloading() && ((int32_t)(hal::Tick::ms() - deadline_ms) >= 0)) {
             if (wait_for_04) {
                 meta.update_sta = BOOT_STATE_FAILED;
                 meta.last_error = k_err_timeout;
@@ -165,9 +165,9 @@ int main(void)
                 hal::Log::write(hal::Log::Level::Info, "rec", "idle 60s, back to app");
                 pl_sys_reset();
             }
-            deadline_ms = pl_tick_ms() + k_wait_04_ms; /* 留在 Recovery：重新计时 */
+            deadline_ms = hal::Tick::ms() + k_wait_04_ms; /* 留在 Recovery：重新计时 */
         }
 
-        pl_delay_ms(k_loop_ms);
+        hal::Tick::delay_ms(k_loop_ms);
     }
 }

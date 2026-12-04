@@ -14,7 +14,7 @@
 #include "iap_session.hpp"
 #include "hal_log.hpp"
 #include "pl_rtc_bkp.h"
-#include "pl_tick.h"
+#include "hal_tick.hpp"
 #include "svc_net.hpp"
 
 namespace app {
@@ -37,7 +37,7 @@ public:
 
     std::uint32_t now_ms() override
     {
-        return pl_tick_ms();
+        return hal::Tick::ms();
     }
 
     static std::uint8_t s_src[4];

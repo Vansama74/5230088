@@ -22,7 +22,7 @@
 #include "pl_gpio.h"
 #include "pl_irq.h"
 #include "hal_log.hpp"
-#include "pl_tick.h"
+#include "hal_tick.hpp"
 
 /* MACCR：MAC 配置 */
 #define ETH_MACCR_RE               (0x00000004U)   /* 接收使能 */
@@ -221,7 +221,7 @@ static void eth_clocks_begin(void)
    返回 1=完成，0=进行中，-1=超时。 */
 static int eth_clocks_step(void)
 {
-    const uint32_t now = pl_tick_ms();
+    const uint32_t now = hal::Tick::ms();
 
     switch (s_clk_state) {
         case EthClockState::Idle:
@@ -304,7 +304,7 @@ static err_t eth_clocks_on(void)
 
     eth_clocks_begin();
     while ((step = eth_clocks_step()) == 0) {
-        pl_delay_ms(1U);
+        hal::Tick::delay_ms(1U);
     }
 
     return (step > 0) ? ERR_OK : ERR_IO;
@@ -468,10 +468,10 @@ err_t pl_eth_start(void)
 
     /* 等待链路建立：3s 超时返回 ERR_TIMEOUT，MAC 保持运行供插线恢复。
        按 5Hz 节流读 BSR（高频读会阻断 AN 推进）。 */
-    t0 = pl_tick_ms();
-    while ((int32_t)(pl_tick_ms() - t0) < (int32_t)LINK_START_TIMEOUT_MS) {
+    t0 = hal::Tick::ms();
+    while ((int32_t)(hal::Tick::ms() - t0) < (int32_t)LINK_START_TIMEOUT_MS) {
         if (!pl_eth_phy_poll_due()) {
-            pl_delay_ms(10U);
+            hal::Tick::delay_ms(10U);
             continue;
         }
         link = pl_eth_phy_read_link();
@@ -479,7 +479,7 @@ err_t pl_eth_start(void)
             pl_eth_state_set_link(link);
             return ERR_OK;
         }
-        pl_delay_ms(10U);
+        hal::Tick::delay_ms(10U);
     }
 
     pl_eth_state_set_link(PL_ETH_LINK_DOWN);
@@ -617,7 +617,7 @@ err_t pl_eth_restart(void)
     }
 
     while ((err = pl_eth_restart_step()) == ERR_BUSY) {
-        pl_delay_ms(1U);
+        hal::Tick::delay_ms(1U);
     }
 
     if (err != ERR_OK) {
@@ -809,7 +809,7 @@ pl_eth_health_t pl_eth_health_poll(void)
         return PL_ETH_HEALTH_DMA_FATAL;
     }
 
-    now = pl_tick_ms();
+    now = hal::Tick::ms();
     link_up = (s_link != PL_ETH_LINK_DOWN);
 
     if ((ETH->DMASR & (ETH_DMASR_FBES | ETH_DMASR_EBS | ETH_DMASR_RPSS | ETH_DMASR_TPSS)) != 0U) {
