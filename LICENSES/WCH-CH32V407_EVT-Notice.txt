@@ -1,0 +1,18 @@
+CH32V407 外设访问层头文件（WCH 官方 EVT 子集）
+=============================================
+
+Copyright (c) 2021 Nanjing Qinheng Microelectronics Co., Ltd.
+
+原始文件头声明（逐字保留）：
+
+    "Attention: This software (modified or not) and binary are used for
+    microcontroller manufactured by Nanjing Qinheng Microelectronics."
+
+即：本头文件（无论是否修改）仅可用于南京沁恒微电子制造的微控制器。
+
+适用目录：
+  App/ThirdParty/CH32V407_EVT/（ch32v4x7.h、ch32v4x7_rcc.h、core_riscv.h、
+  system_ch32v4x7.h 等；本目录为 EVT 官方发布物的裁剪子集，未修改原文件）
+
+说明：完整的 WCH CH32V407 EVT 发布包（含全部例程与文档 PDF）未随本仓库分发，
+可从沁恒官网 https://www.wch.cn 下载。
