@@ -11,9 +11,9 @@
 #include "dev_bootmeta.hpp"
 #include "dev_param.hpp"
 #include "flash_map.h"
-#include "pl_flash.h"
-#include "pl_iwdg.h"
-#include "pl_log.h"
+#include "hal_flash.hpp"
+#include "hal_iwdg.hpp"
+#include "hal_log.hpp"
 #include "pl_rtc_bkp.h"
 #include "pl_sys.h"
 
@@ -295,7 +295,7 @@ void Session::h_set_ip(const Frame &req)
             reply(IAP_CMD_ACK_BASE + IAP_CMD_SET_IP, &k_ip_flash, 1U);
             return;
         }
-        pl_log(PL_LOG_INFO, "iap", "set ip %u.%u.%u.%u port %u", ip[0], ip[1], ip[2], ip[3],
+        hal::Log::write(hal::Log::Level::Info, "iap", "set ip %u.%u.%u.%u port %u", ip[0], ip[1], ip[2], ip[3],
                (unsigned)port_w);
     }
 
@@ -397,11 +397,11 @@ void Session::h_prepare(const Frame &req)
     /* 擦 Staging：ceil(image_size/4KB) 扇区；逐扇区喂狗（docs/06 §4.5） */
     const std::uint32_t sectors = (image_size + (PL_FLASH_SECTOR_SIZE - 1U)) / PL_FLASH_SECTOR_SIZE;
     for (std::uint32_t i = 0U; i < sectors; i++) {
-        if (pl_flash_erase(STAGING_BASE + i * PL_FLASH_SECTOR_SIZE, PL_FLASH_SECTOR_SIZE) != ERR_OK) {
+        if (hal::Flash::erase(STAGING_BASE + i * PL_FLASH_SECTOR_SIZE, PL_FLASH_SECTOR_SIZE) != ERR_OK) {
             reply(IAP_CMD_ACK_BASE + IAP_CMD_PREPARE, &k_e_erase, 1U); /* E_ERASE（0E 定义 0/1） */
             return;
         }
-        pl_iwdg_feed();
+        hal::Iwdg::feed();
     }
 
     /* 落盘 DOWNLOADING + stg_*（先写记录再动作的逆序：擦完即写，掉电由状态恢复）。
@@ -438,7 +438,7 @@ void Session::h_prepare(const Frame &req)
     last_activity_ms_ = session_start_ms_;
     last_frame_ms_ = 0U;
 
-    pl_log(PL_LOG_INFO, "iap", "prepare %lu bytes %u frames crc %08lx",
+    hal::Log::write(hal::Log::Level::Info, "iap", "prepare %lu bytes %u frames crc %08lx",
            (unsigned long)image_size, (unsigned)max_frames_, (unsigned long)stg_crc_decl_);
     reply(IAP_CMD_ACK_BASE + IAP_CMD_PREPARE, &k_e_ok, 1U);
 }
@@ -478,14 +478,14 @@ void Session::h_transfer(const Frame &req)
         return;
     }
 
-    const err_t err = pl_flash_write(STAGING_BASE + bit * k_slot_bytes, req.data, len * 4U);
+    const err_t err = hal::Flash::write(STAGING_BASE + bit * k_slot_bytes, req.data, len * 4U);
     if (err != ERR_OK) {
-        pl_log(PL_LOG_ERR, "iap", "flash write seq %lu failed %d", (unsigned long)seq, (int)err);
+        hal::Log::write(hal::Log::Level::Err, "iap", "flash write seq %lu failed %d", (unsigned long)seq, (int)err);
         abort_session(0x0009U); /* E_FLASH（docs/06 §9.1，具体码只落 last_error） */
         reply(IAP_CMD_ACK_BASE + IAP_CMD_TRANSFER, &k_sentinel, 1U);
         return;
     }
-    pl_iwdg_feed();
+    hal::Iwdg::feed();
 
     bitmap_[bit / 8U] |= (std::uint8_t)(1U << (bit % 8U));
     last_frame_ms_ = transport_->now_ms();
@@ -516,24 +516,24 @@ void Session::eval_completion()
         }
         resend_rounds_++;
         if (resend_rounds_ > k_max_rounds) {
-            pl_log(PL_LOG_ERR, "iap", "resend rounds exceeded");
+            hal::Log::write(hal::Log::Level::Err, "iap", "resend rounds exceeded");
             abort_session(k_err_timeout);
             reply(IAP_CMD_ACK_BASE + IAP_CMD_TRANSFER, &k_sentinel, 1U);
             return;
         }
-        pl_log(PL_LOG_WARN, "iap", "missing %u frames round %u", (unsigned)n,
+        hal::Log::write(hal::Log::Level::Warn, "iap", "missing %u frames round %u", (unsigned)n,
                (unsigned)resend_rounds_);
         reply(IAP_CMD_ACK_BASE + IAP_CMD_TRANSFER, missing, n);
         return;
     }
 
     /* 整片 CRC 复算（docs/06 §6.4） */
-    pl_iwdg_feed();
+    hal::Iwdg::feed();
     const std::uint32_t crc = crc32_words_be(reinterpret_cast<const std::uint32_t *>(STAGING_BASE),
                                              stg_size_ / 4U);
 
     if (has_declared_crc_ && (crc != stg_crc_decl_)) {
-        pl_log(PL_LOG_ERR, "iap", "crc mismatch got %08lx want %08lx", (unsigned long)crc,
+        hal::Log::write(hal::Log::Level::Err, "iap", "crc mismatch got %08lx want %08lx", (unsigned long)crc,
                (unsigned long)stg_crc_decl_);
         abort_session(k_e_crc_decl);
         reply(IAP_CMD_ACK_BASE + IAP_CMD_TRANSFER, &k_sentinel, 1U);
@@ -548,13 +548,13 @@ void Session::eval_completion()
     std::memcpy(m.stg_version, stg_version_, sizeof(m.stg_version));
     m.last_error = 0U;
     if (dev::BootMeta::instance().write(m) != ERR_OK) {
-        pl_log(PL_LOG_ERR, "iap", "meta STAGED write failed");
+        hal::Log::write(hal::Log::Level::Err, "iap", "meta STAGED write failed");
         abort_session(0x0009U); /* E_FLASH */
         reply(IAP_CMD_ACK_BASE + IAP_CMD_TRANSFER, &k_sentinel, 1U);
         return;
     }
 
-    pl_log(PL_LOG_INFO, "iap", "staged %lu bytes crc %08lx", (unsigned long)stg_size_,
+    hal::Log::write(hal::Log::Level::Info, "iap", "staged %lu bytes crc %08lx", (unsigned long)stg_size_,
            (unsigned long)crc);
     owner_active_ = false;
     completion_armed_ = false;
@@ -595,7 +595,7 @@ void Session::h_enter_recovery(const Frame & /*req*/)
     reply(IAP_CMD_ACK_BASE + IAP_CMD_ENTER_RECOVERY, nullptr, 0U);
     reset_pending_ = true;
     reset_due_ms_ = transport_->now_ms() + k_reset_delay_ms;
-    pl_log(PL_LOG_INFO, "iap", "enter recovery, reset in %lu ms", (unsigned long)k_reset_delay_ms);
+    hal::Log::write(hal::Log::Level::Info, "iap", "enter recovery, reset in %lu ms", (unsigned long)k_reset_delay_ms);
 }
 
 void Session::h_reboot(const Frame & /*req*/)
@@ -621,11 +621,11 @@ void Session::poll()
 
     if (owner_active_) {
         if ((std::int32_t)(now - last_activity_ms_) >= (std::int32_t)k_idle_timeout_ms) {
-            pl_log(PL_LOG_WARN, "iap", "session idle timeout");
+            hal::Log::write(hal::Log::Level::Warn, "iap", "session idle timeout");
             abort_session(k_err_timeout);
         }
         else if ((std::int32_t)(now - session_start_ms_) >= (std::int32_t)k_total_timeout_ms) {
-            pl_log(PL_LOG_ERR, "iap", "session total timeout");
+            hal::Log::write(hal::Log::Level::Err, "iap", "session total timeout");
             abort_session(k_err_timeout);
         }
     }

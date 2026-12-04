@@ -12,7 +12,7 @@
 
 #include "iap_session.hpp"
 #include "iap_proto.h"
-#include "pl_log.h"
+#include "hal_log.hpp"
 #include "pl_net.h"
 #include "pl_tick.h"
 #include "svc_net.hpp"
@@ -63,7 +63,7 @@ void on_udp(void *ctx, const std::uint8_t src_ip[4], std::uint16_t src_port,
 void apply_ip(const std::uint8_t ip[4], const std::uint8_t mask[4], const std::uint8_t gw[4])
 {
     if (pl_net_set_ip(ip, mask, gw) != ERR_OK) {
-        pl_log(PL_LOG_ERR, "iap", "apply ip failed");
+        hal::Log::write(hal::Log::Level::Err, "iap", "apply ip failed");
     }
 }
 
@@ -75,10 +75,10 @@ void rec_iap_init()
     s_session.set_apply_ip(apply_ip);
 
     if (!svc::Net::instance().udp_listen(IAP_UDP_PORT, on_udp, nullptr)) {
-        pl_log(PL_LOG_ERR, "iap", "udp listen %u failed", (unsigned)IAP_UDP_PORT);
+        hal::Log::write(hal::Log::Level::Err, "iap", "udp listen %u failed", (unsigned)IAP_UDP_PORT);
     }
     else {
-        pl_log(PL_LOG_INFO, "iap", "udp %u listening", (unsigned)IAP_UDP_PORT);
+        hal::Log::write(hal::Log::Level::Info, "iap", "udp %u listening", (unsigned)IAP_UDP_PORT);
     }
 }
 

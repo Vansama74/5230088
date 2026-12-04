@@ -23,16 +23,16 @@
 #include "dev_eth.h"
 #include "fw_version.h"
 #include "initcall.h"
-#include "pl_crc.h"
+#include "hal_crc.hpp"
 #include "pl_gpio.h"
-#include "pl_iwdg.h"
-#include "pl_log.h"
+#include "hal_iwdg.hpp"
+#include "hal_log.hpp"
 #include "pl_net.h"
 #include "pl_sys.h"
 #include "pl_tick.h"
 
 /* CRC 自检：Kernel 固定向量由 crc_utils_selftest() 完成；这里只补 Platform
-   硬件 CRC（pl_crc32）的字节流口径验证（docs/02 §2.2、§10.2） */
+   硬件 CRC（hal::Crc::compute）的字节流口径验证（docs/02 §2.2、§10.2） */
 #define CRC_VECTOR_DIGITS (0x0376E6E7U) /**< "123456789"，字节流口径 */
 #define CRC_VECTOR_EMPTY  (0xFFFFFFFFU) /**< 空输入返回初值 */
 
@@ -44,11 +44,11 @@ static bool app_crc_selftest(void)
     {
         return false;
     }
-    if (pl_crc32(s_digits, 9U) != CRC_VECTOR_DIGITS)
+    if (hal::Crc::compute(s_digits, 9U) != CRC_VECTOR_DIGITS)
     {
         return false;
     }
-    if (pl_crc32(NULL, 0U) != CRC_VECTOR_EMPTY)
+    if (hal::Crc::compute(NULL, 0U) != CRC_VECTOR_EMPTY)
     {
         return false;
     }
@@ -92,26 +92,26 @@ int main(void)
     /* 首启喂狗：Boot 跳转前 IWDG 已在运行（Boot/Recovery 启动的，无法停止），
        App 启动链 dev_eth_start 可阻塞 3s，若不在早期喂狗，慢安装（>20s）后
        首启会被 5s 超时咬死 → 未确认计数累积（2026-12-04 板上实证）。 */
-    pl_iwdg_feed();
+    hal::Iwdg::feed();
     pl_gpio_init();
     initcall_run(__hw_initcall_start, __hw_initcall_end); /* 含 dev_led_init（两灯 GPIO） */
     app_qp_init();                                       /* QP/QK 内核与事件框架就绪 */
-    pl_iwdg_feed();
+    hal::Iwdg::feed();
 
-    pl_log(PL_LOG_INFO, "app", "%s %s v%s", PRODUCT_CODE, BUILD_TARGET_NAME, FW_VERSION);
-    pl_log(PL_LOG_INFO, "clk", "sysclk %lu Hz pclk %lu css %s", (unsigned long)pl_sys_clk_hz(),
+    hal::Log::write(hal::Log::Level::Info, "app", "%s %s v%s", PRODUCT_CODE, BUILD_TARGET_NAME, FW_VERSION);
+    hal::Log::write(hal::Log::Level::Info, "clk", "sysclk %lu Hz pclk %lu css %s", (unsigned long)pl_sys_clk_hz(),
            (unsigned long)pl_sys_pclk_hz(0U), pl_sys_css_enabled() ? "on" : "off");
     if (g_fault_rec[0] == 0xDEADF00DU)
     {
         /* 上次运行 trap 现场（.noinit 跨复位保留）：定位早期崩溃用 */
-        pl_log(PL_LOG_ERR, "fault", "prev trap mepc=%08lx mcause=%lu mtval=%08lx n=%lu",
+        hal::Log::write(hal::Log::Level::Err, "fault", "prev trap mepc=%08lx mcause=%lu mtval=%08lx n=%lu",
                (unsigned long)g_fault_rec[1], (unsigned long)g_fault_rec[2],
                (unsigned long)g_fault_rec[3], (unsigned long)g_fault_rec[4]);
         g_fault_rec[0] = 0U;
     }
     if (!app_crc_selftest())
     {
-        pl_log(PL_LOG_ERR, "crc", "selftest failed");
+        hal::Log::write(hal::Log::Level::Err, "crc", "selftest failed");
     }
 
     /* 网口 bring-up：MAC 由 dev_eth_init 派生，此处启动收发与 netif。
@@ -119,20 +119,20 @@ int main(void)
        IWDG 可能已由 Boot/Recovery 启动（无法停止），进入 3s 等待前先喂满窗口。 */
     if (dev_eth_get_mac(mac) == ERR_OK)
     {
-        pl_log(PL_LOG_INFO, "eth", "mac %02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+        hal::Log::write(hal::Log::Level::Info, "eth", "mac %02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
     }
 
-    pl_iwdg_feed();
+    hal::Iwdg::feed();
     err = dev_eth_start();
     if (err != ERR_OK)
     {
         /* 启动 bring-up 失败（ERR_TIMEOUT：3s 未插线）：网口重建由 NetAO
            的 1s 链路轮询按 5s 间隔自动重试 */
-        pl_log(PL_LOG_ERR, "eth", "bring-up failed %d", (int)err);
+        hal::Log::write(hal::Log::Level::Err, "eth", "bring-up failed %d", (int)err);
     }
     else if (pl_net_get_ip(ip, mask, gw) == ERR_OK)
     {
-        pl_log(PL_LOG_INFO, "net", "ip %u.%u.%u.%u mask %u.%u.%u.%u gw %u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3],
+        hal::Log::write(hal::Log::Level::Info, "net", "ip %u.%u.%u.%u mask %u.%u.%u.%u gw %u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3],
                mask[0], mask[1], mask[2], mask[3], gw[0], gw[1], gw[2], gw[3]);
     }
 

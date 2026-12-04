@@ -21,7 +21,7 @@
 #include "board_pins.h"
 #include "initcall.h"
 #include "pl_gpio.h"
-#include "pl_log.h"
+#include "hal_log.hpp"
 #include "pl_tick.h"
 #include "pl_uart.h"
 
@@ -134,7 +134,7 @@ static void ut_start_loop(pl_uart_id_t id, pl_uart_parity_t parity, bool half_du
 
     err = pl_uart_setup(id, &cfg);
     if (err != ERR_OK) {
-        pl_log(PL_LOG_ERR, "uart", "setup u%d failed %d", (int)id, (int)err);
+        hal::Log::write(hal::Log::Level::Err, "uart", "setup u%d failed %d", (int)id, (int)err);
         return;
     }
 
@@ -147,7 +147,7 @@ static void ut_start_loop(pl_uart_id_t id, pl_uart_parity_t parity, bool half_du
     (void)pl_uart_rx_flush(s_ut.h);
     (void)pl_uart_set_rx_notify(s_ut.h, ut_rx_isr,
                                 reinterpret_cast<void *>(static_cast<uintptr_t>(id)));
-    pl_log(PL_LOG_INFO, "uart", "loop u%d start %lu bps par=%d hd=%d",
+    hal::Log::write(hal::Log::Level::Info, "uart", "loop u%d start %lu bps par=%d hd=%d",
            (int)id, (unsigned long)cfg.baud, (int)parity, (int)half_duplex);
 }
 
@@ -192,7 +192,7 @@ static void ut_apply_mode(uint8_t mode)
         s_ut.usart1_dirty = true;
         (void)pl_uart_set_rx_notify(s_ut.h, ut_rx_isr,
                                     reinterpret_cast<void *>(static_cast<uintptr_t>(PL_UART1)));
-        pl_log(PL_LOG_INFO, "uart", "autobaud u1 listen (host: send 0x55 burst)");
+        hal::Log::write(hal::Log::Level::Info, "uart", "autobaud u1 listen (host: send 0x55 burst)");
         break;
     case APP_UART_TEST_MODE_LOOP3:
         ut_start_loop(PL_UART3, PL_UART_PARITY_NONE, false);
@@ -233,7 +233,7 @@ static void ut_loop_poll(void)
 
     if ((int32_t)(now - s_ut.stat_due_ms) >= 0) {
         s_ut.stat_due_ms = now + UT_STAT_PERIOD_MS;
-        pl_log(PL_LOG_INFO, "uart", "loop u%d tx %lu ok %lu bad %lu fail %lu over %lu",
+        hal::Log::write(hal::Log::Level::Info, "uart", "loop u%d tx %lu ok %lu bad %lu fail %lu over %lu",
                (int)s_ut.id, (unsigned long)s_ut.tx_ok, (unsigned long)s_ut.rx_ok,
                (unsigned long)s_ut.rx_bad, (unsigned long)s_ut.tx_fail,
                (unsigned long)pl_uart_overruns(s_ut.h));
@@ -285,7 +285,7 @@ static void ut_autobaud_poll(void)
         else if (err != ERR_BUSY) {
             s_ut.ab_waits++;
             if ((s_ut.ab_waits <= 3U) || ((s_ut.ab_waits % 20U) == 0U)) {
-                pl_log(PL_LOG_WARN, "uart", "autobaud begin err %d (#%lu)", (int)err,
+                hal::Log::write(hal::Log::Level::Warn, "uart", "autobaud begin err %d (#%lu)", (int)err,
                        (unsigned long)s_ut.ab_waits);
             }
             s_ut.ab_next_ms = now + UT_AUTOBAUD_RETRY_MS;
@@ -307,7 +307,7 @@ static void ut_autobaud_poll(void)
         if ((len > 0) && ((size_t)len < sizeof(line))) {
             (void)pl_uart_write(s_ut.h, line, (uint32_t)len);
         }
-        pl_log(PL_LOG_INFO, "uart", "autobaud ok %lu bps, replied", (unsigned long)baud);
+        hal::Log::write(hal::Log::Level::Info, "uart", "autobaud ok %lu bps, replied", (unsigned long)baud);
         s_ut.ab_waits = 0U;
         s_ut.ab_next_ms = now + UT_AUTOBAUD_PERIOD_MS;
     }
@@ -316,7 +316,7 @@ static void ut_autobaud_poll(void)
            ERR_TIMEOUT 是空闲窗口的正常结果，不记录。 */
         s_ut.ab_waits++;
         if ((s_ut.ab_waits <= 3U) || ((s_ut.ab_waits % 20U) == 0U)) {
-            pl_log(PL_LOG_WARN, "uart", "autobaud err %d (#%lu)", (int)err,
+            hal::Log::write(hal::Log::Level::Warn, "uart", "autobaud err %d (#%lu)", (int)err,
                    (unsigned long)s_ut.ab_waits);
         }
         s_ut.ab_next_ms = now + UT_AUTOBAUD_RETRY_MS;
@@ -338,7 +338,7 @@ void app_uart_test_set_mode(uint8_t mode)
 
     s_ut.started = true;
     if (mode != s_ut.mode) {
-        pl_log(PL_LOG_INFO, "uart", "set mode %u", (unsigned)mode);
+        hal::Log::write(hal::Log::Level::Info, "uart", "set mode %u", (unsigned)mode);
         s_ut.mode = mode;
         ut_apply_mode(mode);
     }
@@ -369,11 +369,11 @@ void app_uart_test_init(void)
 {
 #if PL_LOG_SINK != 1
     /* UART 口径下测试帧与日志会互扰（共用 USART1），拒绝启动 */
-    pl_log(PL_LOG_WARN, "uart", "test disabled: needs RTT sink (PL_LOG_SINK=1)");
+    hal::Log::write(hal::Log::Level::Warn, "uart", "test disabled: needs RTT sink (PL_LOG_SINK=1)");
     return;
 #endif
     s_ut.started = true;
-    pl_log(PL_LOG_INFO, "uart", "test ready");
+    hal::Log::write(hal::Log::Level::Info, "uart", "test ready");
 }
 
 sw_app_initcall(app_uart_test_init);

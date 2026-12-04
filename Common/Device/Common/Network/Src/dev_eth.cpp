@@ -14,7 +14,7 @@
 
 #include "initcall.h"
 #include "pl_eth.h"
-#include "pl_log.h"
+#include "hal_log.hpp"
 #include "pl_net.h"
 #include "pl_sys.h"
 #include "pl_tick.h"
@@ -46,12 +46,12 @@ static void link_changed(pl_eth_link_t link)
     pl_net_set_link(up);
 
     if (up) {
-        pl_log(PL_LOG_INFO, "eth",
+        hal::Log::write(hal::Log::Level::Info, "eth",
                "link up %luM %s", pl_eth_link_mbps(),
                pl_eth_link_full_duplex() ? "full" : "half");
     }
     else {
-        pl_log(PL_LOG_WARN, "eth", "link down");
+        hal::Log::write(hal::Log::Level::Warn, "eth", "link down");
     }
 }
 
@@ -65,7 +65,7 @@ void dev_eth_init(void)
     (void)memcpy(cfg.mac, s_mac, sizeof(s_mac));
 
     if (pl_eth_setup(&cfg) != ERR_OK) {
-        pl_log(PL_LOG_ERR, "eth", "setup failed");
+        hal::Log::write(hal::Log::Level::Err, "eth", "setup failed");
         return;
     }
 
@@ -85,21 +85,21 @@ err_t dev_eth_start(void)
         /* 裁决 14：3s 内未插线计入 bring-up 失败，返回 ERR_TIMEOUT 由上层
            app_eth_rebuild() 进入 5s 非阻塞重建重试；netif 由重建路径补建，
            链路由 dev_eth_poll_link() 周期性重新发现（MAC 保持运行，插线可恢复） */
-        pl_log(PL_LOG_WARN, "eth", "link timeout at boot");
+        hal::Log::write(hal::Log::Level::Warn, "eth", "link timeout at boot");
         return err;
     }
     else if (err != ERR_OK) {
-        pl_log(PL_LOG_ERR, "eth", "start failed %d", (int)err);
+        hal::Log::write(hal::Log::Level::Err, "eth", "start failed %d", (int)err);
         return err;
     }
     else {
         /* 链路已建立：pl_eth_start 内部已调回调，这里只补日志 */
-        pl_log(PL_LOG_INFO, "eth", "link up at boot");
+        hal::Log::write(hal::Log::Level::Info, "eth", "link up at boot");
     }
 
     err = pl_net_up();
     if (err != ERR_OK) {
-        pl_log(PL_LOG_ERR, "net", "up failed %d", (int)err);
+        hal::Log::write(hal::Log::Level::Err, "net", "up failed %d", (int)err);
         return err;
     }
 
@@ -135,7 +135,7 @@ err_t dev_eth_restart_begin(void)
     pl_net_set_link(false);
 
     if (err != ERR_OK) {
-        pl_log(PL_LOG_ERR, "eth", "restart begin failed %d", (int)err);
+        hal::Log::write(hal::Log::Level::Err, "eth", "restart begin failed %d", (int)err);
     }
 
     return err;
@@ -149,17 +149,17 @@ err_t dev_eth_restart_step(void)
         return ERR_BUSY;
     }
     if (err != ERR_OK) {
-        pl_log(PL_LOG_ERR, "eth", "restart step failed %d", (int)err);
+        hal::Log::write(hal::Log::Level::Err, "eth", "restart step failed %d", (int)err);
         return err;
     }
 
     s_started = true;
     if (pl_net_up() != ERR_OK) {        /* 启动阶段 setup 失败时 netif 还没建 */
-        pl_log(PL_LOG_ERR, "net", "up failed after eth restart");
+        hal::Log::write(hal::Log::Level::Err, "net", "up failed after eth restart");
         return ERR_STATE;
     }
 
-    pl_log(PL_LOG_INFO, "eth", "restart done, waiting link");
+    hal::Log::write(hal::Log::Level::Info, "eth", "restart done, waiting link");
     return ERR_OK;
 }
 

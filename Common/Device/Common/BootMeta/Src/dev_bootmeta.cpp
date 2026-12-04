@@ -10,7 +10,7 @@
 
 #include "crc_utils.h"
 #include "flash_map.h"
-#include "pl_flash.h"
+#include "hal_flash.hpp"
 
 namespace dev {
 
@@ -62,16 +62,16 @@ bool BootMeta::any_valid() const
     dev_bootmeta_t a = {};
     dev_bootmeta_t b = {};
 
-    return ((pl_flash_read(k_slot_a, &a, sizeof(a)) == ERR_OK) && valid(a)) ||
-           ((pl_flash_read(k_slot_b, &b, sizeof(b)) == ERR_OK) && valid(b));
+    return ((hal::Flash::read(k_slot_a, &a, sizeof(a)) == ERR_OK) && valid(a)) ||
+           ((hal::Flash::read(k_slot_b, &b, sizeof(b)) == ERR_OK) && valid(b));
 }
 
 err_t BootMeta::read(dev_bootmeta_t &out) const
 {
     dev_bootmeta_t a = {};
     dev_bootmeta_t b = {};
-    const bool a_ok = (pl_flash_read(k_slot_a, &a, sizeof(a)) == ERR_OK) && valid(a);
-    const bool b_ok = (pl_flash_read(k_slot_b, &b, sizeof(b)) == ERR_OK) && valid(b);
+    const bool a_ok = (hal::Flash::read(k_slot_a, &a, sizeof(a)) == ERR_OK) && valid(a);
+    const bool b_ok = (hal::Flash::read(k_slot_b, &b, sizeof(b)) == ERR_OK) && valid(b);
 
     if (!a_ok && !b_ok) {
         default_record(out);
@@ -88,8 +88,8 @@ err_t BootMeta::write(const dev_bootmeta_t &rec)
 {
     dev_bootmeta_t a = {};
     dev_bootmeta_t b = {};
-    const bool a_ok = (pl_flash_read(k_slot_a, &a, sizeof(a)) == ERR_OK) && valid(a);
-    const bool b_ok = (pl_flash_read(k_slot_b, &b, sizeof(b)) == ERR_OK) && valid(b);
+    const bool a_ok = (hal::Flash::read(k_slot_a, &a, sizeof(a)) == ERR_OK) && valid(a);
+    const bool b_ok = (hal::Flash::read(k_slot_b, &b, sizeof(b)) == ERR_OK) && valid(b);
 
     /* 目标 = 非活动副本；双份均无效 → 写 A */
     const bool active_is_b = b_ok && (!a_ok || (static_cast<int32_t>(b.seq - a.seq) > 0));
@@ -112,18 +112,18 @@ err_t BootMeta::write(const dev_bootmeta_t &rec)
     }
     nxt.crc32 = record_crc(&nxt, BOOTMETA_CRC_BYTES);
 
-    err_t err = pl_flash_erase(target, BOOTMETA_SLOT_B_OFFSET);
+    err_t err = hal::Flash::erase(target, BOOTMETA_SLOT_B_OFFSET);
     if (err != ERR_OK) {
         return err;
     }
-    err = pl_flash_write(target, &nxt, sizeof(nxt));
+    err = hal::Flash::write(target, &nxt, sizeof(nxt));
     if (err != ERR_OK) {
         return err;
     }
 
     /* 回读校验：新副本 CRC 通过才算提交 */
     dev_bootmeta_t back = {};
-    err = pl_flash_read(target, &back, sizeof(back));
+    err = hal::Flash::read(target, &back, sizeof(back));
     if ((err != ERR_OK) || !valid(back)) {
         return ERR_VERIFY;
     }

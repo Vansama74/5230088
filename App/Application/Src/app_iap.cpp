@@ -12,7 +12,7 @@
 #include "fw_version.h"
 #include "iap_proto.h"
 #include "iap_session.hpp"
-#include "pl_log.h"
+#include "hal_log.hpp"
 #include "pl_rtc_bkp.h"
 #include "pl_tick.h"
 #include "svc_net.hpp"
@@ -80,7 +80,7 @@ void IapService::init()
     s_session.set_apply_ip(apply_ip);
 
     if (!svc::Net::instance().udp_listen(IAP_UDP_PORT, on_udp, nullptr)) {
-        pl_log(PL_LOG_ERR, "iap", "udp listen %u failed", (unsigned)IAP_UDP_PORT);
+        hal::Log::write(hal::Log::Level::Err, "iap", "udp listen %u failed", (unsigned)IAP_UDP_PORT);
     }
 }
 
@@ -112,7 +112,7 @@ void app_ota_confirm()
         std::memset(m.app_version, 0, sizeof(m.app_version));
         std::memcpy(m.app_version, FW_VERSION, sizeof(FW_VERSION) - 1U);
         (void)dev::BootMeta::instance().write(m);
-        pl_log(PL_LOG_INFO, "ota", "confirm %s", FW_VERSION);
+        hal::Log::write(hal::Log::Level::Info, "ota", "confirm %s", FW_VERSION);
     }
     (void)pl_rtc_bkp_write(1U, 0U); /* 清 DR1 日志镜像 */
 }

@@ -18,7 +18,7 @@
 #include "board_config.h"
 #include "dev_dipswitch.h"
 #include "dev_led.h"
-#include "pl_log.h"
+#include "hal_log.hpp"
 #include "pl_net.h"
 #include "pl_sys.h"
 #include "pl_tick.h"
@@ -167,13 +167,13 @@ void Supervisor::process_clock_events()
     pending_clk_events_ = 0U;
 
     if ((events & PL_SYS_EV_CSS_TRIGGERED) != 0U) {
-        pl_log(PL_LOG_ERR, "clk", "css triggered #%lu", (unsigned long)pl_sys_css_events());
+        hal::Log::write(hal::Log::Level::Err, "clk", "css triggered #%lu", (unsigned long)pl_sys_css_events());
     }
     if ((events & PL_SYS_EV_HSE_LOST) != 0U) {
-        pl_log(PL_LOG_ERR, "clk", "hse lost, adopt %lu Hz", (unsigned long)pl_sys_clk_hz());
+        hal::Log::write(hal::Log::Level::Err, "clk", "hse lost, adopt %lu Hz", (unsigned long)pl_sys_clk_hz());
     }
     if (recovered) {
-        pl_log(PL_LOG_INFO, "clk", "hse recovered, sysclk %lu Hz",
+        hal::Log::write(hal::Log::Level::Info, "clk", "hse recovered, sysclk %lu Hz",
                (unsigned long)pl_sys_clk_hz());
         auto *ev = ao::new_evt<QP::QEvt>(ao_evt::SIG_REBUILD_DUE);
         if (ev != nullptr) {
@@ -275,7 +275,7 @@ Q_STATE_DEF(Supervisor, running)
             auto const *ev = Q_EVT_CAST(ao_evt::EvtHealth);
 
             fault_ = true;
-            pl_log(PL_LOG_WARN, "sup", "health fault %u #%lu", (unsigned)ev->fault,
+            hal::Log::write(hal::Log::Level::Warn, "sup", "health fault %u #%lu", (unsigned)ev->fault,
                    (unsigned long)ev->count);
             return Q_RET_HANDLED;
         }

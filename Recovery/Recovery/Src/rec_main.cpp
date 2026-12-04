@@ -23,8 +23,8 @@
 #include "fw_version.h"
 #include "initcall.h"
 #include "pl_gpio.h"
-#include "pl_iwdg.h"
-#include "pl_log.h"
+#include "hal_iwdg.hpp"
+#include "hal_log.hpp"
 #include "pl_sys.h"
 #include "pl_tick.h"
 #include "svc_net.hpp"
@@ -82,22 +82,22 @@ int main(void)
     /* Recovery 阶段：STAT 500ms 周期闪烁（主循环驱动）；RUN 常亮，收数据时同步闪烁 */
     pl_gpio_write((pl_port_t)BOARD_LED_RUN_PORT, (uint8_t)BOARD_LED_RUN_PIN, true);
 
-    pl_log(PL_LOG_INFO, "rec", "%s %s v%s", PRODUCT_CODE, BUILD_TARGET_NAME, FW_VERSION);
+    hal::Log::write(hal::Log::Level::Info, "rec", "%s %s v%s", PRODUCT_CODE, BUILD_TARGET_NAME, FW_VERSION);
     if (crc_utils_selftest() != ERR_OK) {
-        pl_log(PL_LOG_ERR, "crc", "selftest failed");
+        hal::Log::write(hal::Log::Level::Err, "crc", "selftest failed");
     }
 
     /* 网口：类化消费面（dev::Eth + svc::Net）；MAC 由 hw initcall 派生 */
     const err_t err = dev::Eth::instance().start();
     if (err != ERR_OK) {
-        pl_log(PL_LOG_ERR, "eth", "bring-up failed %d", (int)err);
+        hal::Log::write(hal::Log::Level::Err, "eth", "bring-up failed %d", (int)err);
     }
     else {
         std::uint8_t ip[4] = {0U, 0U, 0U, 0U};
         std::uint8_t mask[4] = {0U, 0U, 0U, 0U};
         std::uint8_t gw[4] = {0U, 0U, 0U, 0U};
         if (svc::Net::instance().get_ip(ip, mask, gw) == ERR_OK) {
-            pl_log(PL_LOG_INFO, "net", "ip %u.%u.%u.%u mask %u.%u.%u.%u gw %u.%u.%u.%u",
+            hal::Log::write(hal::Log::Level::Info, "net", "ip %u.%u.%u.%u mask %u.%u.%u.%u gw %u.%u.%u.%u",
                    ip[0], ip[1], ip[2], ip[3], mask[0], mask[1], mask[2], mask[3],
                    gw[0], gw[1], gw[2], gw[3]);
         }
@@ -105,7 +105,7 @@ int main(void)
     apply_params();
 
     rec_iap_init();
-    pl_iwdg_start();
+    hal::Iwdg::start();
 
     /* 60s 等待语义（docs/05 §7.2） */
     dev_bootmeta_t meta = {};
@@ -124,7 +124,7 @@ int main(void)
         svc::Net::instance().poll(0U);
         dev::Eth::instance().poll_link();
         rec_iap_poll();
-        pl_iwdg_feed();
+        hal::Iwdg::feed();
 
         /* STAT：500ms 周期（一秒两闪） */
         if ((int32_t)(pl_tick_ms() - led_next_ms) >= 0) {
@@ -158,11 +158,11 @@ int main(void)
                 meta.update_sta = BOOT_STATE_FAILED;
                 meta.last_error = k_err_timeout;
                 (void)dev::BootMeta::instance().write(meta);
-                pl_log(PL_LOG_WARN, "rec", "wait 0x04 timeout, reset");
+                hal::Log::write(hal::Log::Level::Warn, "rec", "wait 0x04 timeout, reset");
                 pl_sys_reset();
             }
             else if (app_valid) {
-                pl_log(PL_LOG_INFO, "rec", "idle 60s, back to app");
+                hal::Log::write(hal::Log::Level::Info, "rec", "idle 60s, back to app");
                 pl_sys_reset();
             }
             deadline_ms = pl_tick_ms() + k_wait_04_ms; /* 留在 Recovery：重新计时 */

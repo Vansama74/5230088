@@ -20,7 +20,7 @@
 #include "lwip/pbuf.h"
 #include "lwip/tcp.h"
 #include "lwip/udp.h"
-#include "pl_log.h"
+#include "hal_log.hpp"
 
 /* 与 pl_tick.h / pl_net.h 原型一致（避免包含这两个头引入冲突的 err_t） */
 extern "C" {
@@ -123,7 +123,7 @@ static void net_test_tcp_close_conn(const char *why)
     (void)tcp_abort(s_net_test.tcp_conn);
     s_net_test.tcp_conn = NULL;
 
-    pl_log(PL_LOG_INFO, "nettest", "tcp conn closed (%s), tx %lu", why, (unsigned long)s_net_test.tx_ok);
+    hal::Log::write(hal::Log::Level::Info, "nettest", "tcp conn closed (%s), tx %lu", why, (unsigned long)s_net_test.tx_ok);
 }
 
 /** @brief 停止当前测试：断开连接、关闭监听、删除 UDP PCB。 */
@@ -154,7 +154,7 @@ static err_t net_test_tcp_accept(void *arg, struct tcp_pcb *newpcb, err_t err)
     (void)arg;
 
     if ((newpcb == NULL) || (err != ERR_OK)) {
-        pl_log(PL_LOG_WARN, "nettest", "tcp accept failed %d", (int)err);
+        hal::Log::write(hal::Log::Level::Warn, "nettest", "tcp accept failed %d", (int)err);
         return ERR_MEM;     /* 拒绝接入（lwIP 回 RST），不保留半开连接 */
     }
 
@@ -170,7 +170,7 @@ static err_t net_test_tcp_accept(void *arg, struct tcp_pcb *newpcb, err_t err)
     s_net_test.tx_fail = 0U;
 
     match = ip4_addr_cmp(ip_2_ip4(&newpcb->remote_ip), ip_2_ip4(&s_net_test.peer));
-    pl_log(PL_LOG_INFO, "nettest", "tcp peer %u.%u.%u.%u:%u %s", (unsigned)ip4_addr1(ip_2_ip4(&newpcb->remote_ip)),
+    hal::Log::write(hal::Log::Level::Info, "nettest", "tcp peer %u.%u.%u.%u:%u %s", (unsigned)ip4_addr1(ip_2_ip4(&newpcb->remote_ip)),
            (unsigned)ip4_addr2(ip_2_ip4(&newpcb->remote_ip)), (unsigned)ip4_addr3(ip_2_ip4(&newpcb->remote_ip)),
            (unsigned)ip4_addr4(ip_2_ip4(&newpcb->remote_ip)), (unsigned)newpcb->remote_port,
            match ? "(expected)" : "(unexpected, accepted)");
@@ -192,7 +192,7 @@ static err_t net_test_tcp_recv(void *arg, struct tcp_pcb *tpcb, struct pbuf *p, 
         if (tcp_close(tpcb) != ERR_OK) {
             (void)tcp_abort(tpcb);
         }
-        pl_log(PL_LOG_INFO, "nettest", "tcp peer closed, tx %lu", (unsigned long)s_net_test.tx_ok);
+        hal::Log::write(hal::Log::Level::Info, "nettest", "tcp peer closed, tx %lu", (unsigned long)s_net_test.tx_ok);
         return ERR_OK;
     }
 
@@ -213,7 +213,7 @@ static void net_test_tcp_err(void *arg, err_t err)
     (void)arg;
 
     s_net_test.tcp_conn = NULL;
-    pl_log(PL_LOG_WARN, "nettest", "tcp aborted %d, tx %lu", (int)err, (unsigned long)s_net_test.tx_ok);
+    hal::Log::write(hal::Log::Level::Warn, "nettest", "tcp aborted %d, tx %lu", (int)err, (unsigned long)s_net_test.tx_ok);
 }
 
 static bool net_test_start_tcp(void)
@@ -223,21 +223,21 @@ static bool net_test_start_tcp(void)
     err_t err = ERR_OK;
 
     if (pcb == NULL) {
-        pl_log(PL_LOG_ERR, "nettest", "tcp_new failed");
+        hal::Log::write(hal::Log::Level::Err, "nettest", "tcp_new failed");
         return false;
     }
 
     err = tcp_bind(pcb, IP_ANY_TYPE, APP_NET_TEST_TCP_PORT);
     if (err != ERR_OK) {
         (void)tcp_close(pcb);
-        pl_log(PL_LOG_ERR, "nettest", "tcp bind %u failed %d", (unsigned)APP_NET_TEST_TCP_PORT, (int)err);
+        hal::Log::write(hal::Log::Level::Err, "nettest", "tcp bind %u failed %d", (unsigned)APP_NET_TEST_TCP_PORT, (int)err);
         return false;
     }
 
     listen = tcp_listen(pcb);
     if (listen == NULL) {
         (void)tcp_close(pcb);       /* listen 失败不接管原 pcb */
-        pl_log(PL_LOG_ERR, "nettest", "tcp listen failed");
+        hal::Log::write(hal::Log::Level::Err, "nettest", "tcp listen failed");
         return false;
     }
 
@@ -245,7 +245,7 @@ static bool net_test_start_tcp(void)
     s_net_test.tcp_listen = listen;
     s_net_test.kind = NET_TEST_KIND_TCP;
 
-    pl_log(PL_LOG_INFO, "nettest", "tcp listen :%u, expect peer %u.%u.%u.%u", (unsigned)APP_NET_TEST_TCP_PORT,
+    hal::Log::write(hal::Log::Level::Info, "nettest", "tcp listen :%u, expect peer %u.%u.%u.%u", (unsigned)APP_NET_TEST_TCP_PORT,
            (unsigned)APP_NET_TEST_PEER_IP0, (unsigned)APP_NET_TEST_PEER_IP1, (unsigned)APP_NET_TEST_PEER_IP2,
            (unsigned)APP_NET_TEST_PEER_IP3);
 
@@ -258,7 +258,7 @@ static bool net_test_start_udp(void)
     err_t err = ERR_OK;
 
     if (pcb == NULL) {
-        pl_log(PL_LOG_ERR, "nettest", "udp_new failed");
+        hal::Log::write(hal::Log::Level::Err, "nettest", "udp_new failed");
         return false;
     }
 
@@ -266,14 +266,14 @@ static bool net_test_start_udp(void)
     err = udp_bind(pcb, IP_ANY_TYPE, 0);
     if (err != ERR_OK) {
         udp_remove(pcb);
-        pl_log(PL_LOG_ERR, "nettest", "udp bind failed %d", (int)err);
+        hal::Log::write(hal::Log::Level::Err, "nettest", "udp bind failed %d", (int)err);
         return false;
     }
 
     s_net_test.udp = pcb;
     s_net_test.kind = NET_TEST_KIND_UDP;
 
-    pl_log(PL_LOG_INFO, "nettest", "udp send %u.%u.%u.%u:%u every %u ms", (unsigned)APP_NET_TEST_PEER_IP0,
+    hal::Log::write(hal::Log::Level::Info, "nettest", "udp send %u.%u.%u.%u:%u every %u ms", (unsigned)APP_NET_TEST_PEER_IP0,
            (unsigned)APP_NET_TEST_PEER_IP1, (unsigned)APP_NET_TEST_PEER_IP2, (unsigned)APP_NET_TEST_PEER_IP3,
            (unsigned)APP_NET_TEST_UDP_PORT, (unsigned)APP_NET_TEST_PERIOD_MS);
 
@@ -303,7 +303,7 @@ static void net_test_apply_mode(uint8_t mode)
         ok = net_test_start_udp();
     }
     else {
-        pl_log(PL_LOG_INFO, "nettest", "mode %u: test disabled (0=tcp, 1=udp)", (unsigned)mode);
+        hal::Log::write(hal::Log::Level::Info, "nettest", "mode %u: test disabled (0=tcp, 1=udp)", (unsigned)mode);
         return;
     }
 
@@ -373,7 +373,7 @@ static void net_test_udp_tick(void)
     if (err == ERR_OK) {
         if ((s_net_test.tx_ok == 0U) && (s_net_test.tx_fail != 0U)) {
             /* ARP 未解析阶段会连续失败；首帧成功说明对端 MAC 已入表 */
-            pl_log(PL_LOG_INFO, "nettest", "udp first send ok after %lu retries", (unsigned long)s_net_test.tx_fail);
+            hal::Log::write(hal::Log::Level::Info, "nettest", "udp first send ok after %lu retries", (unsigned long)s_net_test.tx_fail);
         }
         s_net_test.seq++;
         s_net_test.tx_ok++;
@@ -381,7 +381,7 @@ static void net_test_udp_tick(void)
     else {
         s_net_test.tx_fail++;
         if ((s_net_test.tx_fail == 1U) || ((s_net_test.tx_fail % NET_TEST_FAIL_LOG_EVERY) == 0U)) {
-            pl_log(PL_LOG_WARN, "nettest", "udp send fail %d, fails %lu", (int)err, (unsigned long)s_net_test.tx_fail);
+            hal::Log::write(hal::Log::Level::Warn, "nettest", "udp send fail %d, fails %lu", (int)err, (unsigned long)s_net_test.tx_fail);
         }
     }
 }
@@ -425,7 +425,7 @@ void app_net_test_poll(void)
     }
 
     if ((int32_t)(now - s_net_test.stat_due_ms) >= 0) {
-        pl_log(PL_LOG_INFO, "nettest", "%s tx %lu fail %lu seq %lu", net_test_kind_name(s_net_test.kind),
+        hal::Log::write(hal::Log::Level::Info, "nettest", "%s tx %lu fail %lu seq %lu", net_test_kind_name(s_net_test.kind),
                (unsigned long)s_net_test.tx_ok, (unsigned long)s_net_test.tx_fail, (unsigned long)s_net_test.seq);
         s_net_test.stat_due_ms = now + NET_TEST_STAT_PERIOD_MS;
     }
@@ -438,7 +438,7 @@ void app_net_test_set_mode(uint8_t mode)
 #endif
 
     s_net_test.started = true;
-    pl_log(PL_LOG_INFO, "nettest", "set mode %u", (unsigned)mode);
+    hal::Log::write(hal::Log::Level::Info, "nettest", "set mode %u", (unsigned)mode);
     net_test_apply_mode(mode);
 }
 
@@ -447,7 +447,7 @@ void app_net_test_stop(void)
     s_net_test.started = true;
     s_net_test.mode = 0xFFU;
     net_test_stop();
-    pl_log(PL_LOG_INFO, "nettest", "stopped");
+    hal::Log::write(hal::Log::Level::Info, "nettest", "stopped");
 }
 
 #else /* APP_NET_TEST_BENCH != 0 */
@@ -556,7 +556,7 @@ static void net_bench_tcp_close(const char *why)
         s_bench.echo_pending = NULL;
     }
 
-    pl_log(PL_LOG_INFO, "nettest", "conn closed (%s)", why);
+    hal::Log::write(hal::Log::Level::Info, "nettest", "conn closed (%s)", why);
 }
 
 /* ------------------------------ TCP 发送洪泛 ------------------------------ */
@@ -588,7 +588,7 @@ static void net_bench_tcp_err(void *arg, err_t err)
         pbuf_free(s_bench.echo_pending);
         s_bench.echo_pending = NULL;
     }
-    pl_log(PL_LOG_WARN, "nettest", "tcp aborted %d tx %lu", (int)err, (unsigned long)(s_bench.tx_bytes >> 10));
+    hal::Log::write(hal::Log::Level::Warn, "nettest", "tcp aborted %d tx %lu", (int)err, (unsigned long)(s_bench.tx_bytes >> 10));
 }
 
 static err_t net_bench_tcp_flood_accept(void *arg, struct tcp_pcb *newpcb, err_t err)
@@ -614,7 +614,7 @@ static err_t net_bench_tcp_flood_accept(void *arg, struct tcp_pcb *newpcb, err_t
     tcp_nagle_disable(newpcb);
     net_bench_reset_stat(pl_tick_ms());
 
-    pl_log(PL_LOG_INFO, "nettest", "flood peer %u.%u.%u.%u:%u", (unsigned)ip4_addr1(ip_2_ip4(&newpcb->remote_ip)),
+    hal::Log::write(hal::Log::Level::Info, "nettest", "flood peer %u.%u.%u.%u:%u", (unsigned)ip4_addr1(ip_2_ip4(&newpcb->remote_ip)),
            (unsigned)ip4_addr2(ip_2_ip4(&newpcb->remote_ip)), (unsigned)ip4_addr3(ip_2_ip4(&newpcb->remote_ip)),
            (unsigned)ip4_addr4(ip_2_ip4(&newpcb->remote_ip)), (unsigned)newpcb->remote_port);
 
@@ -744,7 +744,7 @@ static err_t net_bench_tcp_echo_accept(void *arg, struct tcp_pcb *newpcb, err_t 
     tcp_nagle_disable(newpcb);
     net_bench_reset_stat(pl_tick_ms());
 
-    pl_log(PL_LOG_INFO, "nettest", "echo peer %u.%u.%u.%u:%u", (unsigned)ip4_addr1(ip_2_ip4(&newpcb->remote_ip)),
+    hal::Log::write(hal::Log::Level::Info, "nettest", "echo peer %u.%u.%u.%u:%u", (unsigned)ip4_addr1(ip_2_ip4(&newpcb->remote_ip)),
            (unsigned)ip4_addr2(ip_2_ip4(&newpcb->remote_ip)), (unsigned)ip4_addr3(ip_2_ip4(&newpcb->remote_ip)),
            (unsigned)ip4_addr4(ip_2_ip4(&newpcb->remote_ip)), (unsigned)newpcb->remote_port);
 
@@ -867,21 +867,21 @@ static bool net_bench_start_tcp(err_t (*accept_fn)(void *, struct tcp_pcb *, err
     err_t err = ERR_OK;
 
     if (pcb == NULL) {
-        pl_log(PL_LOG_ERR, "nettest", "tcp_new failed");
+        hal::Log::write(hal::Log::Level::Err, "nettest", "tcp_new failed");
         return false;
     }
 
     err = tcp_bind(pcb, IP_ANY_TYPE, APP_NET_TEST_TCP_PORT);
     if (err != ERR_OK) {
         (void)tcp_close(pcb);
-        pl_log(PL_LOG_ERR, "nettest", "tcp bind %u failed %d", (unsigned)APP_NET_TEST_TCP_PORT, (int)err);
+        hal::Log::write(hal::Log::Level::Err, "nettest", "tcp bind %u failed %d", (unsigned)APP_NET_TEST_TCP_PORT, (int)err);
         return false;
     }
 
     listen = tcp_listen(pcb);
     if (listen == NULL) {
         (void)tcp_close(pcb);
-        pl_log(PL_LOG_ERR, "nettest", "tcp listen failed");
+        hal::Log::write(hal::Log::Level::Err, "nettest", "tcp listen failed");
         return false;
     }
 
@@ -896,14 +896,14 @@ static bool net_bench_start_udp(bool echo)
     err_t err = ERR_OK;
 
     if (pcb == NULL) {
-        pl_log(PL_LOG_ERR, "nettest", "udp_new failed");
+        hal::Log::write(hal::Log::Level::Err, "nettest", "udp_new failed");
         return false;
     }
 
     err = udp_bind(pcb, IP_ANY_TYPE, (u16_t)(echo ? APP_NET_TEST_UDP_PORT : 0U));
     if (err != ERR_OK) {
         udp_remove(pcb);
-        pl_log(PL_LOG_ERR, "nettest", "udp bind %u failed %d", (unsigned)(echo ? APP_NET_TEST_UDP_PORT : 0U), (int)err);
+        hal::Log::write(hal::Log::Level::Err, "nettest", "udp bind %u failed %d", (unsigned)(echo ? APP_NET_TEST_UDP_PORT : 0U), (int)err);
         return false;
     }
 
@@ -928,25 +928,25 @@ static void net_bench_start(void)
     net_bench_reset_stat(now);
     s_bench.retry_due_ms = 0U;
 
-    pl_log(PL_LOG_INFO, "nettest", "bench %u start (dip raw %u ignored)", (unsigned)APP_NET_TEST_BENCH, (unsigned)dip);
+    hal::Log::write(hal::Log::Level::Info, "nettest", "bench %u start (dip raw %u ignored)", (unsigned)APP_NET_TEST_BENCH, (unsigned)dip);
 
     switch (APP_NET_TEST_BENCH) {
         case APP_NET_TEST_BENCH_TCP_TX:
             ok = net_bench_start_tcp(net_bench_tcp_flood_accept);
             if (ok) {
-                pl_log(PL_LOG_INFO, "nettest", "tcp tx flood :%u, wait peer", (unsigned)APP_NET_TEST_TCP_PORT);
+                hal::Log::write(hal::Log::Level::Info, "nettest", "tcp tx flood :%u, wait peer", (unsigned)APP_NET_TEST_TCP_PORT);
             }
             break;
         case APP_NET_TEST_BENCH_TCP_ECHO:
             ok = net_bench_start_tcp(net_bench_tcp_echo_accept);
             if (ok) {
-                pl_log(PL_LOG_INFO, "nettest", "tcp echo :%u, wait peer", (unsigned)APP_NET_TEST_TCP_PORT);
+                hal::Log::write(hal::Log::Level::Info, "nettest", "tcp echo :%u, wait peer", (unsigned)APP_NET_TEST_TCP_PORT);
             }
             break;
         case APP_NET_TEST_BENCH_UDP_TX:
             ok = net_bench_start_udp(false);
             if (ok) {
-                pl_log(PL_LOG_INFO, "nettest", "udp tx %u B x%u/poll -> %u.%u.%u.%u:%u",
+                hal::Log::write(hal::Log::Level::Info, "nettest", "udp tx %u B x%u/poll -> %u.%u.%u.%u:%u",
                        (unsigned)NET_BENCH_UDP_PAYLOAD, (unsigned)NET_BENCH_UDP_BURST,
                        (unsigned)APP_NET_TEST_PEER_IP0, (unsigned)APP_NET_TEST_PEER_IP1,
                        (unsigned)APP_NET_TEST_PEER_IP2, (unsigned)APP_NET_TEST_PEER_IP3,
@@ -956,13 +956,13 @@ static void net_bench_start(void)
         case APP_NET_TEST_BENCH_UDP_ECHO:
             ok = net_bench_start_udp(true);
             if (ok) {
-                pl_log(PL_LOG_INFO, "nettest", "udp echo :%u", (unsigned)APP_NET_TEST_UDP_PORT);
+                hal::Log::write(hal::Log::Level::Info, "nettest", "udp echo :%u", (unsigned)APP_NET_TEST_UDP_PORT);
             }
             break;
         case APP_NET_TEST_BENCH_TCP_STORM:
             ok = net_bench_start_tcp(net_bench_tcp_storm_accept);
             if (ok) {
-                pl_log(PL_LOG_INFO, "nettest", "tcp storm :%u, close on accept", (unsigned)APP_NET_TEST_TCP_PORT);
+                hal::Log::write(hal::Log::Level::Info, "nettest", "tcp storm :%u, close on accept", (unsigned)APP_NET_TEST_TCP_PORT);
             }
             break;
         default:
@@ -971,7 +971,7 @@ static void net_bench_start(void)
     }
 
     if (!ok) {
-        pl_log(PL_LOG_ERR, "nettest", "bench %u start failed, retry in %u ms", (unsigned)APP_NET_TEST_BENCH,
+        hal::Log::write(hal::Log::Level::Err, "nettest", "bench %u start failed, retry in %u ms", (unsigned)APP_NET_TEST_BENCH,
                (unsigned)NET_BENCH_RETRY_PERIOD_MS);
         s_bench.retry_due_ms = now + NET_BENCH_RETRY_PERIOD_MS;
     }
@@ -1006,28 +1006,28 @@ static void net_bench_log_stat(uint32_t now)
 
     switch (APP_NET_TEST_BENCH) {
         case APP_NET_TEST_BENCH_TCP_TX:
-            pl_log(PL_LOG_INFO, "nettest", "b1 tcp tx %lu KB/s tot %lu KB fail %lu",
+            hal::Log::write(hal::Log::Level::Info, "nettest", "b1 tcp tx %lu KB/s tot %lu KB fail %lu",
                    (unsigned long)(dtx / elapsed), (unsigned long)(s_bench.tx_bytes >> 10),
                    (unsigned long)s_bench.tx_fail);
             break;
         case APP_NET_TEST_BENCH_TCP_ECHO:
-            pl_log(PL_LOG_INFO, "nettest", "b2 tcp echo rx %lu tx %lu KB/s fail %lu",
+            hal::Log::write(hal::Log::Level::Info, "nettest", "b2 tcp echo rx %lu tx %lu KB/s fail %lu",
                    (unsigned long)(drx / elapsed), (unsigned long)(dtx / elapsed), (unsigned long)s_bench.tx_fail);
             break;
         case APP_NET_TEST_BENCH_UDP_TX:
-            pl_log(PL_LOG_INFO, "nettest", "b3 udp tx %lu pkt/s %lu KB/s fail %lu",
+            hal::Log::write(hal::Log::Level::Info, "nettest", "b3 udp tx %lu pkt/s %lu KB/s fail %lu",
                    (unsigned long)((dtxp * 1000U) / elapsed), (unsigned long)(dtx / elapsed),
                    (unsigned long)s_bench.tx_fail);
             break;
         case APP_NET_TEST_BENCH_UDP_ECHO:
-            pl_log(PL_LOG_INFO, "nettest", "b4 udp echo rx %lu tx %lu pkt/s fail %lu",
+            hal::Log::write(hal::Log::Level::Info, "nettest", "b4 udp echo rx %lu tx %lu pkt/s fail %lu",
                    (unsigned long)((drxp * 1000U) / elapsed), (unsigned long)((dtxp * 1000U) / elapsed),
                    (unsigned long)s_bench.tx_fail);
             break;
         case APP_NET_TEST_BENCH_TCP_STORM: {
             uint32_t gap_avg = (s_bench.gap_cnt == 0U) ? 0U : (s_bench.gap_sum_ms / s_bench.gap_cnt);
 
-            pl_log(PL_LOG_INFO, "nettest", "b5 accept %lu fail %lu gap avg %lu max %lu ms",
+            hal::Log::write(hal::Log::Level::Info, "nettest", "b5 accept %lu fail %lu gap avg %lu max %lu ms",
                    (unsigned long)s_bench.accept_ok, (unsigned long)s_bench.accept_fail, (unsigned long)gap_avg,
                    (unsigned long)s_bench.gap_max_ms);
             s_bench.gap_sum_ms = 0U;

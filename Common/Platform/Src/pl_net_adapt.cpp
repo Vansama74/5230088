@@ -19,7 +19,7 @@
 #include "lwip/timeouts.h"
 #include "lwip/udp.h"
 #include "netif/ethernet.h"
-#include "pl_log.h"
+#include "hal_log.hpp"
 
 /* ---- 前置声明（不包含 pl_eth.h/pl_tick.h，避免 err_t 冲突）。
        C++ 实现必须显式 extern "C"：全部跨 C/C++ 边界（lwIP 是 C） ---- */
@@ -168,7 +168,7 @@ static void net_adapt_drop(void)
     s_rx_drop++;
     if ((s_rx_drop == 1U) || ((s_rx_drop % 512U) == 0U))
     {
-        pl_log(PL_LOG_WARN, "net", "rx drop %lu (pbuf pool/input)", (unsigned long)s_rx_drop);
+        hal::Log::write(hal::Log::Level::Warn, "net", "rx drop %lu (pbuf pool/input)", (unsigned long)s_rx_drop);
     }
 }
 

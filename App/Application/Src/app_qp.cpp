@@ -12,15 +12,15 @@
 #include "qp_port.hpp"
 
 #include "ao_events.hpp"
+#include "hal_assert.hpp"
 #include "ao_pool.hpp"
 #include "app_diag_ao.h"
 #include "dev_led.h"
-#include "pl_log.h"
+#include "hal_log.hpp"
 #include "pl_tick.h"
 
-/* 断言记录（pl_assert.cpp，C 链接）；Q_onError 可能在内核临界区被调用，
+/* 断言记录（hal::Assert）；Q_onError 可能在内核临界区被调用，
    只允许纯内存操作 + 复位，禁止日志/阻塞 */
-extern "C" void pl_assert_record(const char *file, unsigned short line);
 extern "C" void pl_sys_reset(void);
 
 /* AO 启动完成后才允许向 DiagAO 投递断言事件（避免构造期访问未注册 AO）。 */
@@ -63,7 +63,7 @@ void app_qp_init(void)
 
     /* 上次复位若由 QP 断言触发，打印现场（.noinit 保留；magic 校验） */
     if ((s_qp_assert_magic == k_qp_assert_magic) && (s_qp_assert_count != 0U)) {
-        pl_log(PL_LOG_WARN, "qp", "last assert %s:%d count %u",
+        hal::Log::write(hal::Log::Level::Warn, "qp", "last assert %s:%d count %u",
                (s_qp_assert_mod != 0) ? s_qp_assert_mod : "?",
                s_qp_assert_id, s_qp_assert_count);
     }
@@ -80,7 +80,7 @@ void app_qp_init(void)
     s_qp_assert_id = id;
     s_qp_assert_count++;
     s_qp_assert_magic = k_qp_assert_magic;
-    pl_assert_record(module, (unsigned short)id);
+    hal::Assert::record(module, (unsigned short)id);
 
     /* 尽力把断言现场投给 DiagAO（池/队列满则放弃）；随后仍立即复位，
        现场由 .noinit 记录在下次启动打印，不依赖事件是否被消费。 */

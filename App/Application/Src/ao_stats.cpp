@@ -8,7 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "pl_log.h"
+#include "hal_log.hpp"
 #include "pl_tick.h"
 
 namespace ao {
@@ -129,13 +129,13 @@ void queue_drop(ao_evt::AoId dst)
 
 void dump()
 {
-    pl_log(PL_LOG_INFO, "stat", "pool %lu %lu %lu", (unsigned long)s_pool_drop[0],
+    hal::Log::write(hal::Log::Level::Info, "stat", "pool %lu %lu %lu", (unsigned long)s_pool_drop[0],
            (unsigned long)s_pool_drop[1], (unsigned long)s_pool_drop[2]);
-    pl_log(PL_LOG_INFO, "stat", "qdrop S%lu L%lu T%lu N%lu D%lu",
+    hal::Log::write(hal::Log::Level::Info, "stat", "qdrop S%lu L%lu T%lu N%lu D%lu",
            (unsigned long)s_ao[0].queue_drop, (unsigned long)s_ao[1].queue_drop,
            (unsigned long)s_ao[2].queue_drop, (unsigned long)s_ao[3].queue_drop,
            (unsigned long)s_ao[4].queue_drop);
-    pl_log(PL_LOG_INFO, "stat", "qhw S%u/%u L%u/%u T%u/%u N%u/%u D%u/%u",
+    hal::Log::write(hal::Log::Level::Info, "stat", "qhw S%u/%u L%u/%u T%u/%u N%u/%u D%u/%u",
            (unsigned)s_ao[0].queue_hw, (unsigned)s_ao[0].queue_len,
            (unsigned)s_ao[1].queue_hw, (unsigned)s_ao[1].queue_len,
            (unsigned)s_ao[2].queue_hw, (unsigned)s_ao[2].queue_len,
@@ -178,20 +178,20 @@ void dump()
     if (count > k_trace_dump_max) {
         count = k_trace_dump_max; /* 只转储最近 32 条，避免刷屏 */
     }
-    pl_log(PL_LOG_INFO, "trace", "ring %lu", (unsigned long)s_trace_count);
+    hal::Log::write(hal::Log::Level::Info, "trace", "ring %lu", (unsigned long)s_trace_count);
 
     for (std::uint32_t i = count; i > 0U; i--) {
         const std::uint32_t idx = (head + k_trace_len - i) % k_trace_len;
         const TraceRec &r = s_trace[idx];
 
-        pl_log(PL_LOG_INFO, "trace", "%lu %c>%c %04x", (unsigned long)r.ms,
+        hal::Log::write(hal::Log::Level::Info, "trace", "%lu %c>%c %04x", (unsigned long)r.ms,
                ao_char(static_cast<ao_evt::AoId>(r.src)),
                ao_char(static_cast<ao_evt::AoId>(r.dst)),
                (unsigned)r.sig);
         n++;
     }
     if (n == 0U) {
-        pl_log(PL_LOG_INFO, "trace", "empty");
+        hal::Log::write(hal::Log::Level::Info, "trace", "empty");
     }
 }
 

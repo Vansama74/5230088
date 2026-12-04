@@ -13,8 +13,8 @@
 #include "ao_stats.hpp"
 #include "app_iap.h"
 #include "hal_tick.hpp"
-#include "pl_iwdg.h"
-#include "pl_log.h"
+#include "hal_iwdg.hpp"
+#include "hal_log.hpp"
 #include "pl_sys.h"
 
 /* AO 专项压力自检：1=启动 3s 后执行一次事件池耗尽/队列满/注入测试。 */
@@ -120,7 +120,7 @@ void run_stress(DiagAO &me)
         }
     }
 
-    pl_log(PL_LOG_INFO, "stress", "pool %lu/%lu/%lu full %u q %lu/%lu",
+    hal::Log::write(hal::Log::Level::Info, "stress", "pool %lu/%lu/%lu full %u q %lu/%lu",
            (unsigned long)ns, (unsigned long)nm, (unsigned long)nl,
            full_ok ? 1U : 0U, (unsigned long)qok, (unsigned long)qdrop);
     ao::stats::dump();
@@ -147,7 +147,7 @@ void DiagAO::start_ao()
     /* QK：单栈内核，栈参数必须为空 */
     instance().start(static_cast<QP::QPrioSpec>(2U), l_queue, 16U, nullptr, 0U);
     ao::stats::set_queue_len(ao_evt::AoId::Diag, 16U);
-    (void)pl_iwdg_start();
+    (void)hal::Iwdg::start();
 }
 
 Q_STATE_DEF(DiagAO, initial)
@@ -181,7 +181,7 @@ Q_STATE_DEF(DiagAO, running)
         case ao_evt::SIG_ASSERT: {
             auto const *as = Q_EVT_CAST(ao_evt::EvtAssert);
 
-            pl_log(PL_LOG_ERR, "diag", "qp assert %s:%u", (as->file != nullptr) ? as->file : "?",
+            hal::Log::write(hal::Log::Level::Err, "diag", "qp assert %s:%u", (as->file != nullptr) ? as->file : "?",
                    (unsigned)as->line);
             pl_sys_reset();
             return Q_RET_HANDLED;
@@ -193,19 +193,19 @@ Q_STATE_DEF(DiagAO, running)
         case ao_evt::SIG_HEALTH_FAULT: {
             auto const *ev = Q_EVT_CAST(ao_evt::EvtHealth);
 
-            pl_log(PL_LOG_WARN, "diag", "health %u #%lu", (unsigned)ev->fault,
+            hal::Log::write(hal::Log::Level::Warn, "diag", "health %u #%lu", (unsigned)ev->fault,
                    (unsigned long)ev->count);
             return Q_RET_HANDLED;
         }
         case ao_evt::SIG_LINK_UP: {
             auto const *ev = Q_EVT_CAST(ao_evt::EvtLink);
 
-            pl_log(PL_LOG_INFO, "diag", "link up %uM %s%s", (unsigned)ev->mbps,
+            hal::Log::write(hal::Log::Level::Info, "diag", "link up %uM %s%s", (unsigned)ev->mbps,
                    ev->full_duplex ? "full" : "half", ev->via_selfheal ? " selfheal" : "");
             return Q_RET_HANDLED;
         }
         case ao_evt::SIG_LINK_DOWN:
-            pl_log(PL_LOG_WARN, "diag", "link down");
+            hal::Log::write(hal::Log::Level::Warn, "diag", "link down");
             return Q_RET_HANDLED;
         case ao_evt::SIG_TIMEOUT: {
             const std::uint32_t now = hal::Tick::ms();
@@ -215,7 +215,7 @@ Q_STATE_DEF(DiagAO, running)
             const std::uint8_t net = static_cast<std::uint8_t>(ao_evt::AoId::Net);
             bool fresh = false;
 
-            pl_log_poll(); /* ISR 日志事件出环（UART 通道） */
+            hal::Log::poll(); /* ISR 日志事件出环（UART 通道） */
 #if (APP_AO_STRESS_TEST != 0U)
             if ((!s_stress_done) && ((now - start_ms_) >= 3000U)) {
                 s_stress_done = true;
@@ -238,12 +238,12 @@ Q_STATE_DEF(DiagAO, running)
             }
 
             if (fresh && (g_diag_feed_enable != 0U)) {
-                pl_iwdg_feed();
+                hal::Iwdg::feed();
             }
 
             if (++log_ticks_ >= k_log_ticks) {
                 log_ticks_ = 0U;
-                pl_log(PL_LOG_INFO, "diag", "hb s%lu l%lu t%lu n%lu feed %u",
+                hal::Log::write(hal::Log::Level::Info, "diag", "hb s%lu l%lu t%lu n%lu feed %u",
                        (unsigned long)(now - last_ms_[sup]), (unsigned long)(now - last_ms_[led]),
                        (unsigned long)(now - last_ms_[tst]), (unsigned long)(now - last_ms_[net]),
                        fresh ? 1U : 0U);
@@ -254,7 +254,7 @@ Q_STATE_DEF(DiagAO, running)
                     const std::uint32_t stack_used = (g_qk_idle_sp != 0U)
                                                          ? (stack_top - g_qk_idle_sp)
                                                          : 0U;
-                    pl_log(PL_LOG_INFO, "diag", "stk %u (single)", (unsigned)stack_used);
+                    hal::Log::write(hal::Log::Level::Info, "diag", "stk %u (single)", (unsigned)stack_used);
                 }
                 ao::stats::dump();
             }

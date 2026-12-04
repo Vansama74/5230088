@@ -13,7 +13,7 @@
 #include "app_diag_ao.h"
 #include "app_net_ao.h"
 #include "app_uart_test.h"
-#include "pl_log.h"
+#include "hal_log.hpp"
 
 namespace app {
 

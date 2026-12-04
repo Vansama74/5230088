@@ -12,7 +12,7 @@
 #include <stddef.h>
 
 #include "ch32v4x7.h"
-#include "pl_log.h"
+#include "hal_log.hpp"
 #include "pl_tick.h"
 
 /* MACMIIAR：SMI 管理接口 */
@@ -211,13 +211,13 @@ int pl_eth_phy_init_step(void)
             }
             if ((phy_read(PHY_REG_ID1) != PHY_ID1_EXPECTED) ||
                 (phy_read(PHY_REG_ID2) != PHY_ID2_EXPECTED)) {
-                pl_log(PL_LOG_ERR, "eth", "PHY no response");
+                hal::Log::write(hal::Log::Level::Err, "eth", "PHY no response");
                 s_pi_state = PhyInitState::Error;
                 return -1;
             }
             const std::uint16_t bcr = phy_read(PHY_REG_BCR);
 
-            pl_log(PL_LOG_INFO, "eth", "phy id %04x:%04x bcr %04x",
+            hal::Log::write(hal::Log::Level::Info, "eth", "phy id %04x:%04x bcr %04x",
                    phy_read(PHY_REG_ID1), phy_read(PHY_REG_ID2), bcr);
             s_pi_state = PhyInitState::LedCfg;
             return 0;
@@ -269,13 +269,13 @@ err_t pl_eth_phy_init(void)
     for (waited = 0U; waited < PHY_AN_WAIT_MS; waited += LINK_POLL_PERIOD_MS) {
         bsr = phy_read(PHY_REG_BSR);
         if ((bsr & PHY_BSR_ANCOMPLETE) != 0U) {
-            pl_log(PL_LOG_INFO, "eth", "an complete bsr %04x", bsr);
+            hal::Log::write(hal::Log::Level::Info, "eth", "an complete bsr %04x", bsr);
             break;
         }
         pl_delay_ms(LINK_POLL_PERIOD_MS);
     }
     if (waited >= PHY_AN_WAIT_MS) {
-        pl_log(PL_LOG_WARN, "eth", "an pending bsr %04x (no link?)", bsr);
+        hal::Log::write(hal::Log::Level::Warn, "eth", "an pending bsr %04x (no link?)", bsr);
     }
 
     return ERR_OK;

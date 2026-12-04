@@ -21,7 +21,7 @@
 #include "pl_eth_internal.h"
 #include "pl_gpio.h"
 #include "pl_irq.h"
-#include "pl_log.h"
+#include "hal_log.hpp"
 #include "pl_tick.h"
 
 /* MACCR：MAC 配置 */
@@ -136,7 +136,7 @@ static void eth_count_log(uint32_t *counter, const char *what)
 {
     (*counter)++;
     if ((*counter == 1U) || ((*counter % 512U) == 0U)) {
-        pl_log(PL_LOG_WARN, "eth", "%s %lu", what, (unsigned long)*counter);
+        hal::Log::write(hal::Log::Level::Warn, "eth", "%s %lu", what, (unsigned long)*counter);
     }
 }
 
@@ -236,7 +236,7 @@ static int eth_clocks_step(void)
                 return 0;
             }
             if ((int32_t)(now - s_clk_deadline_ms) >= 0) {
-                pl_log(PL_LOG_WARN, "eth", "HSE not ready (timeout), skip MAC/PHY bring-up");
+                hal::Log::write(hal::Log::Level::Warn, "eth", "HSE not ready (timeout), skip MAC/PHY bring-up");
                 s_clk_state = EthClockState::Error;
                 return -1;
             }
@@ -253,7 +253,7 @@ static int eth_clocks_step(void)
                 return 0;
             }
             if ((int32_t)(now - s_clk_deadline_ms) >= 0) {
-                pl_log(PL_LOG_WARN, "eth", "ETHPLL off timeout, skip MAC/PHY bring-up");
+                hal::Log::write(hal::Log::Level::Warn, "eth", "ETHPLL off timeout, skip MAC/PHY bring-up");
                 s_clk_state = EthClockState::Error;
                 return -1;
             }
@@ -269,7 +269,7 @@ static int eth_clocks_step(void)
                 return 0;
             }
             if ((int32_t)(now - s_clk_deadline_ms) >= 0) {
-                pl_log(PL_LOG_WARN, "eth", "ETHPLL not ready (timeout), skip MAC/PHY bring-up");
+                hal::Log::write(hal::Log::Level::Warn, "eth", "ETHPLL not ready (timeout), skip MAC/PHY bring-up");
                 s_clk_state = EthClockState::Error;
                 return -1;
             }
@@ -392,7 +392,7 @@ static err_t dma_start(void)
         flush_timeout++;
     }
     if (flush_timeout >= 100000U) {
-        pl_log(PL_LOG_WARN, "eth", "tx fifo flush timeout");
+        hal::Log::write(hal::Log::Level::Warn, "eth", "tx fifo flush timeout");
     }
     ETH->MACCR |= ETH_MACCR_RE;
     ETH->DMAOMR |= (ETH_DMAOMR_ST | ETH_DMAOMR_SR);
@@ -596,7 +596,7 @@ err_t pl_eth_restart_step(void)
             (void)dma_start();
             s_started = true;
             s_setup_done = true;
-            pl_log(PL_LOG_INFO, "eth", "mac/phy restart ok");
+            hal::Log::write(hal::Log::Level::Info, "eth", "mac/phy restart ok");
             s_rs_state = EthRestartState::Done;
             return ERR_OK;
         case EthRestartState::Done:
@@ -621,7 +621,7 @@ err_t pl_eth_restart(void)
     }
 
     if (err != ERR_OK) {
-        pl_log(PL_LOG_ERR, "eth", "restart failed %d", (int)err);
+        hal::Log::write(hal::Log::Level::Err, "eth", "restart failed %d", (int)err);
     }
 
     return err;

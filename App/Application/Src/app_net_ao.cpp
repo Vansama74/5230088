@@ -17,7 +17,7 @@
 #include "dev_eth.h"
 #include "hal_tick.hpp"
 #include "pl_eth.h"
-#include "pl_log.h"
+#include "hal_log.hpp"
 #include "pl_net.h"
 
 /* QDEFER 自检：1=每次进入 RESTARTING 时自投一个无害 SIG_NET_TEST_STOP，
@@ -170,11 +170,11 @@ void NetAO::begin_restart()
 
     if (err == ERR_OK) {
         restart_begun_ = true;
-        pl_log(PL_LOG_WARN, "eth", "selfheal restart #%lu", (unsigned long)restart_count_);
+        hal::Log::write(hal::Log::Level::Warn, "eth", "selfheal restart #%lu", (unsigned long)restart_count_);
         return;
     }
 
-    pl_log(PL_LOG_ERR, "eth", "selfheal begin failed %d", (int)err);
+    hal::Log::write(hal::Log::Level::Err, "eth", "selfheal begin failed %d", (int)err);
     restart_due_ms_ = now + restart_backoff_ms_;
     restart_backoff_ms_ = (restart_backoff_ms_ < (k_backoff_max_ms / 2U))
                               ? (restart_backoff_ms_ * 2U)
@@ -202,7 +202,7 @@ Q_STATE_DEF(NetAO, waiting_link)
         case Q_ENTRY_SIG:
             /* RESTARTING 期间延迟的命令在链路恢复后重新投递 */
             while (recall(&defer_q_)) {
-                pl_log(PL_LOG_INFO, "net", "recall");
+                hal::Log::write(hal::Log::Level::Info, "net", "recall");
             }
             return Q_RET_HANDLED;
         case Q_EXIT_SIG:
@@ -221,7 +221,7 @@ Q_STATE_DEF(NetAO, waiting_link)
                 return tran(Q_STATE_CAST(&NetAO::running));
             }
             if (health != PL_ETH_HEALTH_OK) {
-                pl_log(PL_LOG_ERR, "eth", "health %s", health_name(static_cast<std::uint8_t>(health)));
+                hal::Log::write(hal::Log::Level::Err, "eth", "health %s", health_name(static_cast<std::uint8_t>(health)));
                 publish_health(static_cast<std::uint8_t>(health), restart_count_ + 1U);
                 return tran(Q_STATE_CAST(&NetAO::restarting));
             }
@@ -243,7 +243,7 @@ Q_STATE_DEF(NetAO, waiting_link)
             auto const *ev = Q_EVT_CAST(ao_evt::EvtNetIp);
 
             if (pl_net_set_ip(ev->ip, ev->mask, ev->gw) != ERR_OK) {
-                pl_log(PL_LOG_ERR, "net", "set ip failed");
+                hal::Log::write(hal::Log::Level::Err, "net", "set ip failed");
             }
             return Q_RET_HANDLED;
         }
@@ -272,7 +272,7 @@ Q_STATE_DEF(NetAO, running)
             dev_eth_poll_link();
 
             if (health != PL_ETH_HEALTH_OK) {
-                pl_log(PL_LOG_ERR, "eth", "health %s", health_name(static_cast<std::uint8_t>(health)));
+                hal::Log::write(hal::Log::Level::Err, "eth", "health %s", health_name(static_cast<std::uint8_t>(health)));
                 publish_health(static_cast<std::uint8_t>(health), restart_count_ + 1U);
                 return tran(Q_STATE_CAST(&NetAO::restarting));
             }
@@ -302,7 +302,7 @@ Q_STATE_DEF(NetAO, running)
             auto const *ev = Q_EVT_CAST(ao_evt::EvtNetIp);
 
             if (pl_net_set_ip(ev->ip, ev->mask, ev->gw) != ERR_OK) {
-                pl_log(PL_LOG_ERR, "net", "set ip failed");
+                hal::Log::write(hal::Log::Level::Err, "net", "set ip failed");
             }
             return Q_RET_HANDLED;
         }
@@ -341,10 +341,10 @@ Q_STATE_DEF(NetAO, restarting)
         case ao_evt::SIG_NET_SET_IP:
             /* RESTARTING 期间命令延迟到链路恢复后（QDEFER/QRECALL） */
             if (defer(&defer_q_, e)) {
-                pl_log(PL_LOG_INFO, "net", "defer sig %04x", (unsigned)e->sig);
+                hal::Log::write(hal::Log::Level::Info, "net", "defer sig %04x", (unsigned)e->sig);
             }
             else {
-                pl_log(PL_LOG_WARN, "net", "defer full sig %04x", (unsigned)e->sig);
+                hal::Log::write(hal::Log::Level::Warn, "net", "defer full sig %04x", (unsigned)e->sig);
             }
             return Q_RET_HANDLED;
         case ao_evt::SIG_NET_TICK: {

@@ -1,18 +1,18 @@
 /**
- * @file    pl_flash.cpp
- * @brief   内部 Flash 4KB 扇区擦除、逐字编程与回读校验；契约见 pl_flash.h
+ * @file    hal_flash.cpp
+ * @brief   hal::Flash 实现：4KB 扇区擦除、256B 页编程与回读校验；契约见 hal_flash.hpp
  *
  * 详见 docs/02_HAL_BSP接口设计.md §2.1
  */
 
-#include "pl_flash.h"
+#include "hal_flash.hpp"
 
-#include <stddef.h>
+#include <cstddef>
 
 #include "ch32v4x7.h"
 #include "initcall.h"
 #include "pl_irq.h"
-#include "pl_iwdg.h"
+#include "hal_iwdg.hpp"
 
 #define FLASH_KEY1          (0x45670123U)
 #define FLASH_KEY2          (0xCDEF89ABU)
@@ -26,7 +26,9 @@
 #define FLASH_BLANK_WORD    (0xE339E339U)   /**< CH32V407 擦除后空白 word（非 0xFFFFFFFF，见 RM 第 32 章） */
 #define FLASH_VERIFY_SAMPLES (3U)           /**< 每扇区回读抽样点数：首/中/末 */
 
-static bool is_range_valid(uint32_t addr, uint32_t len)
+namespace {
+
+static bool is_range_valid(std::uint32_t addr, std::uint32_t len)
 {
     /* 下界检查省略：PL_FLASH_BASE=0（0x0000_0000 系主映射）时 addr < 0 恒为假。
        上界先判 addr，避免 PL_FLASH_END - addr 下溢回绕。 */
@@ -45,7 +47,7 @@ static void wait_loop_feed(void); /* 前置声明：wait_wr_ready 在前 */
 
 static err_t wait_wr_ready(void)
 {
-    uint32_t loops = FLASH_OP_TIMEOUT;
+    std::uint32_t loops = FLASH_OP_TIMEOUT;
 
     while (((FLASH->STATR & FLASH_STATR_WRBSY) != 0U) && (loops > 0U)) {
         wait_loop_feed();
@@ -54,22 +56,22 @@ static err_t wait_wr_ready(void)
     return (loops == 0U) ? ERR_FLASH : ERR_OK;
 }
 
-static uint32_t s_page_buf[PL_FLASH_PAGE_SIZE / 4U];
+static std::uint32_t s_page_buf[PL_FLASH_PAGE_SIZE / 4U];
 
 static void wait_loop_feed(void)
 {
     /* 忙等周期喂狗：擦写最坏超时约 4.3s，与 IWDG 5s 窗口临界；
        不喂狗会在慢擦写时被咬死 → 复位重装死循环（2026-12-04 板上实证）。 */
-    static uint32_t s_loops = 0U;
+    static std::uint32_t s_loops = 0U;
 
     if ((++s_loops & 0xFFFFU) == 0U) {
-        pl_iwdg_feed();
+        hal::Iwdg::feed();
     }
 }
 
 static err_t wait_ready(void)
 {
-    uint32_t loops = FLASH_OP_TIMEOUT;
+    std::uint32_t loops = FLASH_OP_TIMEOUT;
 
     while (((FLASH->STATR & FLASH_STATR_BSY) != 0U) && (loops > 0U)) {
         wait_loop_feed();
@@ -91,7 +93,7 @@ static void flash_exit_enhanced_read(void)
 {
     FLASH->CTLR &= ~FLASH_CTLR_EHMOD;
     FLASH->CTLR |= FLASH_CTLR_RSENACT;
-    for (uint32_t i = 0U; i < 100000U; i++) {
+    for (std::uint32_t i = 0U; i < 100000U; i++) {
         if ((FLASH->STATR & FLASH_STATR_EHMODS) == 0U) {
             break;
         }
@@ -106,7 +108,7 @@ static void flash_exit_enhanced_read(void)
 static void flash_enter_enhanced_read(void)
 {
     FLASH->CTLR |= FLASH_CTLR_EHMOD;
-    for (uint32_t i = 0U; i < 100000U; i++) {
+    for (std::uint32_t i = 0U; i < 100000U; i++) {
         if ((FLASH->STATR & FLASH_STATR_EHMODS) != 0U) {
             break;
         }
@@ -131,15 +133,15 @@ static void flash_unlock(void)
 }
 
 /* 擦除后回读抽样校验：首 word、中间 word、末 word 必须全为 0xFF（docs/02 §2.1） */
-static err_t verify_blank_samples(uint32_t addr)
+static err_t verify_blank_samples(std::uint32_t addr)
 {
-    static const uint32_t s_offsets[FLASH_VERIFY_SAMPLES] = {
+    static const std::uint32_t s_offsets[FLASH_VERIFY_SAMPLES] = {
         0U, (PL_FLASH_SECTOR_SIZE / 2U), (PL_FLASH_SECTOR_SIZE - 4U),
     };
-    uint32_t i = 0U;
+    std::uint32_t i = 0U;
 
     for (i = 0U; i < FLASH_VERIFY_SAMPLES; i++) {
-        if (*(const volatile uint32_t *)(addr + s_offsets[i]) != FLASH_BLANK_WORD) {
+        if (*(const volatile std::uint32_t *)(addr + s_offsets[i]) != FLASH_BLANK_WORD) {
             return ERR_VERIFY;
         }
     }
@@ -147,26 +149,30 @@ static err_t verify_blank_samples(uint32_t addr)
     return ERR_OK;
 }
 
-void pl_flash_init(void)
+} // namespace
+
+namespace hal {
+
+void Flash::init()
 {
     FLASH->CTLR |= FLASH_CTLR_LOCK;
 }
 
-uint32_t pl_flash_sector_size(void)
+std::uint32_t Flash::sector_size()
 {
     return PL_FLASH_SECTOR_SIZE;
 }
 
-uint32_t pl_flash_sector_base(uint32_t addr)
+std::uint32_t Flash::sector_base(std::uint32_t addr)
 {
     return addr & ~(PL_FLASH_SECTOR_SIZE - 1U);
 }
 
-err_t pl_flash_read(uint32_t addr, void *buf, uint32_t len)
+err_t Flash::read(std::uint32_t addr, void *buf, std::uint32_t len)
 {
-    const uint8_t *src = (const uint8_t *)addr;
-    uint8_t *dst = (uint8_t *)buf;
-    uint32_t i = 0U;
+    const std::uint8_t *src = (const std::uint8_t *)addr;
+    std::uint8_t *dst = (std::uint8_t *)buf;
+    std::uint32_t i = 0U;
 
     if ((buf == NULL) && (len != 0U)) {
         return ERR_PARAM;
@@ -182,10 +188,10 @@ err_t pl_flash_read(uint32_t addr, void *buf, uint32_t len)
     return ERR_OK;
 }
 
-err_t pl_flash_erase_sector(uint32_t addr)
+err_t Flash::erase_sector(std::uint32_t addr)
 {
     err_t ret = ERR_OK;
-    uint32_t irq_state = 0U;
+    std::uint32_t irq_state = 0U;
 
     if (((addr % PL_FLASH_SECTOR_SIZE) != 0U) || (!is_range_valid(addr, PL_FLASH_SECTOR_SIZE))) {
         return ERR_PARAM;
@@ -211,10 +217,10 @@ err_t pl_flash_erase_sector(uint32_t addr)
     return ret;
 }
 
-err_t pl_flash_erase(uint32_t addr, uint32_t len)
+err_t Flash::erase(std::uint32_t addr, std::uint32_t len)
 {
     err_t ret = ERR_OK;
-    uint32_t offset = 0U;
+    std::uint32_t offset = 0U;
 
     if (((addr % PL_FLASH_SECTOR_SIZE) != 0U) || ((len % PL_FLASH_SECTOR_SIZE) != 0U) ||
         (!is_range_valid(addr, len))) {
@@ -222,7 +228,7 @@ err_t pl_flash_erase(uint32_t addr, uint32_t len)
     }
 
     for (offset = 0U; offset < len; offset += PL_FLASH_SECTOR_SIZE) {
-        ret = pl_flash_erase_sector(addr + offset);
+        ret = Flash::erase_sector(addr + offset);
         if (ret != ERR_OK) {
             return ret;
         }
@@ -231,13 +237,13 @@ err_t pl_flash_erase(uint32_t addr, uint32_t len)
     return ERR_OK;
 }
 
-err_t pl_flash_write(uint32_t addr, const void *buf, uint32_t len)
+err_t Flash::write(std::uint32_t addr, const void *buf, std::uint32_t len)
 {
-    const uint8_t *src = (const uint8_t *)buf;
+    const std::uint8_t *src = (const std::uint8_t *)buf;
     err_t ret = ERR_OK;
-    uint32_t irq_state = 0U;
-    uint32_t offset = 0U;
-    uint32_t i = 0U;
+    std::uint32_t irq_state = 0U;
+    std::uint32_t offset = 0U;
+    std::uint32_t i = 0U;
 
     if (((addr % 4U) != 0U) || ((len % 4U) != 0U) || (buf == NULL) || (len == 0U)) {
         return ERR_PARAM;
@@ -256,7 +262,7 @@ err_t pl_flash_write(uint32_t addr, const void *buf, uint32_t len)
     flash_clear_flags();
 
     for (offset = 0U; offset < len; offset += PL_FLASH_PAGE_SIZE) {
-        const uint32_t chunk = ((len - offset) > PL_FLASH_PAGE_SIZE) ? PL_FLASH_PAGE_SIZE
+        const std::uint32_t chunk = ((len - offset) > PL_FLASH_PAGE_SIZE) ? PL_FLASH_PAGE_SIZE
                                                                      : (len - offset);
 
         /* 组一整页：数据 + 0xFF 补尾 */
@@ -264,7 +270,7 @@ err_t pl_flash_write(uint32_t addr, const void *buf, uint32_t len)
             s_page_buf[i] = 0xFFFFFFFFU;
         }
         for (i = 0U; i < chunk; i++) {
-            ((uint8_t *)s_page_buf)[i] = src[offset + i];
+            ((std::uint8_t *)s_page_buf)[i] = src[offset + i];
         }
 
         FLASH->CTLR |= FLASH_CTLR_PAGE_PG;
@@ -275,7 +281,7 @@ err_t pl_flash_write(uint32_t addr, const void *buf, uint32_t len)
         if (ret == ERR_OK) {
             /* EVT FLASH_ProgramPage_Fast：逐字写真实 Flash 地址，每字后等 WRBSY=0 */
             for (i = 0U; i < (PL_FLASH_PAGE_SIZE / 4U); i++) {
-                *(volatile uint32_t *)((addr | FLASH_ALIAS_BASE) + offset + i * 4U) = s_page_buf[i];
+                *(volatile std::uint32_t *)((addr | FLASH_ALIAS_BASE) + offset + i * 4U) = s_page_buf[i];
                 ret = wait_wr_ready();
                 if (ret != ERR_OK) {
                     break;
@@ -292,7 +298,7 @@ err_t pl_flash_write(uint32_t addr, const void *buf, uint32_t len)
         }
 
         for (i = 0U; i < chunk; i++) {
-            if (*(const volatile uint8_t *)(addr + offset + i) != src[offset + i]) {
+            if (*(const volatile std::uint8_t *)(addr + offset + i) != src[offset + i]) {
                 ret = ERR_VERIFY;
                 break;
             }
@@ -309,9 +315,9 @@ err_t pl_flash_write(uint32_t addr, const void *buf, uint32_t len)
     return ret;
 }
 
-bool pl_flash_is_blank(uint32_t addr, uint32_t len)
+bool Flash::is_blank(std::uint32_t addr, std::uint32_t len)
 {
-    uint32_t offset = 0U;
+    std::uint32_t offset = 0U;
 
     if (!is_range_valid(addr, len)) {
         return false;
@@ -319,8 +325,8 @@ bool pl_flash_is_blank(uint32_t addr, uint32_t len)
 
     for (offset = 0U; offset < len; offset++) {
         /* CH32V407 空白字节：偶地址 0x39、奇地址 0xE3（word 0xE339E339） */
-        const uint8_t blank = (((addr + offset) & 1U) == 0U) ? 0x39U : 0xE3U;
-        if (*(const volatile uint8_t *)(addr + offset) != blank) {
+        const std::uint8_t blank = (((addr + offset) & 1U) == 0U) ? 0x39U : 0xE3U;
+        if (*(const volatile std::uint8_t *)(addr + offset) != blank) {
             return false;
         }
     }
@@ -328,4 +334,12 @@ bool pl_flash_is_blank(uint32_t addr, uint32_t len)
     return true;
 }
 
-hw_pl_initcall(pl_flash_init);
+} // namespace hal
+
+/* 类静态成员不能直接进 initcall 宏（:: 无法拼接符号名）：用文件级垫片转发 */
+static void hal_flash_initcall(void)
+{
+    hal::Flash::init();
+}
+
+hw_pl_initcall(hal_flash_initcall);

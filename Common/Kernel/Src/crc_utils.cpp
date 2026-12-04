@@ -9,7 +9,7 @@
 
 #include <stddef.h>
 
-#include "pl_assert.h"
+#include "hal_assert.hpp"
 
 #define CRC32_POLY      (0x04C11DB7U)
 #define CRC32_INIT      (0xFFFFFFFFU)
