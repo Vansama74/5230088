@@ -7,7 +7,7 @@
  * ③ 每个灯只接受其允许的模式子集（STAT：Off/Solid/Blink500ms/Blink2s；
  *    RUN：Off/Heartbeat1s/Blink2s），非法模式归一为 Off；
  * ④ poll() 非阻塞、可 1ms 周期调用；tick 晚到只补翻一次，不追帧。
- * 详见 docs/10_AO架构接口设计.md §4.1、docs/02_HAL_BSP接口设计.md §3.2
+ * 详见 docs/②架构契约/②接口契约.md（附录卷 II） §4.1、docs/②架构契约/②接口契约.md §3.2
  */
 
 #pragma once

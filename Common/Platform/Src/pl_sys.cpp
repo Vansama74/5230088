@@ -7,7 +7,7 @@
  * 网口重建由 Application 层执行。
  * CSS（时钟安全系统，RM §3.3.6）作为硬件级兜底：HSE 故障由硬件捕获并切到
  * HSI，经 NMI 上报；NMI 只清 CSSF、计数、置标志，恢复仍走既有自适应流程。
- * 详见 docs/02_HAL_BSP接口设计.md §1.1
+ * 详见 docs/②架构契约/②接口契约.md §1.1
  */
 
 #include "pl_sys.h"
@@ -710,7 +710,7 @@ void pl_sys_reset(void)
 void pl_sys_jump(uint32_t entry)
 {
     (void)entry;
-    /* TODO(next): 按 docs/05 §6.4 关中断、停 DMA/时基、pl_sys_deinit()、设 sp、
+    /* TODO(next): 按 docs/②架构契约/③Flash分区与Bootloader.md §6.4 关中断、停 DMA/时基、pl_sys_deinit()、设 sp、
        fence.i 后 jr entry；骨架阶段只保留不返回的桩。 */
     for (;;) {
     }

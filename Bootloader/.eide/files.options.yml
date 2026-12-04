@@ -5,6 +5,6 @@
 # 语法见 docs/04_构建与环境.md §1.6。
 version: "2.1"
 options:
-    boot:
+    Bootloader:
         files: {}
         virtualPathFiles: {}

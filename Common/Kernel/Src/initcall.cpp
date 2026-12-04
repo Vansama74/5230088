@@ -2,7 +2,7 @@
  * @file    initcall.cpp
  * @brief   初始化表遍历（C++ 实现，C 链接边界）；契约见 initcall.h
  *
- * 详见 docs/02_HAL_BSP接口设计.md §0.5
+ * 详见 docs/②架构契约/②接口契约.md §0.5
  */
 
 #include "initcall.h"

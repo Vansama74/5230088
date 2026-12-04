@@ -6,11 +6,11 @@
  * ② 初始化必须幂等，重复调用返回成功后不再配置硬件；
  * ③ 同层内不保证链接顺序，被依赖模块由使用者内部先初始化。
  *
- * 运行序（docs/01 §8.2）：hw 段在 main() 内、调度器启动前由
+ * 运行序（docs/②架构契约/①架构与总规划.md §3.1（原 docs/01 §8.2）：hw 段在 main() 内、调度器启动前由
  * initcall_run(__hw_initcall_start, __hw_initcall_end) 执行；
  * sw 段在 init_task 内（调度器已运行）执行。boot/recovery 保持裸机，
  * sw 段宏存在但无注册者（链接脚本段保留为空，无害）。
- * 详见 docs/02_HAL_BSP接口设计.md §0.5、docs/04_构建与环境.md §3
+ * 详见 docs/②架构契约/②接口契约.md §0.5、docs/③工程历史/①工程规范与构建.md（附录卷 II） §3
  */
 
 #pragma once

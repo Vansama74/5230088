@@ -2,9 +2,9 @@
  * @file    pl_net.cpp
  * @brief   LwIP 适配层薄壳：init/up/poll/IP 配置；不含任何 LwIP 头文件
  *
- * 唯一允许包含 lwip 头文件的文件是 pl_net_adapt.c（docs/02 §6.2）；
+ * 唯一允许包含 lwip 头文件的文件是 pl_net_adapt.c（docs/②架构契约/②接口契约.md §6.2）；
  * 本文件只做状态机与转发。
- * 详见 docs/02_HAL_BSP接口设计.md §6.2
+ * 详见 docs/②架构契约/②接口契约.md §6.2
  */
 
 #include "pl_net.h"
@@ -50,7 +50,7 @@ void pl_net_poll(void)
 {
     uint32_t budget = PL_ETH_RX_DESC_COUNT;
 
-    /* 批量取帧（docs/02 §6.2）：把 DMA 环里已完成的帧在同一轮取完，上限一圈环深。
+    /* 批量取帧（docs/②架构契约/②接口契约.md §6.2）：把 DMA 环里已完成的帧在同一轮取完，上限一圈环深。
        1ms 轮询节拍下每轮只取 1 帧会把接收锁在 1000 帧/s，TCP 发送又被
        「每轮 1 个 ACK」锁在 1 MSS/ms（2026-11-09 实测瓶颈）；批量后一轮最多
        PL_ETH_RX_DESC_COUNT 帧，仍保证 compat_task 的喂狗/LED/日志不被饿死。 */

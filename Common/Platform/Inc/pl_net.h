@@ -5,7 +5,7 @@
  * 契约（改错静默致现场故障）：① 本头禁止 LwIP 类型；
  * ② 仅 pl_net_adapt.c 可含 lwip 头；③ Flash 擦写期间不调 pl_net_poll；
  * ④ MAC 在 init 前由 dev_eth_init 确定，不可改。
- * 详见 docs/02_HAL_BSP接口设计.md §6.2
+ * 详见 docs/②架构契约/②接口契约.md §6.2
  */
 
 #pragma once
@@ -52,7 +52,7 @@ void pl_net_set_link(bool up);
 }
 #endif
 
-/* ---- UDP 通道（0E IAP，docs/06 §2.2） ---- */
+/* ---- UDP 通道（0E IAP，docs/②架构契约/④远程升级协议.md §2.2） ---- */
 
 /** @brief UDP 收包回调：NO_SYS=1 下在 pl_net_poll 上下文执行，只转储不处理。 */
 typedef void (*pl_net_udp_rx_cb_t)(void *ctx, const uint8_t src_ip[4], uint16_t src_port,

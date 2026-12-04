@@ -35,8 +35,8 @@ void Net::poll(std::uint32_t budget)
 void Net::periodic()
 {
     /* 本集成中 lwIP 定时器（sys_check_timeouts）在 poll() 内一并推进
-       （pl_net_poll → pl_net_adapt_periodic，docs/02 §6.2）；
-       保留本入口对齐 docs/10 §5.1 契约，M6 吸收垫片时再拆分。 */
+       （pl_net_poll → pl_net_adapt_periodic，docs/②架构契约/②接口契约.md §6.2）；
+       保留本入口对齐 docs/②架构契约/②接口契约.md（附录卷 II） §5.1 契约，M6 吸收垫片时再拆分。 */
 }
 
 bool Net::link_up() const

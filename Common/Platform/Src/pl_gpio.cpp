@@ -3,7 +3,7 @@
  * @brief   C 兼容垫片：全部转发到 hal::Gpio 的唯一实现；迁移完成后删除
  *
  * 本文件只保留 C 链接 API（pl_gpio.h），供尚未迁移的 pl_uart/pl_eth 等使用。
- * 新代码一律使用 hal::Gpio<Port, Pin>（docs/10 §3.2）。
+ * 新代码一律使用 hal::Gpio<Port, Pin>（docs/②架构契约/②接口契约.md（附录卷 II） §3.2）。
  */
 
 #include "pl_gpio.h"

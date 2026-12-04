@@ -8,7 +8,7 @@
  * ⑤ 自适应波特率提供非阻塞 begin/poll/abort（EXTI 边沿测量，AO RTC 内只轮询）；
  *    旧阻塞版 pl_uart_autobaud 仅保留给非 AO 调用方。测量期间关闭 RXNE 中断，
  *    结束重配外设并清空 RX 环，由调用方保证 TX 空闲。
- * 详见 docs/02_HAL_BSP接口设计.md §4.1
+ * 详见 docs/②架构契约/②接口契约.md §4.1
  */
 
 #pragma once

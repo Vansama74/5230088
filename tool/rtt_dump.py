@@ -12,7 +12,7 @@ WCH 的 OpenOCD 分支只注册了 `rtt server start/stop`，没有上游的 `rt
 用法（需 OpenOCD 已挂目标运行，telnet 端口默认 4444）：
     python tool/rtt_dump.py --cb 0x20023184        # 一次性 dump 当前环内容
     python tool/rtt_dump.py --cb 0x20023184 --tail # 持续增量输出（Ctrl-C 退出）
-    python tool/rtt_dump.py --map build/app_debug/5230088_app.map --tail
+    python tool/rtt_dump.py --map build/AppDebug/5230088_app.map --tail
                                                    # 自动从 map 取 _pl_rtt_cb
 
 控制块地址从 map 的 `_pl_rtt_cb` 取；wch 分支的 rtt server 不能用时用它替代。

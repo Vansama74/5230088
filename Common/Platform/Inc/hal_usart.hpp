@@ -7,7 +7,7 @@
  * ④ USART7 必须 remap、USART8 半双工必须先注册 dir_cb；
  * ⑤ 自适应波特率提供非阻塞 begin/poll/abort（EXTI 边沿测量），AO RTC 内只轮询；
  *    旧阻塞版 autobaud 仅保留给非 AO 调用方。
- * 详见 docs/10_AO架构接口设计.md §3.1、docs/02_HAL_BSP接口设计.md §4.1
+ * 详见 docs/②架构契约/②接口契约.md（附录卷 II） §3.1、docs/②架构契约/②接口契约.md §4.1
  */
 
 #pragma once

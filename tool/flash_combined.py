@@ -50,9 +50,9 @@ def main(argv=None):
     ap.add_argument("--out", default=os.path.join(REPO, "build", "combined_flash.bin"))
     args = ap.parse_args(argv)
 
-    boot = load("boot/5230088_boot.bin")
-    rec = load("recovery/5230088_recovery.bin")
-    app = load("app/5230088_app.bin")
+    boot = load("Bootloader/5230088_boot.bin")
+    rec = load("Recovery/5230088_recovery.bin")
+    app = load("App/5230088_app.bin")
 
     size = APP_OFF + len(app)
     img = bytearray(b"\xFF" * size)

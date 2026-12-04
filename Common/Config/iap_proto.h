@@ -2,10 +2,10 @@
  * @file    iap_proto.h
  * @brief   0E 远程升级协议与 .ota 包头常量（本阶段只落常量，不实现协议）
  *
- * 契约（改错静默致现场故障）：① 帧头、命令码、长度上限与 docs/06 一致；
+ * 契约（改错静默致现场故障）：① 帧头、命令码、长度上限与 docs/②架构契约/④远程升级协议.md 一致；
  * ② CRC 一律用 crc32_words_be()，按 word MSB-first 喂数；
  * ③ 命令码高 16 位区分方向，应答固定 0xB4xx。
- * 详见 docs/06_远程升级协议.md §3、§4、§7；docs/05_Flash分区与Bootloader.md §10.2
+ * 详见 docs/②架构契约/④远程升级协议.md §3、§4、§7；docs/②架构契约/③Flash分区与Bootloader.md §10.2
  */
 
 #pragma once

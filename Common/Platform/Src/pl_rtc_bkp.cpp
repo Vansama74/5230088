@@ -2,7 +2,7 @@
  * @file    pl_rtc_bkp.cpp
  * @brief   RTC 备份域寄存器读写实现；契约见 pl_rtc_bkp.h
  *
- * 寄存器映射（docs/02 §1.7）：BKP 外设 16 位 DATAR1..42，本设计占用
+ * 寄存器映射（docs/②架构契约/②接口契约.md §1.7）：BKP 外设 16 位 DATAR1..42，本设计占用
  * DATAR1..6，32 位寄存器 = 相邻两个 16 位（低字在前）。
  * 写入前需 PWR_CTLR.DBP 解开备份域写保护 + BKP 时钟（PB1PCENR）。
  */

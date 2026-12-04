@@ -6,7 +6,7 @@
  * ② pl_sys_clk_hz 返回实测值，非宏常量；③ 复位原因在清标志前读；
  * ④ pl_sys_jump 关中断停外设后跳转，不返回；
  * ⑤ 停振只在本模块处理；时钟变后先重配 UART 波特率。
- * 详见 docs/02_HAL_BSP接口设计.md §1.1
+ * 详见 docs/②架构契约/②接口契约.md §1.1
  */
 
 #pragma once
@@ -130,7 +130,7 @@ void pl_sys_reset(void);
 /**
  * @brief  关中断、停外设后跳转到 entry。
  * @param  entry  目标入口地址，必须落在可执行分区内。
- * @note   骨架阶段为桩，跳转序列待 docs/05 §6.4 落地。
+ * @note   骨架阶段为桩，跳转序列待 docs/②架构契约/③Flash分区与Bootloader.md §6.4 落地。
  */
 void pl_sys_jump(uint32_t entry);
 

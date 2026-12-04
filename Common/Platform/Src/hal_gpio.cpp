@@ -3,7 +3,7 @@
  * @brief   Gpio<Port, Pin> 实现：寄存器级引脚配置与读写；契约见 hal_gpio.hpp
  *
  * 本文件是 GPIO 操作的唯一实现；pl_gpio.cpp 在迁移期作为 C 兼容垫片转发到此。
- * 详见 docs/10_AO架构接口设计.md §3.2
+ * 详见 docs/②架构契约/②接口契约.md（附录卷 II） §3.2
  */
 
 #include "hal_gpio.hpp"
@@ -27,7 +27,7 @@ struct PinRef {
     std::uint8_t pin;
 };
 
-/* 11 个悬空脚（docs/00 §4、docs/02 §3.1 约束 5）：端口编号 0=A..4=E */
+/* 11 个悬空脚（docs/①硬件/①主控板硬件详情.md §4、docs/②架构契约/②接口契约.md §3.1 约束 5）：端口编号 0=A..4=E */
 constexpr PinRef k_reserved[] = {
     {2U, 13U}, {2U, 14U}, {2U, 15U}, {1U, 0U},  {1U, 1U},  {3U, 8U},
     {0U, 11U}, {0U, 12U}, {4U, 10U}, {4U, 11U}, {1U, 7U},

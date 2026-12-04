@@ -5,7 +5,7 @@
  * mode 2 = USART1 回环；mode 3 = USART1 自适应波特率；mode 4 = USART3 回环；
  * mode 5 = USART8 半双工回环（DE=PE7 由 dir_cb 驱动）；mode 6 = USART1 8E1 回环。
  * 回环帧 32 字节（长度/序号/递增数据/XOR 校验），与最近发送帧逐字节比对。
- * 详见 docs/02_HAL_BSP接口设计.md §4.1
+ * 详见 docs/②架构契约/②接口契约.md §4.1
  */
 
 #include "app_uart_test.h"

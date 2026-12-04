@@ -2,19 +2,20 @@
  * @file    boot_main.cpp
  * @brief   Bootloader 目标入口（M5'）：最小初始化后交 BootController（决策/安装/跳转）
  *
- * 启动链（docs/05 §6.1）：pl_sys_init → pl_gpio_init → hw initcall（pl_flash/
+ * 启动链（docs/②架构契约/③Flash分区与Bootloader.md §6.1）：pl_sys_init → pl_gpio_init → hw initcall（pl_flash/
  * pl_crc/pl_rtc_bkp/pl_iwdg/pl_uart/pl_log）→ IWDG → 横幅/CRC 自检 →
  * BootController::run()（永不返回）。
- * 详见 docs/05_Flash分区与Bootloader.md §6
+ * 详见 docs/②架构契约/③Flash分区与Bootloader.md §6
  */
 
 #include "boot.h"
 
 #include "board_config.h"
 #include "board_pins.h"
-#include "crc_utils.h"
 #include "fw_version.h"
 #include "initcall.h"
+#include "hal_crc.hpp"
+#include "hal_fault.hpp"
 #include "hal_gpio.hpp"
 #include "hal_iwdg.hpp"
 #include "hal_log.hpp"
@@ -40,19 +41,13 @@ void led_off()
 } // namespace
 
 /* HardFault 兜底：跳转 App 的窗口期（App 尚未写 mtvec）意外异常会落入 Boot
-   向量表；先把现场落到固定 RAM（0x20022000，App .bss 之上、栈水位之下，
-   启动不清），软复位重走决策流程。格式与 App 侧一致。 */
+   向量表；现场由 hal::Fault 落固定 RAM 0x20022000（App .bss 之上、栈水位
+   之下，启动不清——Boot 分支存储 ABI，docs/②架构契约/①架构与总规划.md §3.2），软复位重走决策流程。 */
 extern "C" void HardFault_Handler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
 
 extern "C" void HardFault_Handler(void)
 {
-    volatile std::uint32_t *rec = (volatile std::uint32_t *)0x20022000U;
-
-    rec[0] = 0xDEADF00DU;
-    __asm__ volatile("csrr %0, mepc" : "=r"(rec[1]));
-    __asm__ volatile("csrr %0, mcause" : "=r"(rec[2]));
-    __asm__ volatile("csrr %0, mtval" : "=r"(rec[3]));
-    rec[4] = rec[4] + 1U;
+    hal::Fault::record_hardfault();
     pl_sys_reset();
 }
 
@@ -83,12 +78,13 @@ int main(void)
     boot_led_service(); /* STAT 亮起，RUN 保持常灭 */
 
     hal::Log::write(hal::Log::Level::Info, "boot", "%s %s v%s", PRODUCT_CODE, BUILD_TARGET_NAME, FW_VERSION);
+    hal::Fault::report_on_boot(); /* 跳转窗口 trap 现场（0x20022000，Boot 分支存储） */
 
-    if (crc_utils_selftest() != ERR_OK) {
+    if (!hal::Crc::selftest()) {
         hal::Log::write(hal::Log::Level::Err, "crc", "selftest failed");
     }
 
-    /* boot 无网口、无长阻塞：initcall 后立即启动 IWDG（docs/05 §6.1） */
+    /* boot 无网口、无长阻塞：initcall 后立即启动 IWDG（docs/②架构契约/③Flash分区与Bootloader.md §6.1） */
     hal::Iwdg::start();
 
     boot::Controller::instance().run();

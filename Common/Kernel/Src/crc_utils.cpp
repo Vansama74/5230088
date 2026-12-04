@@ -2,7 +2,7 @@
  * @file    crc_utils.cpp
  * @brief   CRC32-MPEG2 的 word MSB-first 口径（C++ 实现，C 链接边界）；契约见 crc_utils.h
  *
- * 详见 docs/02_HAL_BSP接口设计.md §10.2
+ * 详见 docs/②架构契约/②接口契约.md §10.2
  */
 
 #include "crc_utils.h"
@@ -54,7 +54,7 @@ uint32_t crc32_words_be(const uint32_t *words, uint32_t count)
     return crc;
 }
 
-/* CRC 固定测试向量（docs/02 §2.2、§10.2）；任一不符说明 CRC 实现被破坏。
+/* CRC 固定测试向量（docs/②架构契约/②接口契约.md §2.2、§10.2）；任一不符说明 CRC 实现被破坏。
    word 口径三向量走公共 API；"123456789" 字节流口径按契约③只在内部逐字节
    验证，不对外恢复 crc32_bytes。 */
 err_t crc_utils_selftest(void)

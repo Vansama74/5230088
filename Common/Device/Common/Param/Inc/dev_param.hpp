@@ -2,11 +2,11 @@
  * @file    dev_param.hpp
  * @brief   PARAM 双份记录读写（网络参数/业务端口等用户参数）
  *
- * 契约（改错静默致现场故障）：① 布局与 docs/05 §5.3 逐字节一致（boot_record.h）；
+ * 契约（改错静默致现场故障）：① 布局与 docs/②架构契约/③Flash分区与Bootloader.md §5.3 逐字节一致（boot_record.h）；
  * ② 写入 = 擦非活动副本扇区 → 写 68B → 回读校验 CRC；
- * ③ 两份均无效时 load() 按出厂默认重建（docs/06 §11 D4）；
- * ④ 升级会话期间禁止写（docs/05 §7.6，调用方把关）。
- * 详见 docs/05_Flash分区与Bootloader.md §5.3、docs/06_远程升级协议.md §11
+ * ③ 两份均无效时 load() 按出厂默认重建（docs/②架构契约/④远程升级协议.md §11 D4）；
+ * ④ 升级会话期间禁止写（docs/②架构契约/③Flash分区与Bootloader.md §7.6，调用方把关）。
+ * 详见 docs/②架构契约/③Flash分区与Bootloader.md §5.3、docs/②架构契约/④远程升级协议.md §11
  */
 
 #pragma once

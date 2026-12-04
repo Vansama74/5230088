@@ -49,7 +49,7 @@ void pl_net_adapt_set_link(bool up);
 /** @brief 查询 netif 是否 link up。 */
 bool pl_net_adapt_link_up(void);
 
-/* ---- UDP（0E IAP 通道，docs/06 §2.2；NO_SYS=1，回调运行在 pl_net_poll 上下文） ---- */
+/* ---- UDP（0E IAP 通道，docs/②架构契约/④远程升级协议.md §2.2；NO_SYS=1，回调运行在 pl_net_poll 上下文） ---- */
 
 typedef void (*pl_net_adapt_udp_cb_t)(void *ctx, const uint8_t src_ip[4], uint16_t src_port,
                                       const void *buf, uint16_t len);

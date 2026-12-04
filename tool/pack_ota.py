@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""5230088 .ota 升级包打包（上位机侧，docs/05 §10.2、docs/06 §12.3）。
+"""5230088 .ota 升级包打包（上位机侧，docs/②架构契约/③Flash分区与Bootloader.md §10.2、docs/②架构契约/④远程升级协议.md §12.3）。
 
 .ota 布局 = 32B 头 + 镜像（4 字节对齐，末尾 0xFF 补齐）+ 4B 尾 CRC。
 尾 CRC = CRC32-MPEG2，覆盖「头 + 补齐后的镜像」，按 32 位 word MSB-first
-喂数（docs/06 §7.2）；仅用于上位机自检，不随 0x05 下发。
+喂数（docs/②架构契约/④远程升级协议.md §7.2）；仅用于上位机自检，不随 0x05 下发。
 镜像 CRC（头内 image_crc32）同口径覆盖 image_size 字节。
 
 用法：
-    python3 tool/pack_ota.py --bin build/app/5230088_app.bin --version 0.1.1 \\
+    python3 tool/pack_ota.py --bin build/App/5230088_app.bin --version 0.1.1 \\
         [--stage 0] [--build 1] [--out build/5230088_app_0.1.1.ota]
 """
 
@@ -27,7 +27,7 @@ INIT = 0xFFFFFFFF
 
 
 def crc32_words_be(data: bytes) -> int:
-    """CRC32-MPEG2：按 32 位 word 的 MSB-first 顺序逐字节喂数（docs/06 §7.2）。"""
+    """CRC32-MPEG2：按 32 位 word 的 MSB-first 顺序逐字节喂数（docs/②架构契约/④远程升级协议.md §7.2）。"""
     crc = INIT
     n = len(data) // 4
     words = struct.unpack("<%dI" % n, data[: n * 4])

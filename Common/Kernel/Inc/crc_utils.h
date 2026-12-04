@@ -6,7 +6,7 @@
  * ② 帧/镜像/记录一律用本函数，禁字节流口径；
  * ③ 只接受 4 字节对齐的 word 数组，size 非 4 倍数先补 0xFF；
  * ④ count > 0 且 words=NULL 触发 PL_ASSERT。
- * 详见 docs/02_HAL_BSP接口设计.md §10.2、docs/06_远程升级协议.md §7
+ * 详见 docs/②架构契约/②接口契约.md §10.2、docs/②架构契约/④远程升级协议.md §7
  */
 
 #pragma once
@@ -29,7 +29,7 @@ extern "C" {
 uint32_t crc32_words_be(const uint32_t *words, uint32_t count);
 
 /**
- * @brief  固定向量自检（docs/02 §2.2、§10.2）：word 口径三向量 + 字节流
+ * @brief  固定向量自检（docs/②架构契约/②接口契约.md §2.2、§10.2）：word 口径三向量 + 字节流
  *         口径一向量（内部验证，不对外暴露字节流 API）。任一不符返回
  *         ERR_VERIFY，说明 CRC 实现被破坏。
  * @note   三目标启动时各执行一次（boot/recovery/app）。

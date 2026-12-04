@@ -37,7 +37,7 @@ void LedAO::start_ao()
 {
     /* QK：单栈内核，栈参数必须为空（QK 在 start 内断言 stkSto==nullptr） */
     instance().start(static_cast<QP::QPrioSpec>(4U), l_queue, 16U, nullptr, 0U);
-    ao::stats::set_queue_len(ao_evt::AoId::Led, 16U);
+    ao::Stats::instance().set_queue_len(ao_evt::AoId::Led, 16U);
 }
 
 Q_STATE_DEF(LedAO, initial)

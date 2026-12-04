@@ -1,12 +1,12 @@
 /**
  * @file    eth_dev.hpp
- * @brief   dev::Eth：以太网驱动类（docs/10 §4.2 契约落地，M4'）
+ * @brief   dev::Eth：以太网驱动类（docs/②架构契约/②接口契约.md（附录卷 II） §4.2 契约落地，M4'）
  *
  * 契约（改错静默致现场故障）：① receive/transmit 只在 NetAO RTC（App）或
  * 主循环（Recovery）调用；② ISR 内只投事件/置标志，不调本类；
  * ③ restart_begin/step 为分段语义（每步 ≤10ms），阻塞版 restart 保留给
  * 非 AO 调用方；④ 本类为 dev_eth/pl_eth 垫片的适配面，M6 吸收垫片。
- * 详见 docs/10_AO架构接口设计.md §4.2
+ * 详见 docs/②架构契约/②接口契约.md（附录卷 II） §4.2
  */
 
 #pragma once

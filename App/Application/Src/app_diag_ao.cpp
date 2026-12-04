@@ -123,7 +123,7 @@ void run_stress(DiagAO &me)
     hal::Log::write(hal::Log::Level::Info, "stress", "pool %lu/%lu/%lu full %u q %lu/%lu",
            (unsigned long)ns, (unsigned long)nm, (unsigned long)nl,
            full_ok ? 1U : 0U, (unsigned long)qok, (unsigned long)qdrop);
-    ao::stats::dump();
+    ao::Stats::instance().dump();
 }
 #endif
 
@@ -146,7 +146,7 @@ void DiagAO::start_ao()
 {
     /* QK：单栈内核，栈参数必须为空 */
     instance().start(static_cast<QP::QPrioSpec>(2U), l_queue, 16U, nullptr, 0U);
-    ao::stats::set_queue_len(ao_evt::AoId::Diag, 16U);
+    ao::Stats::instance().set_queue_len(ao_evt::AoId::Diag, 16U);
     (void)hal::Iwdg::start();
 }
 
@@ -187,8 +187,8 @@ Q_STATE_DEF(DiagAO, running)
             return Q_RET_HANDLED;
         }
         case ao_evt::SIG_TRACE_DUMP:
-            ao::trace::dump();
-            ao::stats::dump();
+            ao::Stats::instance().trace_dump();
+            ao::Stats::instance().dump();
             return Q_RET_HANDLED;
         case ao_evt::SIG_HEALTH_FAULT: {
             auto const *ev = Q_EVT_CAST(ao_evt::EvtHealth);
@@ -226,7 +226,7 @@ Q_STATE_DEF(DiagAO, running)
                 fresh = true; /* 启动宽限：各 AO 尚未完成首轮心跳 */
             }
             else if (!s_ota_confirmed) {
-                /* 3s 宽限期满且系统自检存活：确认新镜像（docs/05 §6.4） */
+                /* 3s 宽限期满且系统自检存活：确认新镜像（docs/②架构契约/③Flash分区与Bootloader.md §6.4） */
                 s_ota_confirmed = true;
                 app::app_ota_confirm();
             }
@@ -256,7 +256,7 @@ Q_STATE_DEF(DiagAO, running)
                                                          : 0U;
                     hal::Log::write(hal::Log::Level::Info, "diag", "stk %u (single)", (unsigned)stack_used);
                 }
-                ao::stats::dump();
+                ao::Stats::instance().dump();
             }
             return Q_RET_HANDLED;
         }

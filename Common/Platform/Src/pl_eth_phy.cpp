@@ -3,7 +3,7 @@
  * @brief   内置 PHY 的 SMI 访问、上电/自协商与链路状态轮询
  *
  * pl_eth.c 的职责拆分文件（PHY/SMI/链路）；跨文件接口见 pl_eth_internal.h。
- * 详见 docs/02_HAL_BSP接口设计.md §6.1
+ * 详见 docs/②架构契约/②接口契约.md §6.1
  */
 
 #include "pl_eth_internal.h"

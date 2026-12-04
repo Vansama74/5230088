@@ -8,7 +8,7 @@
  * ⑤ 所有中断服务函数（含 Default_Handler 及各模块强符号 ISR）必须带
  *    __attribute__((interrupt("WCH-Interrupt-fast")))——PFIC 以跳转方式进入 ISR
  *    不写 ra，该属性让编译器以 mret 收尾（与 WCH EVT ch32v4x7_it.c 一致）。
- * 详见 docs/04_构建与环境.md §4、docs/05_Flash分区与Bootloader.md §6.4
+ * 详见 docs/③工程历史/①工程规范与构建.md（附录卷 II） §4、docs/②架构契约/③Flash分区与Bootloader.md §6.4
  */
 
 #include <stdint.h>
@@ -24,7 +24,7 @@ extern uint32_t _edata[];
 extern uint32_t _sbss[];
 extern uint32_t _ebss[];
 /* newlib 静态构造遍历：调用链接脚本 .preinit_array/.init_array 中的所有函数。
-   QP 的 AO 静态实例依赖构造函数（docs/09 §6.3），必须在此调用。 */
+   QP 的 AO 静态实例依赖构造函数（docs/②架构契约/①架构与总规划.md §4.13（原 docs/09 §6.3），必须在此调用。 */
 extern void __libc_init_array(void);
 
 void Default_Handler(void) __attribute__((interrupt("WCH-Interrupt-fast")));

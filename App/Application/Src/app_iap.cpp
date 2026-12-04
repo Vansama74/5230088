@@ -23,7 +23,7 @@ namespace {
 
 constexpr std::uint8_t k_bcast[4] = {255U, 255U, 255U, 255U};
 
-/** @brief UDP 传输实现：应答回源；广播请求 → 广播应答（docs/06 §3.5）。 */
+/** @brief UDP 传输实现：应答回源；广播请求 → 广播应答（docs/②架构契约/④远程升级协议.md §3.5）。 */
 class UdpTransport final : public iap::Transport {
 public:
     err_t send(const std::uint8_t *buf, std::uint32_t len) override
@@ -102,13 +102,13 @@ void app_ota_confirm()
     if (need_write) {
         m.flags &= ~BOOT_FLAG_APP_UNCONFIRMED;
         m.fail_count = 0U;
-        /* App 已存活并自检通过：FAILED → IDLE（docs/05 状态机允许，0x03 恢复状态 0）。
+        /* App 已存活并自检通过：FAILED → IDLE（docs/②架构契约/③Flash分区与Bootloader.md 状态机允许，0x03 恢复状态 0）。
            否则 0x03 永远上报状态 2（2026-12-04 板上实证：Boot 在 App 崩后写 FAILED，
            随后 FAILED 分支又跳回完好的 App，meta 停在 FAILED）。 */
         if (m.update_sta == BOOT_STATE_FAILED) {
             m.update_sta = BOOT_STATE_IDLE;
         }
-        /* 版本回写：安装时未声明版本（0x04 无 version）时由 App 首启写回（docs/05 §10.5） */
+        /* 版本回写：安装时未声明版本（0x04 无 version）时由 App 首启写回（docs/②架构契约/③Flash分区与Bootloader.md §10.5） */
         std::memset(m.app_version, 0, sizeof(m.app_version));
         std::memcpy(m.app_version, FW_VERSION, sizeof(FW_VERSION) - 1U);
         (void)dev::BootMeta::instance().write(m);

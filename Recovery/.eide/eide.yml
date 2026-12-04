@@ -35,6 +35,7 @@ virtualFolder:
         - path: ../Common/Platform/Src/pl_uart.cpp
         - path: ../Common/Platform/Src/hal_flash.cpp
         - path: ../Common/Platform/Src/hal_crc.cpp
+        - path: ../Common/Platform/Src/hal_fault.cpp
         - path: ../Common/Platform/Src/hal_assert.cpp
         - path: ../Common/Platform/Src/hal_log.cpp
         - path: ../Common/Platform/Src/pl_eth.cpp
@@ -80,15 +81,15 @@ virtualFolder:
           folders: []
     - name: Recovery
       files:
-        - path: Recovery/Src/rec_main.cpp
-        - path: Recovery/Src/rec_iap.cpp
+        - path: Firmware/Src/rec_main.cpp
+        - path: Firmware/Src/rec_iap.cpp
       folders: []
 dependenceList: []
 outDir: ..\build
 miscInfo:
   uid: 037d824fd684cb9b93d34b800798f452
 targets:
-  recovery:
+  Recovery:
     cppPreprocessAttrs:
       defineList:
         - BUILD_RECOVERY=1
@@ -102,7 +103,7 @@ targets:
         - ../Common/Device/Common/BootMeta/Inc
         - ../Common/Device/Common/Param/Inc
         - ../Common/Device/Common/Iap/Inc
-        - Recovery/Inc
+        - Firmware/Inc
         - ThirdParty/CH32V407_EVT
         - ThirdParty/LwIP
         - ThirdParty/LwIP/arch
@@ -127,6 +128,10 @@ targets:
             - name: copy hex to build root
               abortAfterFailed: false
               command: cmd /c if exist "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" copy /y "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" "${OutDirRoot}\${ProjectName}.hex"
+            - name: copy bin to build root
+              abortAfterFailed: false
+              command: cmd /c if exist "${OutDirRoot}\${ConfigName}\${ProjectName}.bin" copy /y "${OutDirRoot}\${ConfigName}\${ProjectName}.bin" "${OutDirRoot}\${ProjectName}.bin"
+
           asm-compiler:
             ASM_FLAGS: ""
           beforeBuildTasks: []

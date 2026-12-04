@@ -6,7 +6,7 @@
  * ② 地址限主映射用户区，写入级联地址用 0x0800_0000 别名；
  * ③ 擦写全程关中断；④ 写入前目标区必须已擦除，不做读-改-写；
  * ⑤ 禁止在 ISR 中调用。
- * 详见 docs/02_HAL_BSP接口设计.md §2.1、docs/05_Flash分区与Bootloader.md §2
+ * 详见 docs/②架构契约/②接口契约.md §2.1、docs/②架构契约/③Flash分区与Bootloader.md §2
  */
 
 #pragma once

@@ -3,10 +3,10 @@
  * @brief   RTC 备份域寄存器读写（0x06 强制恢复标志 / 未确认启动日志镜像）
  *
  * 契约（改错静默致现场故障）：① 本板 VBAT 接 VCC，备份域**掉电即丢失**，
- * 只跨复位不跨电源周期——强制恢复的权威依据在 BOOTMETA（docs/02 §1.7）；
+ * 只跨复位不跨电源周期——强制恢复的权威依据在 BOOTMETA（docs/②架构契约/②接口契约.md §1.7）；
  * ② 只使用 DR0~DR2，与 DATAR1 起连续映射；③ 写前必须 init 完成
  * （pl_rtc_bkp_ready() 为 true）。
- * 详见 docs/02_HAL_BSP接口设计.md §1.7、docs/05_Flash分区与Bootloader.md §6.2
+ * 详见 docs/②架构契约/②接口契约.md §1.7、docs/②架构契约/③Flash分区与Bootloader.md §6.2
  */
 
 #pragma once

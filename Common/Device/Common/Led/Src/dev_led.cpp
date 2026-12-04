@@ -2,7 +2,7 @@
  * @file    dev_led.cpp
  * @brief   led::Led 对象实现：两灯独立模式状态机；契约见 dev_led.h
  *
- * 详见 docs/10_AO架构接口设计.md §4.1、docs/02_HAL_BSP接口设计.md §3.2
+ * 详见 docs/②架构契约/②接口契约.md（附录卷 II） §4.1、docs/②架构契约/②接口契约.md §3.2
  */
 
 #include "dev_led.h"

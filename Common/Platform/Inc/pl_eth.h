@@ -5,7 +5,7 @@
  * 契约（改错静默致现场故障）：① MDI（U2.42-45）是 PHY 专用模拟脚，固件不配置 GPIO；
  * ② 描述符与缓冲全部放 .bss 且 4 字节对齐，禁止放 Flash；③ ISR 内不分配 pbuf、
  * 不调 LwIP、不打印日志；④ pl_eth_transmit 不阻塞，无空闲描述符返回 ERR_BUSY。
- * 详见 docs/02_HAL_BSP接口设计.md §6.1
+ * 详见 docs/②架构契约/②接口契约.md §6.1
  */
 
 #pragma once
@@ -149,7 +149,7 @@ pl_eth_health_t pl_eth_health_poll(void);
 #define PL_ETH_FRAME_BUF_SIZE   (1536U)
 
 /**
- * @brief DMA 描述符环深度（Platform 批量收发策略，docs/02 §6.1）。
+ * @brief DMA 描述符环深度（Platform 批量收发策略，docs/②架构契约/②接口契约.md §6.1）。
  *
  * 2026-11-09 实测：1ms 轮询节拍下「每轮只取 1 帧」把接收锁在 1000 帧/s，
  * TCP 发送又被「每轮 1 个 ACK」锁在 1 MSS/ms；批量取帧改为按环深一轮抽干。

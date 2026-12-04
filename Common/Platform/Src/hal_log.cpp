@@ -2,7 +2,7 @@
  * @file    hal_log.cpp
  * @brief   hal::Log 实现：按 PL_LOG_SINK 写 UART/RTT；契约见 hal_log.hpp
  *
- * 本文件实现契约 ①②③④；详见 docs/02_HAL_BSP接口设计.md §9.1
+ * 本文件实现契约 ①②③④；详见 docs/②架构契约/②接口契约.md §9.1
  */
 
 #include "hal_log.hpp"

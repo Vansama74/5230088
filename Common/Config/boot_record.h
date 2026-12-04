@@ -2,10 +2,10 @@
  * @file    boot_record.h
  * @brief   BOOTMETA / PARAM 双份记录的常量与二进制布局（本阶段不实现读写）
  *
- * 契约（改错静默致现场故障）：① 记录布局与 docs/05 §5.2、§5.3 逐字节一致；
+ * 契约（改错静默致现场故障）：① 记录布局与 docs/②架构契约/③Flash分区与Bootloader.md §5.2、§5.3 逐字节一致；
  * ② 记录 CRC 用 crc32_words_be() 口径；
  * ③ 两份记录 A/B 轮换，禁止擦除当前活动副本。
- * 详见 docs/05_Flash分区与Bootloader.md §5
+ * 详见 docs/②架构契约/③Flash分区与Bootloader.md §5
  */
 
 #pragma once
@@ -26,7 +26,7 @@
 #define PARAM_SLOT_A_OFFSET     (0U)
 #define PARAM_SLOT_B_OFFSET     (4096U)
 
-/* update_sta 状态机；取值与 docs/05 表 5-3 一致 */
+/* update_sta 状态机；取值与 docs/②架构契约/③Flash分区与Bootloader.md 表 5-3 一致 */
 typedef enum {
     BOOT_STATE_IDLE = 0,
     BOOT_STATE_RECOVERY_REQ = 1,
@@ -37,7 +37,7 @@ typedef enum {
     BOOT_STATE_ROLLBACK = 6
 } boot_state_t;
 
-/* flags 位；取值与 docs/05 表 5-4 一致 */
+/* flags 位；取值与 docs/②架构契约/③Flash分区与Bootloader.md 表 5-4 一致 */
 #define BOOT_FLAG_GOLDEN_VALID      (1U << 0)
 #define BOOT_FLAG_FORCE_RECOVERY    (1U << 1)
 #define BOOT_FLAG_ROLLED_BACK       (1U << 2)

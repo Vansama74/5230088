@@ -4,7 +4,7 @@
  *
  * 契约（改错静默致现场故障）：① 复位到 pl_sys_init 完成前，PCLK 一律按 HSI 计算；
  * ② SystemCoreClock 只由 Core 与 pl_sys 写入；③ 本层不配置任何外设。
- * 详见 docs/02_HAL_BSP接口设计.md §1.1、docs/04_构建与环境.md §4
+ * 详见 docs/②架构契约/②接口契约.md §1.1、docs/③工程历史/①工程规范与构建.md（附录卷 II） §4
  */
 
 #pragma once

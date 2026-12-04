@@ -1,6 +1,6 @@
 /**
  * @file    iap_parser.hpp
- * @brief   IAP 帧层接口——可替换点 ①：换协议只换 Parser 实现（docs/11 §1.5）
+ * @brief   IAP 帧层接口——可替换点 ①：换协议只换 Parser 实现（docs/③工程历史/②OOP路线史.md §1.5）
  *
  * 契约（改错静默致现场故障）：① Parser 只做帧层（头/长度/CRC 校验与编解码），
  * 定界由传输层负责（UDP=数据报边界；USART1 字节流另配重同步）；

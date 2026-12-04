@@ -2,7 +2,7 @@
  * @file    hal_flash.cpp
  * @brief   hal::Flash 实现：4KB 扇区擦除、256B 页编程与回读校验；契约见 hal_flash.hpp
  *
- * 详见 docs/02_HAL_BSP接口设计.md §2.1
+ * 详见 docs/②架构契约/②接口契约.md §2.1
  */
 
 #include "hal_flash.hpp"
@@ -132,7 +132,7 @@ static void flash_unlock(void)
     FLASH->MODEKEYR = FLASH_KEY2;
 }
 
-/* 擦除后回读抽样校验：首 word、中间 word、末 word 必须全为 0xFF（docs/02 §2.1） */
+/* 擦除后回读抽样校验：首 word、中间 word、末 word 必须全为 0xFF（docs/②架构契约/②接口契约.md §2.1） */
 static err_t verify_blank_samples(std::uint32_t addr)
 {
     static const std::uint32_t s_offsets[FLASH_VERIFY_SAMPLES] = {

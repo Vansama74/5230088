@@ -3,7 +3,7 @@
  * @brief   hal::Rtt 实现：SEGGER-RTT 兼容上行通道；契约见 hal_rtt.hpp
  *
  * 本文件实现契约 ①②③④；控制块与缓冲放 .noinit.rtt_cb / .noinit.rtt_buf，
- * 详见 docs/02_HAL_BSP接口设计.md §9.3
+ * 详见 docs/②架构契约/②接口契约.md §9.3
  */
 
 #include "hal_rtt.hpp"
@@ -101,7 +101,7 @@ void Rtt::init()
     s_ready = true;
 }
 
-std::uint32_t pl_rtt_write(const void *buf, std::uint32_t len)
+std::uint32_t Rtt::write(const void *buf, std::uint32_t len)
 {
     RttRing *ring = &s_cb.up[0];
     const std::uint8_t *src = (const std::uint8_t *)buf;

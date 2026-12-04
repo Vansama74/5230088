@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""5230088 0E 远程升级上位机（docs/06 §12.4 主机状态机）。
+"""5230088 0E 远程升级上位机（docs/②架构契约/④远程升级协议.md §12.4 主机状态机）。
 
 流程：0x03 查询 → 0x06 进恢复 → 0x04 准备（size/CRC/flags/version）→
 0x05 分片传输（每帧间隔 n ms）→ 等 B405 缺帧列表 → 补发 ≤10 轮 →
 0x07 复位 → 0x03 轮询确认版本。
 
-帧格式（docs/06 §3）：head(0x5A5A5A5A) seq cmd len data[..] crc32，
+帧格式（docs/②架构契约/④远程升级协议.md §3）：head(0x5A5A5A5A) seq cmd len data[..] crc32，
 小端序；CRC32-MPEG2 按 word MSB-first（与 tool/pack_ota.py 同口径）。
 
 用法：

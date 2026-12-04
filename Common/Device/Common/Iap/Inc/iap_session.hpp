@@ -1,6 +1,6 @@
 /**
  * @file    iap_session.hpp
- * @brief   IAP 会话与命令层（docs/10 §5.3、docs/06 §4）：通道 owner、bitmap、
+ * @brief   IAP 会话与命令层（docs/②架构契约/②接口契约.md（附录卷 II） §5.3、docs/②架构契约/④远程升级协议.md §4）：通道 owner、bitmap、
  *          缺帧列表、0x01~0x07 处理器表、会话超时与延迟复位
  *
  * 契约（改错静默致现场故障）：① 会话骨架协议无关，命令语义在处理器表内
@@ -8,7 +8,7 @@
  * 角色差异经 Role（App：0x04→E_STATE、0x05→哨兵；0x06 写 DR0+RECOVERY_REQ）；
  * ③ 会话状态落 dev::BootMeta；bitmap/缺帧列表为 RAM 会话态（复位丢失）；
  * ④ 擦/写 Flash 期间关全局中断（pl_flash 内部），帧可丢、由缺帧列表恢复；
- * ⑤ 0x02 在下载会话中丢弃、不应答（docs/05 §7.6）；0x06/0x07 应答后 50ms
+ * ⑤ 0x02 在下载会话中丢弃、不应答（docs/②架构契约/③Flash分区与Bootloader.md §7.6）；0x06/0x07 应答后 50ms
  * 复位由 poll() 执行。
  */
 
@@ -29,7 +29,7 @@ struct Transport {
     virtual std::uint32_t now_ms() = 0;
 };
 
-/** @brief 运行角色：App 与 Recovery 的行为差异（docs/06 §4.5/§4.6/§4.7）。 */
+/** @brief 运行角色：App 与 Recovery 的行为差异（docs/②架构契约/④远程升级协议.md §4.5/§4.6/§4.7）。 */
 enum class Role : std::uint8_t { App, Recovery };
 
 class Session {
@@ -102,7 +102,7 @@ private:
     std::uint8_t bitmap_[IAP_FRAME_MAX_PAYLOAD / 8U]{}; /* 256 bit */
     std::uint32_t rx_frames_{0U};                       /* 有效 0x05 帧累计（LED 同步） */
 
-    /* 帧工作区（docs/06 §6.3：1KB 级缓冲禁上栈；Session 为静态实例） */
+    /* 帧工作区（docs/②架构契约/④远程升级协议.md §6.3：1KB 级缓冲禁上栈；Session 为静态实例） */
     Frame m_req_{};
     Frame m_reply_{};
 };

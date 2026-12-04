@@ -5,7 +5,7 @@
  * 契约见 pl_eth.h 文件头；本文件实现契约 ①②③④。
  * PHY/SMI/链路轮询在 pl_eth_phy.c（接口见 pl_eth_internal.h）。
  * 寄存器语义以 WCH EVT ch32v4x7_eth.c/h（V1.0.1）与 eth_driver.c 为准。
- * 详见 docs/02_HAL_BSP接口设计.md §6.1
+ * 详见 docs/②架构契约/②接口契约.md §6.1
  */
 
 #include "pl_eth.h"
@@ -852,7 +852,7 @@ pl_eth_health_t pl_eth_health_poll(void)
 }
 
 /* ---------------------------------------------------------------------------
- * 中断服务：仅清标志，不取描述符、不调 LwIP、不打日志（docs/02 §6.1）
+ * 中断服务：仅清标志，不取描述符、不调 LwIP、不打日志（docs/②架构契约/②接口契约.md §6.1）
  * ------------------------------------------------------------------------ */
 extern "C" void ETH_IRQHandler(void)
 {

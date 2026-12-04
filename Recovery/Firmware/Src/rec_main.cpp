@@ -6,16 +6,15 @@
  * → 参数装载（dev::Param → 运行期 IP）→ dev::Eth::start（≤3s 等链路）→
  * rec_iap_init（UDP 10011）→ IWDG → 主循环 { svc::Net poll、Eth 链路轮询、
  * iap 会话 poll、LED 闪烁、喂狗 }。
- * 60s 等待语义（docs/05 §7.2）：RECOVERY_REQ/DOWNLOADING 等待 0x04；
+ * 60s 等待语义（docs/②架构契约/③Flash分区与Bootloader.md §7.2）：RECOVERY_REQ/DOWNLOADING 等待 0x04；
  * FAILED/IDLE 且 App 有效 → 60s 后复位回 App。
- * 详见 docs/05_Flash分区与Bootloader.md §7
+ * 详见 docs/②架构契约/③Flash分区与Bootloader.md §7
  */
 
 #include "rec_iap.h"
 
 #include "board_config.h"
 #include "board_pins.h"
-#include "crc_utils.h"
 #include "dev_bootmeta.hpp"
 #include "dev_param.hpp"
 #include "eth_dev.hpp"
@@ -23,6 +22,8 @@
 #include "fw_version.h"
 #include "initcall.h"
 #include "pl_gpio.h"
+#include "hal_crc.hpp"
+#include "hal_fault.hpp"
 #include "hal_iwdg.hpp"
 #include "hal_log.hpp"
 #include "pl_sys.h"
@@ -36,8 +37,8 @@ namespace {
 constexpr std::uint32_t k_loop_ms = 1U;
 constexpr std::uint32_t k_led_toggle_ms = 250U;       /* STAT 500ms 周期：一秒两闪，占空比 0.5 */
 constexpr std::uint32_t k_run_revert_ms = 500U;       /* 数据停 500ms 后 RUN 回常亮 */
-constexpr std::uint32_t k_wait_04_ms = 60000U;        /* docs/05 §7.2 等待 0x04 */
-constexpr std::uint16_t k_err_timeout = 0x0108U;      /* E_TIMEOUT（docs/06 §9.2） */
+constexpr std::uint32_t k_wait_04_ms = 60000U;        /* docs/②架构契约/③Flash分区与Bootloader.md §7.2 等待 0x04 */
+constexpr std::uint16_t k_err_timeout = 0x0108U;      /* E_TIMEOUT（docs/②架构契约/④远程升级协议.md §9.2） */
 
 void led_off()
 {
@@ -71,6 +72,17 @@ void apply_params()
 
 } // namespace
 
+/* HardFault 兜底（2026-12-04 补齐，原落 weak Default_Handler 死循环 → IWDG
+   复位风暴、现场不可查——App 十项修复同类缺陷，docs/②架构契约/①架构与总规划.md §1 #2）：
+   现场由 hal::Fault 落 .noinit，软复位重走启动链。 */
+extern "C" void HardFault_Handler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+
+extern "C" void HardFault_Handler(void)
+{
+    hal::Fault::record_hardfault();
+    pl_sys_reset();
+}
+
 int main(void)
 {
     pl_sys_init();
@@ -83,7 +95,9 @@ int main(void)
     pl_gpio_write((pl_port_t)BOARD_LED_RUN_PORT, (uint8_t)BOARD_LED_RUN_PIN, true);
 
     hal::Log::write(hal::Log::Level::Info, "rec", "%s %s v%s", PRODUCT_CODE, BUILD_TARGET_NAME, FW_VERSION);
-    if (crc_utils_selftest() != ERR_OK) {
+    hal::Fault::report_on_boot(); /* 上次 trap 现场（.noinit 跨复位保留） */
+
+    if (!hal::Crc::selftest()) {
         hal::Log::write(hal::Log::Level::Err, "crc", "selftest failed");
     }
 
@@ -107,7 +121,7 @@ int main(void)
     rec_iap_init();
     hal::Iwdg::start();
 
-    /* 60s 等待语义（docs/05 §7.2） */
+    /* 60s 等待语义（docs/②架构契约/③Flash分区与Bootloader.md §7.2） */
     dev_bootmeta_t meta = {};
     (void)dev::BootMeta::instance().read(meta);
     const bool wait_for_04 = (meta.update_sta == BOOT_STATE_RECOVERY_REQ) ||

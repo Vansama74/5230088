@@ -30,7 +30,7 @@ public:
 
     void dispatch(QP::QEvt const *e, std::uint_fast8_t qsId) override
     {
-        ao::stats::dispatched(id_);
+        ao::Stats::instance().dispatched(id_);
         QP::QActive::dispatch(e, qsId);
     }
 

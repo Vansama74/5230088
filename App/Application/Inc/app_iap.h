@@ -7,7 +7,7 @@
  * ② App 角色差异：0x04 回 E_STATE、0x05 回哨兵、0x06 写 DR0+RECOVERY_REQ
  * 后 50ms 复位（Common 会话内实现）；③ app_ota_confirm 只允许启动自检后
  * 调用一次（清 APP_UNCONFIRMED/fail_count、回写版本、清 DR1）。
- * 详见 docs/06_远程升级协议.md §4、docs/05 §6.4/§10.5
+ * 详见 docs/②架构契约/④远程升级协议.md §4、docs/②架构契约/③Flash分区与Bootloader.md §6.4/§10.5
  */
 
 #pragma once

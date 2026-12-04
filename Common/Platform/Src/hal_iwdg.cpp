@@ -4,7 +4,7 @@
  *
  * 寄存器语义以 WCH EVT EXAM/IWDG 例程（V1.0.1）与 ch32v4x7_iwdg 库为准
  * （寄存器直接编程，不依赖标准外设库）；契约见 hal_iwdg.hpp。
- * 详见 docs/02_HAL_BSP接口设计.md §1.4
+ * 详见 docs/②架构契约/②接口契约.md §1.4
  */
 
 #include "hal_iwdg.hpp"

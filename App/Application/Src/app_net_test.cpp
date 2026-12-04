@@ -8,7 +8,7 @@
  *   APP_NET_TEST_BENCH != 0  压测场景 1..5（忽略 mode，固定启动对应服务）
  * 注意：lwIP 的 err_t 与 Kernel err_code.h 的 err_t 不能同处一个编译单元，
  * 故本文件只用 hal_tick_ms_c()/pl_net_link_up() 的前置声明，不包含 pl_tick.h、pl_net.h。
- * 详见 docs/02_HAL_BSP接口设计.md §6.4
+ * 详见 docs/②架构契约/②接口契约.md §6.4
  */
 
 #include "app_net_test.h"

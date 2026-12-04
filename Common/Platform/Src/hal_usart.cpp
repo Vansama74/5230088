@@ -4,7 +4,7 @@
  *
  * 契约见 hal_usart.hpp；实现语义与迁移前 pl_uart 完全一致（含自适应波特率
  * 的 RX 活动门控、mcycle 测量与中值滤波）。
- * 详见 docs/10_AO架构接口设计.md §3.1、docs/02_HAL_BSP接口设计.md §4.1
+ * 详见 docs/②架构契约/②接口契约.md（附录卷 II） §3.1、docs/②架构契约/②接口契约.md §4.1
  */
 
 #include "hal_usart.hpp"

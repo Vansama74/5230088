@@ -3,8 +3,8 @@
  * @brief   芯片级最小初始化；契约见 core_clk.h
  *
  * 复位后 SYSCLK 为 HSI 20MHz，本文件不建立 PLL；时钟树由 Platform 的 pl_sys_init()
- * 按 docs/02 §1.1 的顺序建立，成功后回写 SystemCoreClock。
- * 详见 docs/02_HAL_BSP接口设计.md §1.1
+ * 按 docs/②架构契约/②接口契约.md §1.1 的顺序建立，成功后回写 SystemCoreClock。
+ * 详见 docs/②架构契约/②接口契约.md §1.1
  */
 
 #include "core_clk.h"

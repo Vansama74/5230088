@@ -33,7 +33,7 @@ EVT 的以下文件为准（经 `/tmp/5230088/` 代理下载核对，**只作参
 | `eth_driver.c/.h` | `EVT/EXAM/ETH/NetLib/` | V1.0.1 / 2026-07-01 |
 | `wchnet.h` | `EVT/EXAM/ETH/NetLib/` | V1.9.0 / 2025-12-01 |
 
-关键结论（写入 `docs/02` §6.1/§11 #8）：内置 PHY 经 MAC SMI 访问（PHY 地址 0x01，
+关键结论（写入 `docs/②架构契约/②接口契约.md` §6.1/§11 #8）：内置 PHY 经 MAC SMI 访问（PHY 地址 0x01，
 MDC=HCLK/102）；描述符 own 位 = Status[31]（1=DMA 所有）；TX 提交置 FS|LS 后置 OWN；
 RX 归还写 Status=OWN；链式描述符走 Buffer2NextDescAddr + RCH/TCH 位。
 

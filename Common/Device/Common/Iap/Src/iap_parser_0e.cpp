@@ -2,7 +2,7 @@
  * @file    iap_parser_0e.cpp
  * @brief   0E 远程升级协议（第一版）解析器实现；接口见 iap_parser.hpp
  *
- * 帧格式（docs/06 §3.1）：head(1w) seq(1w) cmd(1w) len(1w) data(len w) crc(1w)，
+ * 帧格式（docs/②架构契约/④远程升级协议.md §3.1）：head(1w) seq(1w) cmd(1w) len(1w) data(len w) crc(1w)，
  * 小端序上线；CRC32-MPEG2 按 word MSB-first 喂数（crc32_words_be）。
  * 校验：head 魔数、len≤256、字节数=(5+len)×4、CRC 覆盖 word 0..3+len。
  */
@@ -71,7 +71,7 @@ public:
             return 0U;
         }
 
-        /* 静态工作缓冲（docs/06 §6.3：禁止 1044B 级临时数组上栈） */
+        /* 静态工作缓冲（docs/②架构契约/④远程升级协议.md §6.3：禁止 1044B 级临时数组上栈） */
         m_enc[0] = IAP_FRAME_HEAD;
         m_enc[1] = f.seq;
         m_enc[2] = f.cmd;

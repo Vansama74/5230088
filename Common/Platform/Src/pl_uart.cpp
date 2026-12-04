@@ -3,7 +3,7 @@
  * @brief   C 兼容垫片：转发到 hal::Usart<N>；迁移完成后删除
  *
  * 句柄 = hal::UsartBase*（Usart<N> 的基类子对象），调用方无需感知。
- * 新代码一律使用 hal::Usart<N>::instance()（docs/10 §3.1）。
+ * 新代码一律使用 hal::Usart<N>::instance()（docs/②架构契约/②接口契约.md（附录卷 II） §3.1）。
  */
 
 #include "pl_uart.h"

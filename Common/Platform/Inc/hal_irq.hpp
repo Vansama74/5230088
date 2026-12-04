@@ -5,7 +5,7 @@
  * 契约（改错静默致现场故障）：① 临界区只用 save/restore 成对，禁嵌套 disable/enable；
  * ② 临界区内禁日志、延时、Flash 擦写与任何等待；③ 优先级只在初始化阶段设置；
  * ④ 模块只传 IrqPrio 强类型。
- * 详见 docs/10_AO架构接口设计.md、docs/02_HAL_BSP接口设计.md §1.3
+ * 详见 docs/②架构契约/②接口契约.md（附录卷 II）、docs/②架构契约/②接口契约.md §1.3
  */
 
 #pragma once

@@ -5,7 +5,7 @@
  * 契约（改错静默致现场故障）：① MAC 优先 dev_param.mac，非全 0 才用；
  * 否则由 MCU UID 派生；② 派生规则 mac[0]=(uid[0]&0xFC)|0x02、
  * mac[1..5]=uid[1..5]；③ dev_eth_poll_link() 只允许任务/主循环上下文调用。
- * 详见 docs/02_HAL_BSP接口设计.md §6.3
+ * 详见 docs/②架构契约/②接口契约.md §6.3
  */
 
 #pragma once

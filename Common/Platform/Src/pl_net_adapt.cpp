@@ -2,7 +2,7 @@
  * @file    pl_net_adapt.cpp
  * @brief   LwIP 与 pl_eth 的唯一边界：ethernetif_init / low_level_output / sys_now
  *
- * 全工程唯一包含 lwip 头文件的文件；数据流见 docs/02_HAL_BSP接口设计.md §6.2。
+ * 全工程唯一包含 lwip 头文件的文件；数据流见 docs/②架构契约/②接口契约.md §6.2。
  * 本文件同时使用 LwIP err_t 与工程 err_code.h 会冲突，故不包含 pl_eth.h——
  * 对 pl_eth/pl_tick 只做前置声明，返回值一律 int32_t（取值与工程 err_t 相同）。
  */
@@ -287,7 +287,7 @@ bool pl_net_adapt_link_up(void)
 }
 
 /* ------------------------------------------------------------------------- */
-/* UDP：0E IAP 通道（docs/06 §2.2）。NO_SYS=1 下 recv 回调运行在 pl_net_poll
+/* UDP：0E IAP 通道（docs/②架构契约/④远程升级协议.md §2.2）。NO_SYS=1 下 recv 回调运行在 pl_net_poll
    上下文；单帧 ≤1044B，缓冲 1536B 足够。 */
 
 static struct udp_pcb *s_udp_pcb = NULL;

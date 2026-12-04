@@ -5,7 +5,7 @@
  * 契约（改错静默致现场故障）：① 开关只在本文件定义，业务代码只引用；
  * ② BUILD_BOOT/BUILD_RECOVERY/BUILD_APP 恰有一个为 1；
  * ③ 日志级别与环形缓冲尺寸在此集中，不在 .c 内散落 #ifdef。
- * 详见 docs/04_构建与环境.md §7、docs/02_HAL_BSP接口设计.md §9.1
+ * 详见 docs/③工程历史/①工程规范与构建.md（附录卷 II） §7、docs/②架构契约/②接口契约.md §9.1
  */
 
 #pragma once
@@ -40,13 +40,13 @@
 #define APP_DEBUG_BUILD         (0)
 #endif
 
-/* ------ RTT begin: 日志 sink 选择与 SEGGER-RTT 参数（docs/02 §9.3） ------ */
+/* ------ RTT begin: 日志 sink 选择与 SEGGER-RTT 参数（docs/②架构契约/②接口契约.md §9.3） ------ */
 /* 日志通道 sink：0=UART、1=RTT、2=BOTH；调试构建走 RTT，量产走 UART */
 #ifndef PL_LOG_SINK
 #define PL_LOG_SINK             ((APP_DEBUG_BUILD) ? (1) : (0))
 #endif
 
-/* SEGGER-RTT（docs/02 §9.3）：调试构建使能；控制块与缓冲放 .noinit，软件复位不丢 */
+/* SEGGER-RTT（docs/②架构契约/②接口契约.md §9.3）：调试构建使能；控制块与缓冲放 .noinit，软件复位不丢 */
 #ifndef BOARD_RTT_ENABLE
 #define BOARD_RTT_ENABLE        ((APP_DEBUG_BUILD) ? (1) : (0))
 #endif
@@ -54,15 +54,15 @@
 #define BOARD_RTT_DOWN_SIZE     (0U)
 /* ------ RTT end ------ */
 
-/* SDI printf（WCH-LinkE 调试通道，docs/02 §1.1）：调试构建使能；需 WCH-LinkE 固件 ≥2.10 */
+/* SDI printf（WCH-LinkE 调试通道，docs/②架构契约/②接口契约.md §1.1）：调试构建使能；需 WCH-LinkE 固件 ≥2.10 */
 #ifndef BOARD_SDI_PRINTF_ENABLE
 #define BOARD_SDI_PRINTF_ENABLE ((APP_DEBUG_BUILD) ? (1) : (0))
 #endif
 
 /* 板级默认值 */
-/* IWDG 超时（docs/02 §1.4）：主循环单次迭代最坏阻塞 ≈2.2s（dev_eth_restart 内
+/* IWDG 超时（docs/②架构契约/②接口契约.md §1.4）：主循环单次迭代最坏阻塞 ≈2.2s（dev_eth_restart 内
    PHY 自协商等待），5s 留 ≈2.3 倍余量；启动路径（dev_eth_start 3s 链路等待 +
-   失败自愈重建 2.2s）发生在 pl_iwdg_start() 之前，不受该超时约束（docs/02 §1.0）。 */
+   失败自愈重建 2.2s）发生在 pl_iwdg_start() 之前，不受该超时约束（docs/②架构契约/②接口契约.md §1.0）。 */
 #define BOARD_IWDG_TIMEOUT_MS   (5000U)
 #define BOARD_DI_DEBOUNCE_MS    (10U)
 #define BOARD_VDDA_MV           (3300U)
@@ -82,7 +82,7 @@
 #define BOARD_ETH_GW2           (114U)
 #define BOARD_ETH_GW3           (1U)
 
-/* 以太网 DMA 描述符环（docs/02 §6.1）：RX 8×1536B / TX 4×1536B，放 .bss 4 字节对齐 */
+/* 以太网 DMA 描述符环（docs/②架构契约/②接口契约.md §6.1）：RX 8×1536B / TX 4×1536B，放 .bss 4 字节对齐 */
 #define BOARD_ETH_RX_DESC_COUNT (8U)
 #define BOARD_ETH_TX_DESC_COUNT (4U)
 

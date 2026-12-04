@@ -2,11 +2,11 @@
  * @file    dev_bootmeta.hpp
  * @brief   BOOTMETA 双份记录读写（升级状态机唯一落盘处）
  *
- * 契约（改错静默致现场故障）：① 布局与 docs/05 §5.2 逐字节一致（boot_record.h）；
+ * 契约（改错静默致现场故障）：① 布局与 docs/②架构契约/③Flash分区与Bootloader.md §5.2 逐字节一致（boot_record.h）；
  * ② 写入 = 擦非活动副本扇区 → 写 160B → 回读校验 CRC，禁止擦活动副本；
  * ③ 擦写期间关全局中断并喂 IWDG（调用方负责喂狗）；
  * ④ 两份均无效时 read() 返回默认记录（不写 Flash，写回时机由调用方决定）。
- * 详见 docs/05_Flash分区与Bootloader.md §5、§6
+ * 详见 docs/②架构契约/③Flash分区与Bootloader.md §5、§6
  */
 
 #pragma once

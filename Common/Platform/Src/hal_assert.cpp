@@ -2,7 +2,7 @@
  * @file    hal_assert.cpp
  * @brief   hal::Assert 实现：断言记录与失败处理；契约见 hal_assert.hpp
  *
- * 详见 docs/02_HAL_BSP接口设计.md §9.2
+ * 详见 docs/②架构契约/②接口契约.md §9.2
  */
 
 #include "hal_assert.hpp"

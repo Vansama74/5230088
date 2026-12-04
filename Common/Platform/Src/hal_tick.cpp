@@ -2,7 +2,7 @@
  * @file    hal_tick.cpp
  * @brief   hal::Tick 实现 + TIM6 中断入口；pl_tick.cpp 为 C 兼容垫片
  *
- * 详见 docs/10_AO架构接口设计.md、docs/02_HAL_BSP接口设计.md §1.2
+ * 详见 docs/②架构契约/②接口契约.md（附录卷 II）、docs/②架构契约/②接口契约.md §1.2
  */
 
 #include "hal_tick.hpp"

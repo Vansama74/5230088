@@ -2,7 +2,7 @@
  * @file    rec_iap.cpp
  * @brief   Recovery 0E 升级服务实现；契约见 rec_iap.h
  *
- * 分层（docs/11 §1.5）：传输（svc::Net UDP 10011，回源/广播路由在本文件）
+ * 分层（docs/③工程历史/②OOP路线史.md §1.5）：传输（svc::Net UDP 10011，回源/广播路由在本文件）
  * → 帧层+命令层（Common iap::Session/Parser0e）→ 存储（dev::BootMeta/Param）。
  */
 
@@ -23,7 +23,7 @@ namespace {
 
 constexpr std::uint8_t k_bcast[4] = {255U, 255U, 255U, 255U};
 
-/** @brief UDP 传输实现：应答回源；广播请求 → 广播应答（docs/06 §3.5）。 */
+/** @brief UDP 传输实现：应答回源；广播请求 → 广播应答（docs/②架构契约/④远程升级协议.md §3.5）。 */
 class UdpTransport final : public iap::Transport {
 public:
     err_t send(const std::uint8_t *buf, std::uint32_t len) override

@@ -104,7 +104,7 @@ err_t Param::save(const dev_param_t &rec)
 
     const bool active_is_b = b_ok && (!a_ok || (static_cast<int32_t>(b.seq - a.seq) > 0));
     /* 目标 = 非活动副本：A 有效/B 无效写 B，B 有效/A 无效写 A，双有效写较旧者，
-       双无效写 A；绝不擦活动副本（docs/05 §5.1）。 */
+       双无效写 A；绝不擦活动副本（docs/②架构契约/③Flash分区与Bootloader.md §5.1）。 */
     uint32_t target = k_slot_a;
     if (a_ok && !b_ok) {
         target = k_slot_b;

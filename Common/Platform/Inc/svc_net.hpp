@@ -1,12 +1,12 @@
 /**
  * @file    svc_net.hpp
- * @brief   svc::Net：lwIP 唯一入口（LwIPMgr 封装，docs/10 §5.1 + UDP 扩展）
+ * @brief   svc::Net：lwIP 唯一入口（LwIPMgr 封装，docs/②架构契约/②接口契约.md（附录卷 II） §5.1 + UDP 扩展）
  *
  * 契约（改错静默致现场故障）：① 所有入口只在 NetAO 线程（App）/主循环
  * （Recovery）调用；② UDP 回调只转储到调用方缓冲后返回，协议处理在会话
  * poll 内；③ 单监听端口（10011），重复 listen 幂等；
  * ④ 本类是 pl_net/pl_net_adapt 垫片的适配面，M6 吸收垫片。
- * 详见 docs/10_AO架构接口设计.md §5.1
+ * 详见 docs/②架构契约/②接口契约.md（附录卷 II） §5.1
  */
 
 #pragma once

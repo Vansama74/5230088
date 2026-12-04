@@ -6,9 +6,9 @@
 |---|---|
 | 版本 | **LwIP 2.2.1**（`LWIP_VERSION_MAJOR=2 / MINOR=2 / REVISION=1`） |
 | 上游 | 官方 release `STABLE-2_2_1_RELEASE`（`https://github.com/lwip-tcpip/lwip`，2026-11-03 经代理取得） |
-| 引入方式 | 仅复制 `src/` 子集；未修改任何上游源文件（保持上游原样，见 docs/03 §11） |
+| 引入方式 | 仅复制 `src/` 子集；未修改任何上游源文件（保持上游原样，见 docs/③工程历史/①工程规范与构建.md §11） |
 | 选型依据 | 用户路线 1（RT-Thread 配套 lwIP）：查证 RT-Thread master 的 `components/net/lwip/lwip-2.2.1/src` 与上游 `STABLE-2_2_1_RELEASE` **逐字节一致**（opt.h / init.c 抽查），RTOS 耦合只在其 `port/sys_arch.c`（rt_sem/rt_mutex，NO_SYS=1 用不到）；故直接采用 2.2.1 源，移植层（arch/lwipopts.h）保持本工程自研，零 RTOS 耦合 |
-| 为什么不用 EVT 自带栈 | WCH EVT 的 ETH 例程使用闭源 WCHNET 库（`libwchnet.a`），无 LwIP 移植；本工程按 docs/02 §6.2 要求移植官方 LwIP |
+| 为什么不用 EVT 自带栈 | WCH EVT 的 ETH 例程使用闭源 WCHNET 库（`libwchnet.a`），无 LwIP 移植；本工程按 docs/②架构契约/②接口契约.md §6.2 要求移植官方 LwIP |
 
 ## 目录结构
 

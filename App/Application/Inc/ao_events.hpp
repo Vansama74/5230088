@@ -1,10 +1,10 @@
 /**
  * @file    ao_events.hpp
- * @brief   AO 信号表与事件载荷（docs/10 §2 的落地）
+ * @brief   AO 信号表与事件载荷（docs/②架构契约/②接口契约.md（附录卷 II） §2 的落地）
  *
  * 契约（改错静默致现场故障）：① 信号值唯一且不得占用 QP 保留区（0..3）；
  * ② 载荷结构必须 trivial（Q_NEW 只分配不构造）；③ 载荷尺寸必须落入对应池块；
- * ④ 新增信号同步更新 docs/10 §2.1 与消费方处理器。
+ * ④ 新增信号同步更新 docs/②架构契约/②接口契约.md（附录卷 II） §2.1 与消费方处理器。
  */
 
 #pragma once
@@ -15,7 +15,7 @@
 
 namespace ao_evt {
 
-/* ---- 信号（与 docs/10 §2.1 对齐） ---- */
+/* ---- 信号（与 docs/②架构契约/②接口契约.md（附录卷 II） §2.1 对齐） ---- */
 static constexpr QP::QSignal SIG_TIMEOUT       = QP::Q_USER_SIG;  /**< 4：TimeEvt 到期 */
 static constexpr QP::QSignal SIG_HEARTBEAT     = 0x0005U;         /**< 5：AO 心跳（→Diag） */
 static constexpr QP::QSignal SIG_ASSERT        = 0x0006U;         /**< 6：QP 断言现场（→Diag） */

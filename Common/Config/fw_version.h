@@ -5,7 +5,7 @@
  * 契约（改错静默致现场故障）：① 版本号只在此处修改；
  * ② 字符串长度 ≤ 15 字符，写入 BOOTMETA 时 NUL 填充；
  * ③ 版本号不参与 CRC 计算，只作标识。
- * 详见 docs/05_Flash分区与Bootloader.md §10.1、docs/06_远程升级协议.md §10.2
+ * 详见 docs/②架构契约/③Flash分区与Bootloader.md §10.1、docs/②架构契约/④远程升级协议.md §10.2
  */
 
 #pragma once

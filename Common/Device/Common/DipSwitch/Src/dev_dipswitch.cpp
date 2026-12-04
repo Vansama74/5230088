@@ -2,7 +2,7 @@
  * @file    dev_dipswitch.cpp
  * @brief   dev::DipSwitch 实现；契约见 dev_dipswitch.h
  *
- * 详见 docs/10_AO架构接口设计.md §4.2、docs/02_HAL_BSP接口设计.md §3.3
+ * 详见 docs/②架构契约/②接口契约.md（附录卷 II） §4.2、docs/②架构契约/②接口契约.md §3.3
  */
 
 #include "dev_dipswitch.h"

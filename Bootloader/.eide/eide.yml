@@ -29,6 +29,8 @@ virtualFolder:
         - path: ../Common/Platform/Src/hal_iwdg.cpp
         - path: ../Common/Platform/Src/hal_log.cpp
         - path: ../Common/Platform/Src/hal_assert.cpp
+        - path: ../Common/Platform/Src/hal_crc.cpp
+        - path: ../Common/Platform/Src/hal_fault.cpp
         - path: ../Common/Platform/Src/hal_tick.cpp
         - path: ../Common/Platform/Src/hal_clock.cpp
         - path: ../Common/Platform/Src/hal_irq.cpp
@@ -44,15 +46,15 @@ virtualFolder:
       folders: []
     - name: Bootloader
       files:
-        - path: Bootloader/Src/boot_main.cpp
-        - path: Bootloader/Src/boot_ctrl.cpp
+        - path: Firmware/Src/boot_main.cpp
+        - path: Firmware/Src/boot_ctrl.cpp
       folders: []
 dependenceList: []
 outDir: ..\build
 miscInfo:
   uid: 5411dbb3f6af08fb0236984d399fe765
 targets:
-  boot:
+  Bootloader:
     cppPreprocessAttrs:
       defineList:
         - BUILD_BOOT=1
@@ -66,7 +68,7 @@ targets:
         - Device/Inc
         - ../Common/Device/Common/BootMeta/Inc
         - ../Common/Device/Common/Param/Inc
-        - Bootloader/Inc
+        - Firmware/Inc
         - ThirdParty/CH32V407_EVT
       libList: []
     excludeList: []
@@ -88,6 +90,10 @@ targets:
             - name: copy hex to build root
               abortAfterFailed: false
               command: cmd /c if exist "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" copy /y "${OutDirRoot}\${ConfigName}\${ProjectName}.hex" "${OutDirRoot}\${ProjectName}.hex"
+            - name: copy bin to build root
+              abortAfterFailed: false
+              command: cmd /c if exist "${OutDirRoot}\${ConfigName}\${ProjectName}.bin" copy /y "${OutDirRoot}\${ConfigName}\${ProjectName}.bin" "${OutDirRoot}\${ProjectName}.bin"
+
           asm-compiler:
             ASM_FLAGS: ""
           beforeBuildTasks: []

@@ -133,7 +133,7 @@ void Supervisor::start_ao()
 {
     /* QK：单栈内核，栈参数必须为空 */
     instance().start(static_cast<QP::QPrioSpec>(3U), l_queue, 16U, nullptr, 0U);
-    ao::stats::set_queue_len(ao_evt::AoId::Supervisor, 16U);
+    ao::Stats::instance().set_queue_len(ao_evt::AoId::Supervisor, 16U);
 }
 
 void Supervisor::uart_resync_step()

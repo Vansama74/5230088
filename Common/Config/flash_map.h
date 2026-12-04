@@ -8,7 +8,7 @@
  * 注意：常量不带 U 后缀，因为本文件会被 -E 预处理进 .ld，ld 不认 C 后缀。
  * 架构：所有 Flash 地址为 0x0000_0000 系（Code Flash 主映射，复位 PC=0；
  * 0x0800_0000 系为 alias region，禁止用于链接/跳转，与 WCH EVT 官方一致）。
- * 详见 docs/05_Flash分区与Bootloader.md §3、docs/04_构建与环境.md §1.5
+ * 详见 docs/②架构契约/③Flash分区与Bootloader.md §3、docs/③工程历史/①工程规范与构建.md（附录卷 II） §1.5
  */
 
 #pragma once

@@ -2,9 +2,9 @@
  * @file    dev_eth.cpp
  * @brief   板级以太网策略：MAC 来源、启动顺序、链路状态转发与日志
  *
- * MAC 优先级（docs/02 §6.3）：dev_param.mac 非全 0 优先（未落地）；
+ * MAC 优先级（docs/②架构契约/②接口契约.md §6.3）：dev_param.mac 非全 0 优先（未落地）；
  * 否则 UID 派生 mac[0]=(uid[0]&0xFC)|0x02、mac[1..5]=uid[1..5]。
- * 详见 docs/02_HAL_BSP接口设计.md §6.3
+ * 详见 docs/②架构契约/②接口契约.md §6.3
  */
 
 #include "dev_eth.h"

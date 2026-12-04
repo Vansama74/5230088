@@ -4,7 +4,7 @@
  *
  * 契约（改错静默致现场故障）：① 端口编号 0=A..4=E，必须与 pl_port_t 一致；
  * ② 11 个悬空脚不得配置为输出；③ PA13/PA14 是 SWD，不做 GPIO 重配。
- * 依据 2026-11-03 网表；详见 docs/02_HAL_BSP接口设计.md §3.1、docs/00_主控板硬件详情.md §4
+ * 依据 2026-11-03 网表；详见 docs/②架构契约/②接口契约.md §3.1、docs/①硬件/①主控板硬件详情.md §4
  */
 
 #pragma once
@@ -53,7 +53,7 @@
 #define BOARD_TESTKEY3_PORT     BOARD_PORT_B   /**< TESTKEY3=PB8（TEST1 键） */
 #define BOARD_TESTKEY3_PIN      (8U)
 
-/* 节拍定时器实例：6 = TIM6（docs/02 §1.2/§11#3） */
+/* 节拍定时器实例：6 = TIM6（docs/②架构契约/②接口契约.md §1.2/§11#3） */
 #define BOARD_TICK_TIMER        (6U)
 
 /*

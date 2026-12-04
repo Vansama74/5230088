@@ -88,7 +88,7 @@ void NetAO::start_ao()
 {
     /* QK：单栈内核，栈参数必须为空 */
     instance().start(static_cast<QP::QPrioSpec>(5U), l_queue, 32U, nullptr, 0U);
-    ao::stats::set_queue_len(ao_evt::AoId::Net, 32U);
+    ao::Stats::instance().set_queue_len(ao_evt::AoId::Net, 32U);
 }
 
 void NetAO::eth_rx_isr(void *ctx)

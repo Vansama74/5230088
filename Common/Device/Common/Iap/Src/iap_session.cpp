@@ -1,6 +1,6 @@
 /**
  * @file    iap_session.cpp
- * @brief   IAP 会话与 0E 命令层实现；契约见 iap_session.hpp、docs/06 §4
+ * @brief   IAP 会话与 0E 命令层实现；契约见 iap_session.hpp、docs/②架构契约/④远程升级协议.md §4
  */
 
 #include "iap_session.hpp"
@@ -21,15 +21,15 @@ namespace iap {
 
 namespace {
 
-constexpr std::uint32_t k_idle_timeout_ms = 60000U;   /* docs/06 §2.3 */
-constexpr std::uint32_t k_total_timeout_ms = 600000U; /* docs/06 §2.3 */
+constexpr std::uint32_t k_idle_timeout_ms = 60000U;   /* docs/②架构契约/④远程升级协议.md §2.3 */
+constexpr std::uint32_t k_total_timeout_ms = 600000U; /* docs/②架构契约/④远程升级协议.md §2.3 */
 constexpr std::uint32_t k_silence_ms = 200U;          /* 0x05 完成静默窗口 */
 constexpr std::uint32_t k_reset_delay_ms = 50U;       /* 0x06/0x07 应答后复位 */
 constexpr std::uint32_t k_max_rounds = 10U;           /* 补发轮次上限 */
 constexpr std::uint32_t k_slot_bytes = 1024U;
 constexpr std::uint32_t k_words_per_slot = k_slot_bytes / 4U;
 
-/* 0x04/0x05 结果码（docs/06 §4.5、§9.1） */
+/* 0x04/0x05 结果码（docs/②架构契约/④远程升级协议.md §4.5、§9.1） */
 constexpr std::uint32_t k_e_ok = 0x00000000U;
 constexpr std::uint32_t k_e_erase = 0x00000001U;
 constexpr std::uint32_t k_e_no_space = 0x00000002U;
@@ -41,7 +41,7 @@ constexpr std::uint32_t k_e_crc_decl = 0x00000008U;
 constexpr std::uint32_t k_e_flash = 0x00000009U;
 constexpr std::uint32_t k_sentinel = 0xFFFFFFFFU;
 
-/* 0x02 结果码（docs/06 §4.3，与 0x04 命名空间不共用） */
+/* 0x02 结果码（docs/②架构契约/④远程升级协议.md §4.3，与 0x04 命名空间不共用） */
 constexpr std::uint32_t k_ip_ok = 0x00000000U;
 constexpr std::uint32_t k_ip_param = 0x00000001U;
 constexpr std::uint32_t k_ip_flash = 0x00000002U;
@@ -53,7 +53,7 @@ struct Ver {
     bool ok{false};
 };
 
-/* "MAJOR.MINOR.PATCH"，ASCII，NUL 填充；合法字符 0-9 与 '.'（docs/05 §10.1） */
+/* "MAJOR.MINOR.PATCH"，ASCII，NUL 填充；合法字符 0-9 与 '.'（docs/②架构契约/③Flash分区与Bootloader.md §10.1） */
 Ver parse_version(const std::uint8_t s[32])
 {
     Ver v;
@@ -156,7 +156,7 @@ bool version_empty(const std::uint8_t s[32])
     return true;
 }
 
-/* 内部错误码（docs/06 §9.2，只落 BOOTMETA.last_error 不上线） */
+/* 内部错误码（docs/②架构契约/④远程升级协议.md §9.2，只落 BOOTMETA.last_error 不上线） */
 constexpr std::uint16_t k_err_unsupported = 0x0107U;
 constexpr std::uint16_t k_err_timeout = 0x0108U;
 
@@ -224,7 +224,7 @@ void Session::on_datagram(const std::uint8_t *buf, std::uint32_t nbytes)
     const ParseResult r = parser_instance().parse(buf, nbytes, m_req_);
 
     if (r != ParseResult::Ok) {
-        return; /* 帧头/长度/CRC 错：丢弃不应答（docs/06 §3.3） */
+        return; /* 帧头/长度/CRC 错：丢弃不应答（docs/②架构契约/④远程升级协议.md §3.3） */
     }
 
     const std::uint32_t n = m_req_.cmd & 0xFFU;
@@ -259,7 +259,7 @@ void Session::h_set_ip(const Frame &req)
         return;
     }
     if (owner_active_) {
-        return; /* 下载会话中丢弃、不应答（docs/05 §7.6，Flash 并发保护） */
+        return; /* 下载会话中丢弃、不应答（docs/②架构契约/③Flash分区与Bootloader.md §7.6，Flash 并发保护） */
     }
 
     const std::uint32_t ip_w = req.data[0];
@@ -289,7 +289,7 @@ void Session::h_set_ip(const Frame &req)
         std::memcpy(p.ip, ip, 4U);
         std::memcpy(p.mask, mask, 4U);
         std::memcpy(p.gw, gw, 4U);
-        p.tcp_port = (std::uint16_t)port_w; /* udp_port 保持 10011 不变（docs/06 §11） */
+        p.tcp_port = (std::uint16_t)port_w; /* udp_port 保持 10011 不变（docs/②架构契约/④远程升级协议.md §11） */
 
         if (dev::Param::instance().save(p) != ERR_OK) {
             reply(IAP_CMD_ACK_BASE + IAP_CMD_SET_IP, &k_ip_flash, 1U);
@@ -371,7 +371,7 @@ void Session::h_prepare(const Frame &req)
     const bool allow_downgrade = (flags & 0x01U) != 0U;
     const bool force_reinstall = (flags & 0x02U) != 0U;
 
-    /* 版本/降级判定（D5：唯一判定点在 Recovery；docs/06 §4.5） */
+    /* 版本/降级判定（D5：唯一判定点在 Recovery；docs/②架构契约/④远程升级协议.md §4.5） */
     dev_bootmeta_t m = {};
     (void)dev::BootMeta::instance().read(m);
     if (!version_empty(version) && (m.app_size != 0U) && !version_empty(m.app_version)) {
@@ -394,7 +394,7 @@ void Session::h_prepare(const Frame &req)
         }
     }
 
-    /* 擦 Staging：ceil(image_size/4KB) 扇区；逐扇区喂狗（docs/06 §4.5） */
+    /* 擦 Staging：ceil(image_size/4KB) 扇区；逐扇区喂狗（docs/②架构契约/④远程升级协议.md §4.5） */
     const std::uint32_t sectors = (image_size + (PL_FLASH_SECTOR_SIZE - 1U)) / PL_FLASH_SECTOR_SIZE;
     for (std::uint32_t i = 0U; i < sectors; i++) {
         if (hal::Flash::erase(STAGING_BASE + i * PL_FLASH_SECTOR_SIZE, PL_FLASH_SECTOR_SIZE) != ERR_OK) {
@@ -450,7 +450,7 @@ void Session::h_transfer(const Frame &req)
         return;
     }
     if (!owner_active_) {
-        return; /* 0x05 前无 0x04：丢弃（docs/06 §6.7） */
+        return; /* 0x05 前无 0x04：丢弃（docs/②架构契约/④远程升级协议.md §6.7） */
     }
 
     const std::uint32_t seq = req.seq;
@@ -481,7 +481,7 @@ void Session::h_transfer(const Frame &req)
     const err_t err = hal::Flash::write(STAGING_BASE + bit * k_slot_bytes, req.data, len * 4U);
     if (err != ERR_OK) {
         hal::Log::write(hal::Log::Level::Err, "iap", "flash write seq %lu failed %d", (unsigned long)seq, (int)err);
-        abort_session(0x0009U); /* E_FLASH（docs/06 §9.1，具体码只落 last_error） */
+        abort_session(0x0009U); /* E_FLASH（docs/②架构契约/④远程升级协议.md §9.1，具体码只落 last_error） */
         reply(IAP_CMD_ACK_BASE + IAP_CMD_TRANSFER, &k_sentinel, 1U);
         return;
     }
@@ -496,7 +496,7 @@ void Session::h_transfer(const Frame &req)
 
 void Session::eval_completion()
 {
-    /* bitmap 0..max_frames_-1 全覆盖判定（docs/06 §6.4） */
+    /* bitmap 0..max_frames_-1 全覆盖判定（docs/②架构契约/④远程升级协议.md §6.4） */
     bool full = true;
     for (std::uint16_t i = 0U; i < max_frames_; i++) {
         if ((bitmap_[i / 8U] & (std::uint8_t)(1U << (i % 8U))) == 0U) {
@@ -527,7 +527,7 @@ void Session::eval_completion()
         return;
     }
 
-    /* 整片 CRC 复算（docs/06 §6.4） */
+    /* 整片 CRC 复算（docs/②架构契约/④远程升级协议.md §6.4） */
     hal::Iwdg::feed();
     const std::uint32_t crc = crc32_words_be(reinterpret_cast<const std::uint32_t *>(STAGING_BASE),
                                              stg_size_ / 4U);
@@ -585,7 +585,7 @@ void Session::h_enter_recovery(const Frame & /*req*/)
         return;
     }
 
-    /* App：DR0=0xDEAD（快路径）+ BOOTMETA.RECOVERY_REQ（掉电保持），docs/06 §4.7 */
+    /* App：DR0=0xDEAD（快路径）+ BOOTMETA.RECOVERY_REQ（掉电保持），docs/②架构契约/④远程升级协议.md §4.7 */
     (void)pl_rtc_bkp_write(0U, PL_RTC_BKP_DEAD);
     dev_bootmeta_t m = {};
     (void)dev::BootMeta::instance().read(m);

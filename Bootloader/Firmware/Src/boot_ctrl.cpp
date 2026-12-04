@@ -24,7 +24,7 @@ namespace boot {
 
 namespace {
 
-/* 内部错误码（docs/06 §9.2，只落 last_error） */
+/* 内部错误码（docs/②架构契约/④远程升级协议.md §9.2，只落 last_error） */
 constexpr std::uint16_t k_err_app_crc = 0x0102U;
 constexpr std::uint16_t k_err_stg_crc = 0x0103U;
 constexpr std::uint16_t k_err_golden_crc = 0x0104U;
@@ -33,7 +33,7 @@ constexpr std::uint16_t k_err_rollback = 0x0109U;
 
 constexpr std::uint32_t k_copy_buf_bytes = PL_FLASH_PAGE_SIZE;
 
-/* 拷贝缓冲：安装/回滚逐页搬运用（静态 .bss，docs/05 §6.3 禁栈大数组） */
+/* 拷贝缓冲：安装/回滚逐页搬运用（静态 .bss，docs/②架构契约/③Flash分区与Bootloader.md §6.3 禁栈大数组） */
 std::uint8_t s_copy_buf[k_copy_buf_bytes] __attribute__((aligned(4)));
 
 /** @brief 逐扇区拷贝：erase app 扇区 → 按页读 src 写 app → 回读校验 → 喂狗。 */
@@ -105,7 +105,7 @@ void Controller::run()
     dev_bootmeta_t meta = {};
     pl_reset_cause_t cause = pl_sys_reset_cause();
 
-    /* A. RTC DR0 强制恢复（优先级最高，docs/05 §6.2） */
+    /* A. RTC DR0 强制恢复（优先级最高，docs/②架构契约/③Flash分区与Bootloader.md §6.2） */
     std::uint32_t dr0 = 0U;
     if ((pl_rtc_bkp_read(0U, &dr0) == ERR_OK) && (dr0 == PL_RTC_BKP_DEAD)) {
         (void)pl_rtc_bkp_write(0U, 0U);
@@ -121,7 +121,7 @@ void Controller::run()
     for (;;) {
         boot_led_service();
         if (!dev::BootMeta::instance().any_valid()) {
-            /* C. 两份记录均无效：写默认记录 → 进 Recovery（docs/05 §6.2） */
+            /* C. 两份记录均无效：写默认记录 → 进 Recovery（docs/②架构契约/③Flash分区与Bootloader.md §6.2） */
             (void)dev::BootMeta::instance().read(meta); /* 默认记录 */
             (void)dev::BootMeta::instance().write(meta);
             hal::Log::write(hal::Log::Level::Warn, "boot", "no valid bootmeta, default");
@@ -129,7 +129,7 @@ void Controller::run()
         }
 
 
-        /* PARAM 双份均无效：Bootloader 写默认（docs/05 §3 擦写方） */
+        /* PARAM 双份均无效：Bootloader 写默认（docs/②架构契约/③Flash分区与Bootloader.md §3 擦写方） */
         if (!dev::Param::instance().any_valid()) {
             dev_param_t p = {};
             (void)dev::Param::instance().load(p); /* 出厂默认 */
@@ -139,7 +139,7 @@ void Controller::run()
 
         (void)dev::BootMeta::instance().read(meta);
 
-        /* B. 未确认启动计数（docs/05 §6.2、§9）。
+        /* B. 未确认启动计数（docs/②架构契约/③Flash分区与Bootloader.md §6.2、§9）。
            例外：STAGED/INSTALLING 为待安装镜像，安装/重装优先于旧 App 的回滚判定
            （BootMeta 的 UNCONFIRMED/fail_count 属于旧 App，0x04 新会话已清零）。 */
         const bool pending_install = (meta.update_sta == BOOT_STATE_STAGED) ||
@@ -173,7 +173,7 @@ void Controller::run()
             /* fail_count < 3 或人工复位：落入 D 分支继续判定 */
         }
 
-        /* D. 记录有效分支（docs/05 §6.2） */
+        /* D. 记录有效分支（docs/②架构契约/③Flash分区与Bootloader.md §6.2） */
         if (meta.layout_ver != 1U) {
             hal::Log::write(hal::Log::Level::Err, "boot", "layout_ver %u unsupported", (unsigned)meta.layout_ver);
             enter_recovery();
@@ -221,7 +221,7 @@ void Controller::run()
 
 bool Controller::install(dev_bootmeta_t &meta)
 {
-    /* 前置条件（docs/05 §6.3）：长度、Staging CRC、版本格式、layout_ver */
+    /* 前置条件（docs/②架构契约/③Flash分区与Bootloader.md §6.3）：长度、Staging CRC、版本格式、layout_ver */
     if ((meta.stg_size == 0U) || (meta.stg_size > APP_SIZE) || ((meta.stg_size & 3U) != 0U)) {
         hal::Log::write(hal::Log::Level::Err, "boot", "install: bad stg_size %lu", (unsigned long)meta.stg_size);
         mark_failed(meta, k_err_stg_crc);
@@ -238,13 +238,13 @@ bool Controller::install(dev_bootmeta_t &meta)
         return false;
     }
 
-    /* 状态迁移先行（docs/05 §5.4）：先写 INSTALLING，再动 App */
+    /* 状态迁移先行（docs/②架构契约/③Flash分区与Bootloader.md §5.4）：先写 INSTALLING，再动 App */
     meta.update_sta = BOOT_STATE_INSTALLING;
     if (dev::BootMeta::instance().write(meta) != ERR_OK) {
         return false;
     }
 
-    /* 逐 4KB 扇区：擦 App 扇区 → 从 Staging 拷页 → 喂狗（docs/05 §6.3） */
+    /* 逐 4KB 扇区：擦 App 扇区 → 从 Staging 拷页 → 喂狗（docs/②架构契约/③Flash分区与Bootloader.md §6.3） */
     const std::uint32_t full = meta.stg_size & ~(PL_FLASH_SECTOR_SIZE - 1U);
     std::uint32_t off = 0U;
     for (; off < full; off += PL_FLASH_SECTOR_SIZE) {
@@ -261,7 +261,7 @@ bool Controller::install(dev_bootmeta_t &meta)
         }
     }
 
-    /* 整片 CRC 复算 + 提交（docs/05 §6.3 步 4/5） */
+    /* 整片 CRC 复算 + 提交（docs/②架构契约/③Flash分区与Bootloader.md §6.3 步 4/5） */
     hal::Iwdg::feed();
     const std::uint32_t app_crc =
         crc32_words_be(reinterpret_cast<const std::uint32_t *>(APP_BASE), meta.stg_size / 4U);
@@ -290,7 +290,7 @@ bool Controller::install(dev_bootmeta_t &meta)
 
 bool Controller::rollback(dev_bootmeta_t &meta)
 {
-    /* Golden 校验（docs/05 §8 步 1）；失败不回滚 */
+    /* Golden 校验（docs/②架构契约/③Flash分区与Bootloader.md §8 步 1）；失败不回滚 */
     if (!golden_ok(meta)) {
         hal::Log::write(hal::Log::Level::Err, "boot", "rollback: golden invalid");
         mark_failed(meta, k_err_golden_crc);
@@ -346,7 +346,7 @@ bool Controller::rollback(dev_bootmeta_t &meta)
 
 void Controller::jump_app(dev_bootmeta_t &meta)
 {
-    /* 跳转前置检查（docs/05 §6.4） */
+    /* 跳转前置检查（docs/②架构契约/③Flash分区与Bootloader.md §6.4） */
     if (!app_crc_ok(meta)) {
         mark_failed(meta, k_err_app_crc);
         return; /* 重新决策（FAILED 分支） */
@@ -357,7 +357,7 @@ void Controller::jump_app(dev_bootmeta_t &meta)
         return;
     }
 
-    /* 未确认标志 + DR1 日志镜像（docs/05 §6.2/§6.4） */
+    /* 未确认标志 + DR1 日志镜像（docs/②架构契约/③Flash分区与Bootloader.md §6.2/§6.4） */
     if ((meta.flags & BOOT_FLAG_APP_UNCONFIRMED) == 0U) {
         dev_bootmeta_t m = meta;
         m.flags |= BOOT_FLAG_APP_UNCONFIRMED;

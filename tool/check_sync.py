@@ -4,12 +4,12 @@
 
 背景
 ----
-2026-12-04 P0 公共库基建（docs/11 裁决 4=B）落地后，自研公共层
+2026-12-04 P0 公共库基建（docs/③工程历史/②OOP路线史.md 裁决 4=B）落地后，自研公共层
 （Kernel/Platform/Device/Config）从「三工程实体拷贝、哈希比对」的三副本模型
 改为仓库根 `Common/` **单一来源**：三工程 `eide.yml` 经 `../Common` 相对路径
 引用，工程内不再保留副本。三副本哈希比对随之退役。
 
-本脚本新职责（docs/11 §1.3、P0 验收）：
+本脚本新职责（docs/③工程历史/②OOP路线史.md §1.3、P0 验收）：
 1. **公共库存在性**：`Common/{Kernel,Platform,Device,Config}` 均存在且含源文件；
 2. **引用接入**：三个工程的 `eide.yml` 均引用 `../Common`（任一工程未接入即漂移）；
 3. **引用有效性**：`eide.yml` 中每个 `../Common` 路径（virtualFolder 文件登记 +
@@ -21,7 +21,7 @@
    Boot 的 `Platform`（自包含翻译版 pl_*，M5' 退役）与 `Device`（空占位）。
 
 范围说明：`ThirdParty/Compiler/Core` 仍为三工程实体拷贝（vendor 拷贝纪律与
-工程特有文件，docs/11 §1.3），不在本脚本检查范围内。
+工程特有文件，docs/③工程历史/②OOP路线史.md §1.3），不在本脚本检查范围内。
 
 用法
 ----
@@ -64,13 +64,16 @@ EXPECTED_SOURCE_PREFIXES = {
 }
 
 # Boot 的 Common 精确引用集（M7，2026-12-04：自研 Platform 副本删除，改链
-# Common 类与垫片；Boot 只用 Platform 的一部分 + BootMeta/Param）。
+# Common 类与垫片；Boot 只用 Platform 的一部分 + BootMeta/Param。
+# M8-a/b（2026-12-04）新增 hal_crc.cpp（CRC 自检）/hal_fault.cpp（Fault 现场）。
 EXPECTED_SOURCE_FILES = {
     "Bootloader": frozenset({
         "Platform/Src/hal_flash.cpp",
         "Platform/Src/hal_iwdg.cpp",
         "Platform/Src/hal_log.cpp",
         "Platform/Src/hal_assert.cpp",
+        "Platform/Src/hal_crc.cpp",
+        "Platform/Src/hal_fault.cpp",
         "Platform/Src/hal_tick.cpp",
         "Platform/Src/hal_clock.cpp",
         "Platform/Src/hal_irq.cpp",
@@ -104,10 +107,13 @@ EXPECTED_INC_DIRS = {
     "Bootloader": (
         "../Common/Config",
         "../Common/Kernel/Inc",
+        "../Common/Platform/Inc",
+        "../Common/Device/Common/BootMeta/Inc",
+        "../Common/Device/Common/Param/Inc",
     ),
 }
 
-# 过渡例外（M7 后仅剩 Boot 的 pl_sys 特化，docs/11 §4）：
+# 过渡例外（M7 后仅剩 Boot 的 pl_sys 特化，docs/③工程历史/②OOP路线史.md §4）：
 # Boot 的 Platform 目录仅保留 pl_sys.cpp（HSI-only 特化，与 Common 版行为
 # 不同，正式登记为设计差异）；Device 为空占位目录（incList 的 Device/Inc
 # 保留）。其余 pl_* 翻译副本已于 M7（2026-12-04）删除。
@@ -334,7 +340,7 @@ def main(argv=None):
         return 1 if problems else 0
 
     print("仓库根: %s" % REPO_ROOT)
-    print("公共库: Common/%s（docs/11 裁决 4=B，单一来源）" % "/".join(COMMON_LAYERS))
+    print("公共库: Common/%s（docs/③工程历史/②OOP路线史.md 裁决 4=B，单一来源）" % "/".join(COMMON_LAYERS))
     print("")
     for proj in PROJECTS:
         d = info[proj]
