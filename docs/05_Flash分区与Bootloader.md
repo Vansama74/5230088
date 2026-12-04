@@ -287,7 +287,7 @@ boot_main()
   → pl_sys_reset_cause()           // 必须在清复位标志之前
   → pl_gpio_init()                 // 全部引脚复位默认；STAT 灯可闪（500ms 周期，docs/02 §3.2）
   → initcall_run(.hw_initcall)     // pl_flash/pl_crc/pl_rtc_bkp/pl_iwdg_init/dev_bootmeta_init/dev_param_init
-  → pl_iwdg_start()                // [待接入] boot 无网口、无长阻塞，initcall 后立即启动安全
+  → pl_iwdg_start()                // boot 无网口、无长阻塞，initcall 后立即启动（已落地）
   → boot_decide()
   → 安装 / 回滚 / 跳转
 ```
@@ -481,7 +481,8 @@ Bootloader 在跳转前把 `flags.APP_UNCONFIRMED` 写 `1`（已为 `1` 则不�
 已与 app 同步并上板验证（ping 56/32/1472B 与加压 0% 丢包）；本工程编入的 LwIP 协议集为
 IPv4 + ARP + ICMP（TCP/UDP 关闭；App 于 2026-11-09 为测试模块扩为 TCP/UDP，与本工程的
 LwIP 目录差异属有意，见 `docs/02` §6 开篇），**UDP 10011 的传输层与 `rec_iap_poll()` 帧协议尚未实现**
-（待 `iap_core` 落地，见 `docs/06` §2.1）——在此之前 Recovery 可 ping 但不会应答 0E 帧。
+。**2026-12-04 更新**：0E 收包与 Staging 写入已实现并板上验收（
+`Common/Device/Common/Iap` + `svc::Net`，见 docs/06 §2.1 实现状态）。
 
 ### 7.2 启动与超时
 
@@ -619,15 +620,15 @@ App:       3s + 自检 → app_ota_confirm() → fail_count=0、APP_UNCONFIRMED=
 | 实例 | 片内独立看门狗（无外部看门狗芯片） |
 | 时钟源 | LSI ≈ 40kHz（无 32.768kHz 晶振） |
 | 超时 | 默认 5000ms（`BOARD_IWDG_TIMEOUT_MS`，2026-11-04 落地：主循环单次迭代最坏阻塞 ≈2.2s，5s 留 ≈2.3 倍余量；推导见 `Config/board_config.h` 注释与 docs/02 §1.4） |
-| 启动 | app：网口 bring-up（`dev_eth_start()` + 失败自愈重建）之后启动——裸机阶段在主循环前（已落地）；RTOS 骨架阶段在 `compat_task` 首轮（该任务创建于 bring-up 之后，窗口语义等价，2026-11-04 上板验证）；Bootloader 规划为初始化后立即启动（无网口、无长阻塞）[待接入]；启动后不可关闭，只能复位 |
+| 启动 | app：网口 bring-up（`dev_eth_start()` + 失败自愈重建）之后启动——裸机阶段在主循环前（已落地）；RTOS 骨架阶段在 `compat_task` 首轮（该任务创建于 bring-up 之后，窗口语义等价，2026-11-04 上板验证）；Bootloader 初始化后立即启动（无网口、无长阻塞，2026-12-04 落地）；启动后不可关闭，只能复位 |
 | 运行中改超时 | 不允许：启动后预分频/重载锁定（`pl_iwdg_config()` 返回 `ERR_STATE`，与数据手册一致） |
 
 **喂狗点**
 
 | 目标 | 喂狗点 | 最大间隔 |
 |---|---|---|
-| Bootloader | 每次扇区擦除后、每 4KB 拷贝后、CRC 前后、跳转前 [待接入] | 单扇区最坏 ≈ 290ms |
-| Recovery | 主循环每轮；0x04 擦除每扇区之间；0x05 每帧写入后 [待接入] | 单帧最坏 4×15ms = 60ms |
+| Bootloader | 每次扇区擦除后、每 4KB 拷贝后、CRC 前后、跳转前（2026-12-04 落地） | 单扇区最坏 ≈ 290ms |
+| Recovery | 主循环每轮；0x04 擦除每扇区之间；0x05 每帧写入后（2026-12-04 落地） | 单帧最坏 4×15ms = 60ms |
 | App | 裸机阶段：主循环每轮 `pl_iwdg_feed()`（2026-11-04 已被 RTOS 骨架取代）；RTOS 骨架阶段：`compat_task`（最低优先级用户任务）每轮 `pl_iwdg_feed()`（已落地 2026-11-04，上板实测：运行中停喂 5s 内复位、`IWDGRSTF=1`）；任务拆分后 `dev_wdg_poll()` 所有任务签到新鲜才喂 [待实施] | 裸机 < 2.2s；RTOS 骨架 < 2.2s；RTOS 正式 500ms 签到窗口 |
 
 **未确认启动计数落盘（D6）**

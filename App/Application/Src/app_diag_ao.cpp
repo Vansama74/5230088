@@ -11,6 +11,7 @@
 
 #include "ao_events.hpp"
 #include "ao_stats.hpp"
+#include "app_iap.h"
 #include "hal_tick.hpp"
 #include "pl_iwdg.h"
 #include "pl_log.h"
@@ -28,6 +29,9 @@ namespace {
 /* 调试观测开关（M3 看门狗专项）：调试器写 0 可模拟“AO 停喂”，
    验证 IWDG 在 5s 后复位；正常运行恒为 1。 */
 volatile std::uint8_t g_diag_feed_enable = 1U;
+
+/* OTA 确认只做一次：3s 宽限期满且 DiagAO 存活（心跳/喂狗链路 OK）时确认 */
+bool s_ota_confirmed = false;
 
 constexpr std::uint32_t k_tick_ms = 100U;
 constexpr std::uint32_t k_grace_ms = 3000U;
@@ -220,6 +224,11 @@ Q_STATE_DEF(DiagAO, running)
 #endif
             if ((now - start_ms_) < k_grace_ms) {
                 fresh = true; /* 启动宽限：各 AO 尚未完成首轮心跳 */
+            }
+            else if (!s_ota_confirmed) {
+                /* 3s 宽限期满且系统自检存活：确认新镜像（docs/05 §6.4） */
+                s_ota_confirmed = true;
+                app::app_ota_confirm();
             }
             else {
                 fresh = ((now - last_ms_[sup]) <= k_fresh_ms) &&

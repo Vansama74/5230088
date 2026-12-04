@@ -1,16 +1,14 @@
 /**
- * @file    rec_main.c
- * @brief   recovery 目标入口：最小外设初始化、构建标识日志、网口轮询 + 升级服务主循环
+ * @file    rec_main.cpp
+ * @brief   Recovery 目标入口：类化主循环（M4'）——dev::Eth + svc::Net + iap 会话
  *
- * 网口闭环与 app 目标同栈（docs/02 §6）：
- *   pl_sys/gpio → initcall(hw)（dev_eth_init 在 hw_dev 级注册，确定 MAC 并调
- *   pl_eth_setup）→ dev_eth_start()（pl_eth_start + pl_net_up）→
- *   主循环 { rec_iap_poll、pl_net_poll、dev_eth_poll_link、延时 }。
- * 分区指示灯（docs/02 §3.2）：recovery 阶段 LED_STAT 2s 周期闪烁、
- * LED_RUN 熄灭；闪烁由主循环存活驱动，不阻塞。
- * IAP 帧协议（UDP 10011 / USART1 收帧与写 Staging）尚未实现；契约见
- * Recovery/Inc/rec_iap.h。详见 docs/02_HAL_BSP接口设计.md §1.0、
- * docs/05_Flash分区与Bootloader.md §7
+ * 启动链：pl_sys/gpio → hw initcall（dev_eth_init 注册 MAC 并 pl_eth_setup）
+ * → 参数装载（dev::Param → 运行期 IP）→ dev::Eth::start（≤3s 等链路）→
+ * rec_iap_init（UDP 10011）→ IWDG → 主循环 { svc::Net poll、Eth 链路轮询、
+ * iap 会话 poll、LED 闪烁、喂狗 }。
+ * 60s 等待语义（docs/05 §7.2）：RECOVERY_REQ/DOWNLOADING 等待 0x04；
+ * FAILED/IDLE 且 App 有效 → 60s 后复位回 App。
+ * 详见 docs/05_Flash分区与Bootloader.md §7
  */
 
 #include "rec_iap.h"
@@ -18,79 +16,129 @@
 #include "board_config.h"
 #include "board_pins.h"
 #include "crc_utils.h"
-#include "dev_eth.h"
+#include "dev_bootmeta.hpp"
+#include "dev_param.hpp"
+#include "eth_dev.hpp"
+#include "flash_map.h"
 #include "fw_version.h"
 #include "initcall.h"
 #include "pl_gpio.h"
+#include "pl_iwdg.h"
 #include "pl_log.h"
-#include "pl_net.h"
 #include "pl_sys.h"
 #include "pl_tick.h"
+#include "svc_net.hpp"
 
-#define MAIN_LOOP_PERIOD_MS            (1U)
-#define LED_STAT_RECOVERY_PERIOD_MS    (2000U)                          /**< recovery 阶段 LED_STAT 闪烁周期 */
-#define LED_STAT_RECOVERY_TOGGLE_MS    (LED_STAT_RECOVERY_PERIOD_MS / 2U) /**< 翻转间隔 = 周期/2（亮灭各半） */
+using namespace rec;
 
-int main(void)
+namespace {
+
+constexpr std::uint32_t k_loop_ms = 1U;
+constexpr std::uint32_t k_led_toggle_ms = 1000U;      /* LED_STAT 2s 周期：亮灭各 1s */
+constexpr std::uint32_t k_wait_04_ms = 60000U;        /* docs/05 §7.2 等待 0x04 */
+constexpr std::uint16_t k_err_timeout = 0x0108U;      /* E_TIMEOUT（docs/06 §9.2） */
+
+void led_off()
 {
-    uint8_t ip[4] = {};
-    uint8_t mask[4] = {};
-    uint8_t gw[4] = {};
-    uint8_t mac[6] = {};
-    err_t err = ERR_OK;
-    uint32_t led_next_toggle_ms = 0U;
-
-    pl_sys_init();
-    pl_gpio_init();
-    initcall_run(__hw_initcall_start, __hw_initcall_end);
-
-    /* 分区指示灯：recovery 阶段 LED_STAT 2s 周期闪烁、LED_RUN 熄灭（docs/02 §3.2）。
-       先写目标电平再切输出模式，避免毛刺（见 pl_gpio.h 契约①）。 */
     pl_gpio_write((pl_port_t)BOARD_LED_STAT_PORT, (uint8_t)BOARD_LED_STAT_PIN, false);
     (void)pl_gpio_config((pl_port_t)BOARD_LED_STAT_PORT, (uint8_t)BOARD_LED_STAT_PIN,
                          PL_GPIO_OUT_PP, PL_PULL_NONE);
     pl_gpio_write((pl_port_t)BOARD_LED_RUN_PORT, (uint8_t)BOARD_LED_RUN_PIN, false);
     (void)pl_gpio_config((pl_port_t)BOARD_LED_RUN_PORT, (uint8_t)BOARD_LED_RUN_PIN,
                          PL_GPIO_OUT_PP, PL_PULL_NONE);
+}
+
+void apply_params()
+{
+    dev_param_t p = {};
+    (void)dev::Param::instance().load(p);
+
+    std::uint8_t ip[4] = {0U, 0U, 0U, 0U};
+    std::uint8_t mask[4] = {0U, 0U, 0U, 0U};
+    std::uint8_t gw[4] = {0U, 0U, 0U, 0U};
+    if (svc::Net::instance().get_ip(ip, mask, gw) == ERR_OK) {
+        const bool same = (ip[0] == p.ip[0]) && (ip[1] == p.ip[1]) && (ip[2] == p.ip[2]) &&
+                          (ip[3] == p.ip[3]) && (mask[0] == p.mask[0]) && (mask[1] == p.mask[1]) &&
+                          (mask[2] == p.mask[2]) && (mask[3] == p.mask[3]) &&
+                          (gw[0] == p.gw[0]) && (gw[1] == p.gw[1]) && (gw[2] == p.gw[2]) &&
+                          (gw[3] == p.gw[3]);
+        if (!same) {
+            (void)svc::Net::instance().set_ip(p.ip, p.mask, p.gw);
+        }
+    }
+}
+
+} // namespace
+
+int main(void)
+{
+    pl_sys_init();
+    pl_gpio_init();
+    initcall_run(__hw_initcall_start, __hw_initcall_end);
+
+    led_off();
 
     pl_log(PL_LOG_INFO, "rec", "%s %s v%s", PRODUCT_CODE, BUILD_TARGET_NAME, FW_VERSION);
     if (crc_utils_selftest() != ERR_OK) {
         pl_log(PL_LOG_ERR, "crc", "selftest failed");
     }
 
-    /* 网口：MAC 由 hw_dev initcall 的 dev_eth_init 派生，此处启动收发与 netif */
-    if (dev_eth_get_mac(mac) == ERR_OK) {
-        pl_log(PL_LOG_INFO, "eth", "mac %02x:%02x:%02x:%02x:%02x:%02x",
-               mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-    }
-
-    err = dev_eth_start();
+    /* 网口：类化消费面（dev::Eth + svc::Net）；MAC 由 hw initcall 派生 */
+    const err_t err = dev::Eth::instance().start();
     if (err != ERR_OK) {
         pl_log(PL_LOG_ERR, "eth", "bring-up failed %d", (int)err);
     }
-    else if (pl_net_get_ip(ip, mask, gw) == ERR_OK) {
-        pl_log(PL_LOG_INFO, "net", "ip %u.%u.%u.%u mask %u.%u.%u.%u gw %u.%u.%u.%u",
-               ip[0], ip[1], ip[2], ip[3], mask[0], mask[1], mask[2], mask[3],
-               gw[0], gw[1], gw[2], gw[3]);
+    else {
+        std::uint8_t ip[4] = {0U, 0U, 0U, 0U};
+        std::uint8_t mask[4] = {0U, 0U, 0U, 0U};
+        std::uint8_t gw[4] = {0U, 0U, 0U, 0U};
+        if (svc::Net::instance().get_ip(ip, mask, gw) == ERR_OK) {
+            pl_log(PL_LOG_INFO, "net", "ip %u.%u.%u.%u mask %u.%u.%u.%u gw %u.%u.%u.%u",
+                   ip[0], ip[1], ip[2], ip[3], mask[0], mask[1], mask[2], mask[3],
+                   gw[0], gw[1], gw[2], gw[3]);
+        }
     }
+    apply_params();
 
-    /* TODO(next): 60s 等待 0x04 超时、600s 会话总时长见 docs/05 §7.2 */
-    led_next_toggle_ms = pl_tick_ms() + LED_STAT_RECOVERY_TOGGLE_MS;
+    rec_iap_init();
+    pl_iwdg_start();
+
+    /* 60s 等待语义（docs/05 §7.2） */
+    dev_bootmeta_t meta = {};
+    (void)dev::BootMeta::instance().read(meta);
+    const bool wait_for_04 = (meta.update_sta == BOOT_STATE_RECOVERY_REQ) ||
+                             (meta.update_sta == BOOT_STATE_DOWNLOADING);
+    const bool app_valid = (meta.app_size != 0U) && (meta.app_size <= APP_SIZE);
+    std::uint32_t deadline_ms = pl_tick_ms() + k_wait_04_ms;
+
+    std::uint32_t led_next_ms = pl_tick_ms() + k_led_toggle_ms;
     for (;;) {
-        /* LED_STAT 非阻塞闪烁：主循环存活驱动，有符号差值判超时（pl_tick 契约①） */
-        if ((int32_t)(pl_tick_ms() - led_next_toggle_ms) >= 0) {
-            led_next_toggle_ms += LED_STAT_RECOVERY_TOGGLE_MS;
+        svc::Net::instance().poll(0U);
+        dev::Eth::instance().poll_link();
+        rec_iap_poll();
+        pl_iwdg_feed();
+
+        if ((int32_t)(pl_tick_ms() - led_next_ms) >= 0) {
+            led_next_ms += k_led_toggle_ms;
             pl_gpio_toggle((pl_port_t)BOARD_LED_STAT_PORT, (uint8_t)BOARD_LED_STAT_PIN);
         }
 
-        rec_iap_poll();
-        pl_net_poll();
-        dev_eth_poll_link();
-        pl_delay_ms(MAIN_LOOP_PERIOD_MS);
-    }
-}
+        /* 等待 0x04：会话建立后不再计时；超时落 FAILED 并按 App 有效性复位 */
+        if (!rec_iap_downloading() && ((int32_t)(pl_tick_ms() - deadline_ms) >= 0)) {
+            if (wait_for_04) {
+                meta.update_sta = BOOT_STATE_FAILED;
+                meta.last_error = k_err_timeout;
+                (void)dev::BootMeta::instance().write(meta);
+                pl_log(PL_LOG_WARN, "rec", "wait 0x04 timeout, reset");
+                pl_sys_reset();
+            }
+            else if (app_valid) {
+                pl_log(PL_LOG_INFO, "rec", "idle 60s, back to app");
+                pl_sys_reset();
+            }
+            deadline_ms = pl_tick_ms() + k_wait_04_ms; /* 留在 Recovery：重新计时 */
+        }
 
-void rec_iap_poll(void)
-{
-    /* TODO(next): 从 UDP 10011 / USART1 取帧，按 docs/06 §3.3 探测，写 Staging */
+        pl_delay_ms(k_loop_ms);
+    }
 }

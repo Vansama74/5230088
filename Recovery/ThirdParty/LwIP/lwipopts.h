@@ -41,7 +41,8 @@
 #define LWIP_ETHERNET                   1
 #define LWIP_ICMP                       1
 #define LWIP_RAW                        0
-#define LWIP_UDP                        0
+#define LWIP_UDP                        1
+/* 0E IAP 通道（2026-12-04 M4'）：UDP 10011；与 App 的差异收敛为 TCP-only */
 #define LWIP_TCP                        0
 #define LWIP_DHCP                       0
 #define LWIP_AUTOIP                     0
@@ -71,7 +72,7 @@
 #define MEMP_OVERFLOW_CHECK             0
 #define MEMP_SANITY_CHECK               0
 #define MEMP_NUM_PBUF                   8
-#define MEMP_NUM_UDP_PCB                0
+#define MEMP_NUM_UDP_PCB                2
 #define MEMP_NUM_TCP_PCB                0
 #define MEMP_NUM_TCP_PCB_LISTEN         0
 #define MEMP_NUM_TCP_SEG                0

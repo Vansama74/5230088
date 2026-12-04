@@ -1,11 +1,11 @@
 /**
- * @file    boot_main.c
- * @brief   boot 目标入口：最小外设初始化、构建标识日志、决策与跳转桩
+ * @file    boot_main.cpp
+ * @brief   Bootloader 目标入口（M5'）：最小初始化后交 BootController（决策/安装/跳转）
  *
- * 决策树、安装与回滚本轮不实现；契约见 Bootloader/Inc/boot.h。
- * 分区指示灯（docs/02 §3.2）：boot 阶段 LED_STAT 500ms 周期闪烁、
- * LED_RUN 熄灭；闪烁由主循环存活驱动，不阻塞。
- * 详见 docs/02_HAL_BSP接口设计.md §1.0、docs/05_Flash分区与Bootloader.md §6
+ * 启动链（docs/05 §6.1）：pl_sys_init → pl_gpio_init → hw initcall（pl_flash/
+ * pl_crc/pl_rtc_bkp/pl_iwdg/pl_uart/pl_log）→ IWDG → 横幅/CRC 自检 →
+ * BootController::run()（永不返回）。
+ * 详见 docs/05_Flash分区与Bootloader.md §6
  */
 
 #include "boot.h"
@@ -16,52 +16,47 @@
 #include "fw_version.h"
 #include "initcall.h"
 #include "pl_gpio.h"
+#include "pl_iwdg.h"
 #include "pl_log.h"
 #include "pl_sys.h"
 #include "pl_tick.h"
 
-#define LED_STAT_BOOT_PERIOD_MS  (500U)                             /**< boot 阶段 LED_STAT 闪烁周期 */
-#define LED_STAT_BOOT_TOGGLE_MS  (LED_STAT_BOOT_PERIOD_MS / 2U)     /**< 翻转间隔 = 周期/2（亮灭各半） */
+namespace {
 
-int main(void)
+void led_off()
 {
-    uint32_t led_next_toggle_ms = 0U;
-
-    pl_sys_init();
-    pl_gpio_init();
-    initcall_run(__hw_initcall_start, __hw_initcall_end);
-
-    /* 分区指示灯：boot 阶段 LED_STAT 500ms 周期闪烁、LED_RUN 熄灭（docs/02 §3.2）。
-       先写目标电平再切输出模式，避免毛刺（见 pl_gpio.h 契约①）。 */
     pl_gpio_write((pl_port_t)BOARD_LED_STAT_PORT, (uint8_t)BOARD_LED_STAT_PIN, false);
     (void)pl_gpio_config((pl_port_t)BOARD_LED_STAT_PORT, (uint8_t)BOARD_LED_STAT_PIN,
                          PL_GPIO_OUT_PP, PL_PULL_NONE);
     pl_gpio_write((pl_port_t)BOARD_LED_RUN_PORT, (uint8_t)BOARD_LED_RUN_PIN, false);
     (void)pl_gpio_config((pl_port_t)BOARD_LED_RUN_PORT, (uint8_t)BOARD_LED_RUN_PIN,
                          PL_GPIO_OUT_PP, PL_PULL_NONE);
+}
+
+} // namespace
+
+int main(void)
+{
+    pl_sys_init();
+    pl_gpio_init();
+    initcall_run(__hw_initcall_start, __hw_initcall_end);
+
+    led_off();
 
     pl_log(PL_LOG_INFO, "boot", "%s %s v%s", PRODUCT_CODE, BUILD_TARGET_NAME, FW_VERSION);
+
     if (crc_utils_selftest() != ERR_OK) {
         pl_log(PL_LOG_ERR, "crc", "selftest failed");
     }
 
-    /* TODO(next): boot_decide() → 安装/回滚 → boot_jump_to_app(APP_BASE) */
-    led_next_toggle_ms = pl_tick_ms() + LED_STAT_BOOT_TOGGLE_MS;
+    /* boot 无网口、无长阻塞：initcall 后立即启动 IWDG（docs/05 §6.1） */
+    pl_iwdg_start();
+
+    boot::Controller::instance().run();
+
+    /* run() 永不返回；防御性占位 */
     for (;;) {
-        /* LED_STAT 非阻塞闪烁：主循环存活驱动，有符号差值判超时（pl_tick 契约①） */
-        if ((int32_t)(pl_tick_ms() - led_next_toggle_ms) >= 0) {
-            led_next_toggle_ms += LED_STAT_BOOT_TOGGLE_MS;
-            pl_gpio_toggle((pl_port_t)BOARD_LED_STAT_PORT, (uint8_t)BOARD_LED_STAT_PIN);
-        }
+        pl_iwdg_feed();
         pl_delay_ms(1U);
-    }
-}
-
-void boot_jump_to_app(uint32_t entry)
-{
-    pl_log(PL_LOG_WARN, "boot", "jump stub 0x%x", entry);
-
-    /* TODO(next): 按 docs/05 §6.4 关中断、停外设、设 sp、fence.i 后 pl_sys_jump(entry) */
-    for (;;) {
     }
 }

@@ -709,11 +709,20 @@ void pl_sys_reset(void)
 
 void pl_sys_jump(uint32_t entry)
 {
-    (void)entry;
-    /* TODO(next): 按 docs/05 §6.4 关中断、停 DMA/时基、pl_sys_deinit()、设 sp、
-       fence.i 后 jr entry；骨架阶段只保留不返回的桩。 */
-    for (;;) {
-    }
+    /* docs/05 §6.4：关中断 → 停外设/时钟回 HSI → 冗余设 sp → fence.i → jr */
+    pl_irq_disable();
+    __asm__ volatile("csrw mie, 0" : : : "memory");
+    pl_sys_deinit();
+
+    __asm__ volatile("la sp, _eusrstack" : : : "memory");
+
+    __asm__ volatile(
+        "fence.i\n"
+        "jr %0\n"
+        :
+        : "r"(entry)
+        : "memory");
+    __builtin_unreachable();
 }
 
 void pl_sys_deinit(void)

@@ -18,39 +18,42 @@ virtualFolder:
       folders: []
     - name: Kernel
       files:
-        - path: Kernel/Src/initcall.cpp
-        - path: Kernel/Src/crc_utils.cpp
+        - path: ../Common/Kernel/Src/initcall.cpp
+        - path: ../Common/Kernel/Src/crc_utils.cpp
       folders: []
     - name: Platform
       files:
-        - path: Platform/Src/hal_gpio.cpp
-        - path: Platform/Src/hal_irq.cpp
-        - path: Platform/Src/hal_tick.cpp
-        - path: Platform/Src/hal_clock.cpp
-        - path: Platform/Src/hal_usart.cpp
-        - path: Platform/Src/pl_sys.cpp
-        - path: Platform/Src/pl_tick.cpp
-        - path: Platform/Src/pl_gpio.cpp
-        - path: Platform/Src/pl_irq.cpp
-        - path: Platform/Src/pl_iwdg.cpp
-        - path: Platform/Src/pl_uart.cpp
-        - path: Platform/Src/pl_flash.cpp
-        - path: Platform/Src/pl_crc.cpp
-        - path: Platform/Src/pl_assert.cpp
-        - path: Platform/Src/pl_log.cpp
-        - path: Platform/Src/pl_eth.cpp
-        - path: Platform/Src/pl_eth_phy.cpp
-        - path: Platform/Src/pl_net.cpp
-        - path: Platform/Src/pl_net_adapt.cpp
-        - path: Platform/Src/pl_rtt.cpp
-      folders: []
-    - name: Recovery
-      files:
-        - path: Recovery/Src/rec_main.cpp
+        - path: ../Common/Platform/Src/hal_gpio.cpp
+        - path: ../Common/Platform/Src/hal_irq.cpp
+        - path: ../Common/Platform/Src/hal_tick.cpp
+        - path: ../Common/Platform/Src/hal_clock.cpp
+        - path: ../Common/Platform/Src/hal_usart.cpp
+        - path: ../Common/Platform/Src/pl_sys.cpp
+        - path: ../Common/Platform/Src/pl_tick.cpp
+        - path: ../Common/Platform/Src/pl_gpio.cpp
+        - path: ../Common/Platform/Src/pl_irq.cpp
+        - path: ../Common/Platform/Src/pl_iwdg.cpp
+        - path: ../Common/Platform/Src/pl_uart.cpp
+        - path: ../Common/Platform/Src/pl_flash.cpp
+        - path: ../Common/Platform/Src/pl_crc.cpp
+        - path: ../Common/Platform/Src/pl_assert.cpp
+        - path: ../Common/Platform/Src/pl_log.cpp
+        - path: ../Common/Platform/Src/pl_eth.cpp
+        - path: ../Common/Platform/Src/pl_eth_phy.cpp
+        - path: ../Common/Platform/Src/pl_net.cpp
+        - path: ../Common/Platform/Src/pl_net_adapt.cpp
+        - path: ../Common/Platform/Src/pl_rtt.cpp
+        - path: ../Common/Platform/Src/pl_rtc_bkp.cpp
+        - path: ../Common/Platform/Src/svc_net.cpp
       folders: []
     - name: Device
       files:
-        - path: Device/Common/Network/Src/dev_eth.cpp
+        - path: ../Common/Device/Common/Network/Src/dev_eth.cpp
+        - path: ../Common/Device/Common/Network/Src/eth_dev.cpp
+        - path: ../Common/Device/Common/BootMeta/Src/dev_bootmeta.cpp
+        - path: ../Common/Device/Common/Param/Src/dev_param.cpp
+        - path: ../Common/Device/Common/Iap/Src/iap_parser_0e.cpp
+        - path: ../Common/Device/Common/Iap/Src/iap_session.cpp
       folders: []
     - name: ThirdParty
       files: []
@@ -73,8 +76,14 @@ virtualFolder:
             - path: ThirdParty/LwIP/core/stats.c
             - path: ThirdParty/LwIP/core/sys.c
             - path: ThirdParty/LwIP/core/timeouts.c
+            - path: ThirdParty/LwIP/core/udp.c
             - path: ThirdParty/LwIP/netif/ethernet.c
           folders: []
+    - name: Recovery
+      files:
+        - path: Recovery/Src/rec_main.cpp
+        - path: Recovery/Src/rec_iap.cpp
+      folders: []
 dependenceList: []
 outDir: ..\build
 miscInfo:
@@ -85,12 +94,15 @@ targets:
       defineList:
         - BUILD_RECOVERY=1
       incList:
-        - Config
+        - ../Common/Config
         - Compiler
         - Core/Inc
-        - Kernel/Inc
-        - Platform/Inc
-        - Device/Common/Network/Inc
+        - ../Common/Kernel/Inc
+        - ../Common/Platform/Inc
+        - ../Common/Device/Common/Network/Inc
+        - ../Common/Device/Common/BootMeta/Inc
+        - ../Common/Device/Common/Param/Inc
+        - ../Common/Device/Common/Iap/Inc
         - Recovery/Inc
         - ThirdParty/CH32V407_EVT
         - ThirdParty/LwIP

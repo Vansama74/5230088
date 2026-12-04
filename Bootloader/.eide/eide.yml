@@ -18,8 +18,8 @@ virtualFolder:
       folders: []
     - name: Kernel
       files:
-        - path: Kernel/Src/initcall.cpp
-        - path: Kernel/Src/crc_utils.cpp
+        - path: ../Common/Kernel/Src/initcall.cpp
+        - path: ../Common/Kernel/Src/crc_utils.cpp
       folders: []
     - name: Platform
       files:
@@ -33,11 +33,17 @@ virtualFolder:
         - path: Platform/Src/pl_crc.cpp
         - path: Platform/Src/pl_assert.cpp
         - path: Platform/Src/pl_log.cpp
-        - path: Platform/Src/pl_rtt.cpp
+        - path: ../Common/Platform/Src/pl_rtc_bkp.cpp
+      folders: []
+    - name: Device
+      files:
+        - path: ../Common/Device/Common/BootMeta/Src/dev_bootmeta.cpp
+        - path: ../Common/Device/Common/Param/Src/dev_param.cpp
       folders: []
     - name: Bootloader
       files:
         - path: Bootloader/Src/boot_main.cpp
+        - path: Bootloader/Src/boot_ctrl.cpp
       folders: []
 dependenceList: []
 outDir: ..\build
@@ -49,12 +55,15 @@ targets:
       defineList:
         - BUILD_BOOT=1
       incList:
-        - Config
+        - ../Common/Config
         - Compiler
         - Core/Inc
-        - Kernel/Inc
+        - ../Common/Kernel/Inc
         - Platform/Inc
+        - ../Common/Platform/Inc
         - Device/Inc
+        - ../Common/Device/Common/BootMeta/Inc
+        - ../Common/Device/Common/Param/Inc
         - Bootloader/Inc
         - ThirdParty/CH32V407_EVT
       libList: []
@@ -87,7 +96,7 @@ targets:
             language-cpp: gnu++17
             one-elf-section-per-data: true
             one-elf-section-per-function: true
-            optimization: level-2
+            optimization: level-size
             turn-warning-into-errors: true
             warnings: all-warnings
           global:

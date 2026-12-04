@@ -11,8 +11,9 @@ virtualFolder:
     - name: L1_Kernel
       files:
         - path: Application/Src/app_qp.cpp
-        - path: Kernel/Src/initcall.cpp
-        - path: Kernel/Src/crc_utils.cpp
+        - path: ../Common/Kernel/Src/initcall.cpp
+        - path: ../Common/Kernel/Src/crc_utils.cpp
+        - path: ../Common/Kernel/Src/new_delete.cpp
       folders: []
     - name: L2_Core
       files:
@@ -21,46 +22,54 @@ virtualFolder:
       folders: []
     - name: L3_HAL
       files:
-        - path: Platform/Src/hal_gpio.cpp
-        - path: Platform/Src/hal_irq.cpp
-        - path: Platform/Src/hal_tick.cpp
-        - path: Platform/Src/hal_clock.cpp
-        - path: Platform/Src/hal_usart.cpp
-        - path: Platform/Src/pl_irq.cpp
-        - path: Platform/Src/pl_tick.cpp
-        - path: Platform/Src/pl_gpio.cpp
-        - path: Platform/Src/pl_sys.cpp
-        - path: Platform/Src/pl_log.cpp
-        - path: Platform/Src/pl_assert.cpp
-        - path: Platform/Src/pl_crc.cpp
-        - path: Platform/Src/pl_flash.cpp
-        - path: Platform/Src/pl_iwdg.cpp
-        - path: Platform/Src/pl_rtt.cpp
-        - path: Platform/Src/pl_uart.cpp
+        - path: ../Common/Platform/Src/hal_gpio.cpp
+        - path: ../Common/Platform/Src/hal_irq.cpp
+        - path: ../Common/Platform/Src/hal_tick.cpp
+        - path: ../Common/Platform/Src/hal_clock.cpp
+        - path: ../Common/Platform/Src/hal_usart.cpp
+        - path: ../Common/Platform/Src/pl_irq.cpp
+        - path: ../Common/Platform/Src/pl_tick.cpp
+        - path: ../Common/Platform/Src/pl_gpio.cpp
+        - path: ../Common/Platform/Src/pl_sys.cpp
+        - path: ../Common/Platform/Src/pl_log.cpp
+        - path: ../Common/Platform/Src/pl_assert.cpp
+        - path: ../Common/Platform/Src/pl_crc.cpp
+        - path: ../Common/Platform/Src/pl_flash.cpp
+        - path: ../Common/Platform/Src/pl_iwdg.cpp
+        - path: ../Common/Platform/Src/pl_rtt.cpp
+        - path: ../Common/Platform/Src/pl_uart.cpp
+        - path: ../Common/Platform/Src/pl_rtc_bkp.cpp
       folders: []
     - name: L4_Drivers
       files:
-        - path: Platform/Src/pl_eth.cpp
-        - path: Platform/Src/pl_eth_phy.cpp
-        - path: Device/Common/Network/Src/dev_eth.cpp
-        - path: Device/Common/Network/Inc/dev_eth.h
-        - path: Device/Common/Led/Src/dev_led.cpp
-        - path: Device/Common/Led/Inc/dev_led.h
-        - path: Device/Common/DipSwitch/Src/dev_dipswitch.cpp
-        - path: Device/Common/DipSwitch/Inc/dev_dipswitch.h
-        - path: Device/Common/TestKey/Src/dev_testkey.cpp
-        - path: Device/Common/TestKey/Inc/dev_testkey.h
+        - path: ../Common/Platform/Src/pl_eth.cpp
+        - path: ../Common/Platform/Src/pl_eth_phy.cpp
+        - path: ../Common/Device/Common/Network/Src/dev_eth.cpp
+        - path: ../Common/Device/Common/Network/Inc/dev_eth.h
+        - path: ../Common/Device/Common/Network/Src/eth_dev.cpp
+        - path: ../Common/Device/Common/Led/Src/dev_led.cpp
+        - path: ../Common/Device/Common/Led/Inc/dev_led.h
+        - path: ../Common/Device/Common/DipSwitch/Src/dev_dipswitch.cpp
+        - path: ../Common/Device/Common/DipSwitch/Inc/dev_dipswitch.h
+        - path: ../Common/Device/Common/TestKey/Src/dev_testkey.cpp
+        - path: ../Common/Device/Common/TestKey/Inc/dev_testkey.h
+        - path: ../Common/Device/Common/BootMeta/Src/dev_bootmeta.cpp
+        - path: ../Common/Device/Common/Param/Src/dev_param.cpp
+        - path: ../Common/Device/Common/Iap/Src/iap_parser_0e.cpp
+        - path: ../Common/Device/Common/Iap/Src/iap_session.cpp
       folders: []
     - name: L5_Services
       files:
-        - path: Platform/Src/pl_net.cpp
-        - path: Platform/Src/pl_net_adapt.cpp
+        - path: ../Common/Platform/Src/pl_net.cpp
+        - path: ../Common/Platform/Src/pl_net_adapt.cpp
+        - path: ../Common/Platform/Src/svc_net.cpp
       folders: []
     - name: L6_Application
       files:
         - path: Application/Src/app_main.cpp
         - path: Application/Src/app_net_test.cpp
         - path: Application/Src/app_uart_test.cpp
+        - path: Application/Src/app_iap.cpp
         - path: Application/Src/ao_pool.cpp
         - path: Application/Src/ao_stats.cpp
         - path: Application/Src/app_led_ao.cpp
@@ -72,12 +81,12 @@ virtualFolder:
       folders: []
     - name: Config
       files:
-        - path: Config/board_config.h
-        - path: Config/board_pins.h
-        - path: Config/boot_record.h
-        - path: Config/flash_map.h
-        - path: Config/fw_version.h
-        - path: Config/iap_proto.h
+        - path: ../Common/Config/board_config.h
+        - path: ../Common/Config/board_pins.h
+        - path: ../Common/Config/boot_record.h
+        - path: ../Common/Config/flash_map.h
+        - path: ../Common/Config/fw_version.h
+        - path: ../Common/Config/iap_proto.h
       folders: []
     - name: ThirdParty
       files: []
@@ -141,15 +150,18 @@ targets:
       defineList:
         - BUILD_APP=1
       incList:
-        - Config
+        - ../Common/Config
         - Compiler
         - Core/Inc
-        - Kernel/Inc
-        - Platform/Inc
-        - Device/Common/Network/Inc
-        - Device/Common/Led/Inc
-        - Device/Common/DipSwitch/Inc
-        - Device/Common/TestKey/Inc
+        - ../Common/Kernel/Inc
+        - ../Common/Platform/Inc
+        - ../Common/Device/Common/Network/Inc
+        - ../Common/Device/Common/Led/Inc
+        - ../Common/Device/Common/DipSwitch/Inc
+        - ../Common/Device/Common/TestKey/Inc
+        - ../Common/Device/Common/BootMeta/Inc
+        - ../Common/Device/Common/Param/Inc
+        - ../Common/Device/Common/Iap/Inc
         - Application/Inc
         - ThirdParty/CH32V407_EVT
         - ThirdParty/LwIP
@@ -165,7 +177,7 @@ targets:
     toolchain: RISCV_GCC
     toolchainConfigMap:
       RISCV_GCC:
-        linkerScriptPath: Compiler/app_test.ld
+        linkerScriptPath: Compiler/app.ld
         options:
           version: 2
           afterBuildTasks:
@@ -229,15 +241,18 @@ targets:
         - BUILD_APP=1
         - APP_DEBUG_BUILD=1
       incList:
-        - Config
+        - ../Common/Config
         - Compiler
         - Core/Inc
-        - Kernel/Inc
-        - Platform/Inc
-        - Device/Common/Network/Inc
-        - Device/Common/Led/Inc
-        - Device/Common/DipSwitch/Inc
-        - Device/Common/TestKey/Inc
+        - ../Common/Kernel/Inc
+        - ../Common/Platform/Inc
+        - ../Common/Device/Common/Network/Inc
+        - ../Common/Device/Common/Led/Inc
+        - ../Common/Device/Common/DipSwitch/Inc
+        - ../Common/Device/Common/TestKey/Inc
+        - ../Common/Device/Common/BootMeta/Inc
+        - ../Common/Device/Common/Param/Inc
+        - ../Common/Device/Common/Iap/Inc
         - Application/Inc
         - ThirdParty/CH32V407_EVT
         - ThirdParty/LwIP

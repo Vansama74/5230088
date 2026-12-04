@@ -1,25 +1,25 @@
 /**
  * @file    rec_iap.h
- * @brief   recovery 目标对外接口：升级服务轮询（网口板级已接入，帧协议为桩）
+ * @brief   Recovery 0E 升级服务：iap::Session（Common）+ UDP 10011 传输（svc::Net）
  *
- * 契约（改错静默致现场故障）：① 本模块不得擦写 APP 与 GOLDEN；
- * ② 收包与写 Staging 的状态迁移见 docs/06；③ 不得引用 Bootloader 与 Application。
- * 详见 docs/05_Flash分区与Bootloader.md §7、docs/06_远程升级协议.md §5
+ * 契约（改错静默致现场故障）：① 本模块不得擦写 APP 与 GOLDEN（只写
+ * BOOTMETA/PARAM/STAGING，docs/05 §7.6）；② 会话/帧层在 Common
+ * （iap::Session/Parser，解析器可替换，docs/11 §1.5）；
+ * ③ 不得引用 Bootloader 与 Application。
+ * 详见 docs/05_Flash分区与Bootloader.md §7、docs/06_远程升级协议.md
  */
 
 #pragma once
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+namespace rec {
 
-/**
- * @brief  轮询一次 IAP 通道。
- * @note   当前为空桩；UDP 10011 / USART1 收包与帧分派（docs/06 §2、§3）待
- *         iap_core 落地后实现。网口板级（pl_eth/pl_net/dev_eth）已接入主循环。
- */
-void rec_iap_poll(void);
+/** @brief 会话初始化 + UDP 10011 监听（svc::Net）；主循环前调用一次。 */
+void rec_iap_init();
 
-#ifdef __cplusplus
-}
-#endif
+/** @brief 主循环每轮调用：会话超时/0x05 完成/延迟复位。 */
+void rec_iap_poll();
+
+/** @brief 下载会话是否进行中（60s 等待 0x04 逻辑用）。 */
+bool rec_iap_downloading();
+
+} // namespace rec

@@ -11,6 +11,7 @@
 
 #include "ao_events.hpp"
 #include "app_diag_ao.h"
+#include "app_iap.h"
 #include "app_net_test.h"
 #include "app_supervisor_ao.h"
 #include "dev_eth.h"
@@ -148,6 +149,7 @@ void NetAO::tick_services()
 {
     pl_net_poll();
     app_net_test_poll();
+    app::IapService::instance().poll(); /* 0E 会话：超时/延迟复位（NetAO RTC） */
 
     if (++hb_ticks_ >= k_hb_ticks) {
         hb_ticks_ = 0U;
@@ -185,6 +187,7 @@ Q_STATE_DEF(NetAO, initial)
 
     /* RX 桥：ISR 只投事件；本 AO 是 lwIP 唯一执行上下文 */
     (void)pl_eth_set_rx_cb(&NetAO::eth_rx_isr, nullptr);
+    app::IapService::instance().init(); /* 0E：UDP 10011 监听（NetAO RTC 内） */
     tick_.armX(k_tick_ms, k_tick_ms);
     link_.armX(k_link_ms, k_link_ms);
 

@@ -1,0 +1,65 @@
+/**
+ * @file    pl_net_internal.h
+ * @brief   pl_net 与 pl_net_adapt 之间的内部接口（不对外发布）
+ *
+ * 只被 Platform/Src/pl_net.c 与 Platform/Src/pl_net_adapt.c 包含。
+ * 不包含 err_code.h——pl_net_adapt.c 同时包含 lwip 头，两套 err_t 冲突；
+ * 返回值统一 int32_t，取值为下方具名常量（与 err_code.h 枚举值对齐）。
+ */
+
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/* 工程错误码的本地具名引用；值必须与 Kernel/Inc/err_code.h 一致 */
+#define PL_NET_ERR_NOMEM    (-5)    /**< 同 ERR_NOMEM */
+#define PL_NET_ERR_IO       (-4)    /**< 同 ERR_IO（错误帧已丢弃并归还描述符） */
+#define PL_NET_ERR_NOT_FOUND (-7)   /**< 同 ERR_NOT_FOUND（环里没有完成帧） */
+#define PL_NET_ERR_STATE    (-9)    /**< 同 ERR_STATE */
+
+/** @brief 以太网帧缓冲单帧容量，与 pl_eth.h 的 PL_ETH_FRAME_BUF_SIZE 一致。 */
+#define PL_NET_FRAME_BUF_SIZE (1536U)
+
+/** @brief 创建 netif、配置 MAC 与 IP 参数（pl_net_adapt.c 实现）。 */
+int32_t pl_net_adapt_create(const uint8_t mac[6], const uint8_t ip[4],
+                            const uint8_t mask[4], const uint8_t gw[4]);
+
+/**
+ * @brief  取一帧交给 LwIP（主循环调用）。
+ * @return true = 本轮环前进了一格（收到/丢弃/交付失败），调用方可继续批量取；
+ *         false = 环里没有完成帧（或 MAC 未 setup），本轮批量结束。
+ * @note   收包直接落到 pbuf 池缓冲（省一次整帧拷贝）；pbuf 池不足时丢帧并计数，
+ *         由上层协议重传。批量的轮数上限由 pl_net.c 控制。
+ */
+bool pl_net_adapt_input(void);
+
+/** @brief LwIP 定时器推进（主循环调用，替代 TCPIP 线程）。 */
+void pl_net_adapt_periodic(void);
+
+/** @brief 运行期改 IP/掩码/网关。 */
+int32_t pl_net_adapt_set_ip(const uint8_t ip[4], const uint8_t mask[4], const uint8_t gw[4]);
+
+/** @brief 读回 IP/掩码/网关。 */
+int32_t pl_net_adapt_get_ip(uint8_t ip[4], uint8_t mask[4], uint8_t gw[4]);
+
+/** @brief 链路状态通知：置 netif link up/down。 */
+void pl_net_adapt_set_link(bool up);
+
+/** @brief 查询 netif 是否 link up。 */
+bool pl_net_adapt_link_up(void);
+
+/* ---- UDP（0E IAP 通道，docs/06 §2.2；NO_SYS=1，回调运行在 pl_net_poll 上下文） ---- */
+
+typedef void (*pl_net_adapt_udp_cb_t)(void *ctx, const uint8_t src_ip[4], uint16_t src_port,
+                                      const void *buf, uint16_t len);
+
+/** @brief 监听 UDP 端口（幂等：重复 listen 先释放旧 pcb）；回调在 poll 上下文执行。 */
+bool pl_net_adapt_udp_listen(uint16_t port, pl_net_adapt_udp_cb_t cb, void *ctx);
+
+/** @brief 释放监听 pcb。 */
+void pl_net_adapt_udp_close(void);
+
+/** @brief 发送 UDP 数据报；返回 0=OK，负值同 PL_NET_ERR_*。 */
+int32_t pl_net_adapt_udp_sendto(const uint8_t dst[4], uint16_t port,
+                                const void *buf, uint16_t len);

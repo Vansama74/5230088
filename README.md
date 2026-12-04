@@ -17,30 +17,43 @@ CH32V407VET6（青稞 RISC-V3V，200MHz，992KB CodeFlash / 200KB SRAM）的底�
 | [`docs/09_活动对象架构与实现方案.md`](docs/09_活动对象架构与实现方案.md) | AO 事件驱动架构（方案稿）：分层、七条纪律、资源预算、迁移路线 |
 | [`docs/10_AO架构接口设计.md`](docs/10_AO架构接口设计.md) | AO 架构全部层间接口契约（契约先行，单一来源） |
 
-## 工程组织：三个自包含子工程 + 一个工作区
+## 工程组织：三个角色工程 + Common/ 公共类库
 
-`App`、`Bootloader`、`Recovery` 是**三个平级的 EIDE 工程**，互不包含。每个工程都自带**完整的公共七层**（`Compiler/ Config/ Core/ Kernel/ Platform/ Device/ ThirdParty/`）和**自己的角色层**；三份公共代码是**实体拷贝**，不是符号链接、也没有共享的 `Common/` 目录：
+`App`、`Bootloader`、`Recovery` 是**三个平级的 EIDE 工程**，互不包含。2026-12-04
+P0 公共库基建（docs/11 裁决 4=B）起，自研公共层（`Kernel`/`Platform`/`Device`/
+`Config`）从「三副本实体拷贝」改为**仓库根 `Common/` 单一来源**：三工程
+`eide.yml` 经 `../Common` 相对路径引用（EIDE 对该路径形态的兼容性已 spike 实测，
+四目标构建全绿）；`Compiler`/`Core`/`ThirdParty` 仍为工程内实体拷贝（启动文件与
+链接脚本为工程特有，vendor 拷贝纪律不变，docs/11 §1.3）。Bootloader 的
+`Platform`（自包含翻译版 pl_*）为过渡例外，M5' 换用 Common 类后删除：
 
 ```
 5230088/                   ← 纯容器目录，本身不是任何工程
-├── App/                   ← EIDE 工程 5230088_app（target = app）
-│   ├── Application/       ← 角色层：Inc/ + Src/app_main.c、app_rtos.c、app_net_test.c
-│   ├── Compiler/  Config/  Core/  Kernel/  Platform/  Device/  ThirdParty/
+├── Common/                ← 自研公共类库（单一来源）：Kernel/ Platform/ Device/ Config/
+├── App/                   ← EIDE 工程 5230088_app（target = app / app_debug）
+│   ├── Application/       ← 角色层：Inc/ + Src/（AO、main、网络/串口测试）
+│   ├── Compiler/  Core/  ThirdParty/
 │   ├── App.code-workspace
-│   └── .eide/eide.yml
-├── Bootloader/            ← EIDE 工程 5230088_boot（target = boot），角色层目录名 Bootloader/
-├── Recovery/              ← EIDE 工程 5230088_recovery（target = recovery），角色层目录名 Recovery/
-├── build/                 ← app/ boot/ recovery/：三个工程的产物全部在这里
+│   └── .eide/eide.yml     ← virtualFolder/incList 引用 ../Common/**
+├── Bootloader/            ← EIDE 工程 5230088_boot（target = boot），角色层 Bootloader/；
+│   │                        Platform/ 为翻译版过渡例外（M5' 退役）
+│   └── Recovery/          ← EIDE 工程 5230088_recovery（target = recovery），角色层 Recovery/
+├── build/                 ← app/ app_debug/ boot/ recovery/：三个工程的产物全部在这里
 ├── docs/
-├── tool/                  ← check_sync.py（公共层漂移检查，不是构建入口）
+├── tool/                  ← check_sync.py（Common 引用一致性与残留副本检查，不是构建入口）
 └── 5230088.code-workspace
 ```
 
-**为什么拷贝三份**：目标是"哪个分区出问题就只调试、只修改哪个分区"。三个工程都可以单独打开、单独构建、单独烧录；代价是同一处公共代码的修改需要人工同步三份（见下节"公共层同步"）。
+**为什么单一来源**：三副本模型下同一处修改要人工同步三份、靠哈希比对事后报漂移；
+`Common/` 让三工程共享同一份自研代码（docs/11 裁决 4=B，P0 落地）。三个工程仍可
+单独打开、单独构建、单独烧录。改公共层前先确认受影响工程（docs/11 §1.2 使用面
+矩阵），改完跑 `python3 tool/check_sync.py` 验证引用一致、无残留副本（docs/04 §5.7）。
 
-> ⚠️ **从 2026-10-23 拆分起，三份公共代码各自独立演进。** 改 `App/Platform/Src/pl_uart.c` 不会影响另外两个工程里的同名文件。
-> 哪些改动**必须三处一起改**（`Config/flash_map.h`、`Compiler/flash_map.ld.in` 与三份 `.ld`、`Config/boot_record.h`、`Config/iap_proto.h`、`Config/fw_version.h`、`Kernel/Inc/err_code.h`、`Kernel/Inc/initcall.h` + `Kernel/Src/initcall.c`、`ThirdParty/CH32V407_EVT/`），
-> 哪些允许短期漂移、哪些本来就该不同，见 [`docs/04` §5.6](docs/04_构建与环境.md)。
+> ⚠️ **自研公共层已单一来源**：改 `Common/Platform/Src/pl_uart.cpp` 即对三工程
+> 生效（按 docs/11 §1.2 使用面矩阵裁剪，Boot 的翻译版 Platform 暂不受影响）。
+> `Compiler`/`Core`/`ThirdParty` 仍为三份实体拷贝（`flash_map.ld.in` + 三份 `.ld`、
+> `startup_ch32v407.c`、`ThirdParty/CH32V407_EVT/` 等），哪些必须三处一起改、
+> 哪些允许短期漂移，见 [`docs/04` §5.6](docs/04_构建与环境.md)。
 
 ## 构建：打开工作区 → 选工程 → 构建
 
@@ -77,16 +90,22 @@ CH32V407VET6（青稞 RISC-V3V，200MHz，992KB CodeFlash / 200KB SRAM）的底�
 | `EIDE.RISCV.ToolPrefix` | `riscv-wch-elf-` |
 | `EIDE.OpenOCD.ExePath` | `.../WCH/OpenOCD/OpenOCD/bin/openocd` |
 
-## 公共层同步
+## 公共层引用检查
 
-三个工程的 `Compiler/ Config/ Core/ Kernel/ Platform/ Device/ ThirdParty/` 是同一份代码的三个副本。检查它们是否漂移：
+自研公共层（`Kernel/ Platform/ Device/ Config`）单一来源在 `Common/`；检查三工程
+是否都正确引用它、工程内是否有残留副本：
 
 ```bash
-python3 tool/check_sync.py            # 七层全量比对；一致退出码 0，有漂移退出码 1
-python3 tool/check_sync.py --diff     # 漂移文件附 unified diff
+python3 tool/check_sync.py                 # 引用接入/有效性/漏登记/残留副本全量检查；通过退出码 0，漂移退出码 1
+python3 tool/check_sync.py --layer Config  # 只查 Common 某一层
+python3 tool/check_sync.py --json          # 机器可读输出
 ```
 
-只读脚本，不是构建入口。三个角色层（`Application/`、`Bootloader/`、`Recovery/`）本来就不同，不在比对范围内。
+只读脚本，不是构建入口。职责（docs/04 §5.7）：三工程 `eide.yml` 均引用 `../Common`、
+引用路径有效、Common 编译单元按角色期望集全量登记（防漏登记）、工程内无已迁层的
+残留副本。过渡例外已登记：Bootloader 的 `Platform`（自包含翻译版 pl_*，M5' 退役）
+与 `Device`（空占位）。`Compiler/ Core/ ThirdParty/` 仍为三份实体拷贝，其同步纪律
+见 docs/04 §5.6。
 
 ## 当前阶段
 
@@ -100,7 +119,10 @@ python3 tool/check_sync.py --diff     # 漂移文件附 unified diff
 - 配置：分区表、引脚、板级默认值、版本号；`docs/05`、`docs/06` 的常量已落成 `Config/boot_record.h`、`Config/iap_proto.h`。
 - 链接：`Compiler/{boot,recovery,app}.ld` 由 `Config/flash_map.h` + `Compiler/flash_map.ld.in` 预处理生成。
 
-尚未实现（后续阶段）：App 业务（协议/通道框架，docs/01 §9.2）、完整 IAP 协议、boot 的决策/安装/回滚/跳转、recovery 的收包与 Staging 写入；`tool/` 的 OTA 打包脚本（`pack_ota.py`）尚未落地。
+尚未实现（后续阶段）：App 业务（协议/通道框架，docs/01 §9.2）、DI/DO/ADC/DAC/PWM
+子板接入、USART1 救援通道（0E 只定义 UDP，另行评审）。0E 升级链路、boot 决策/
+安装/回滚/跳转、recovery 收包与 Staging 写入已于 2026-12-04 落地并板上验收
+（见下文 M4'/M5' 段落）。
 
 **App 工程已落地网口最小闭环（2026-10-27；2026-11-03 lwIP 2.2.1 重构并上板验证 ping 通；同日完成第一阶段深度审计与修复）**：内置 MAC+PHY 驱动
 （`Platform/Src/pl_eth.c`，逐项对齐官方 EVT `eth_driver.c`；审计修正 MMC 中断掩码值、
@@ -146,6 +168,30 @@ kernel-aware ISR 统一 `QK_ISR_ENTRY/EXIT`；EXTI ISR 除清 INTFR 外必须清
 hal_usart 一项即 8.6KB text，docs/11 §2.3 实测论证），Flash 57.84% 持平。
 startup/app.ld 三副本同步（含 `__libc_init_array` 与 `.init_array` 段，空表零开销）。
 方案与验收见 docs/11；上板功能回归待板子接回后执行。
+
+**P0 公共库基建（2026-12-04，docs/11 裁决 4=B）**：自研公共层迁入仓库根
+`Common/{Kernel,Platform,Device,Config}`（App 基线 git mv，单一来源）；三工程
+`eide.yml` 改 `../Common` 引用并删除本地副本（Boot 翻译版 Platform/空 Device 为
+过渡例外）；**EIDE 对 `../Common` 相对路径 spike 实测兼容**（reload 不回写、
+virtualFolder+incList 均正常，无需 junction 兜底）；四目标构建全绿——
+app_debug 47.81%/66.50%、app 47.64%/64.52%、boot 57.84%、recovery 17.13%/48.90%
+（app/recovery 相对基线 +12B/+98B 增量 = `__FILE__` 断言串新增 `../Common/` 前缀，
+boot 持平）；`tool/check_sync.py` 改造为「Common 引用一致性 + 残留副本检查」
+（过渡例外登记，负向自测通过）。
+
+**M4'/M5'：0E 远程升级已落地并板上验收（2026-12-04）**：按 0E 第一版
+（`J:\产品协议文档\0E远程升级协议（第一版）.docx`）实现升级全链路——
+`Common/Device/Common/Iap/` 提供可替换的 `iap::Parser`（0E 解析器）+ `iap::Session`
+（0x01~0x07、bitmap 缺帧重传、会话超时）+ 处理器表；`svc::Net`/`dev::Eth` 类化
+落地 Common；`dev::BootMeta`/`dev::Param`/`pl_rtc_bkp` 双份记录；Boot 决策树/
+安装/跳转/回滚；App 侧 `app_ota_confirm`。上位机工具 `tool/pack_ota.py` +
+`tool/ota_upgrade.py`。**板上验收**：0x03→0x06→0x04→0x05（142 帧零缺帧）
+→0x07→Boot 安装→App 确认→0x03 复核 0.1.1 全流程通过，连续两轮可重复。
+Flash 驱动在验收中修正三处 CH32V407 平台事实（空白字 0xE339E339、FPEC 别名
+地址、256B 页编程 WRBSY 时序，docs/02 §2.1），并固化 WCH-LinkE 合并烧录纪律
+（`tool/flash_combined.py` + `wlink_reset_resume`，docs/04 §6.1）。
+体积：app 55.16%/67.12%（超 50% 评审线）、boot 78.06%（超 65% 门禁）、
+recovery 27.04%——超限项按 docs/11 §3 记录，收敛路径见 M6 与 release 优化档。
 
 **App 板载 LED 封装已落地（2026-11-05）**：`Device/Common/Led/{Inc,Src}/dev_led.{h,c}`
 （App 独有，boot/recovery 维持裸机主循环直驱，共源收口待用户裁决，check_sync 白名单

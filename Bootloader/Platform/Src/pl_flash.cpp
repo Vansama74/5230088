@@ -18,7 +18,11 @@
 #define FLASH_OP_TIMEOUT    (0x10000000U)
 #define FLASH_HALF_MASK     (0xFFFFU)
 #define FLASH_HALF_BITS     (16U)
-#define FLASH_BLANK_WORD    (0xFFFFFFFFU)   /**< 擦除后空白 word 的期望值 */
+/* FPEC 只认 Code Flash 真实地址（0x0800_0000 起）；0x0000_0000 是启动别名区，
+   写入 FLASH->ADDR 会被静默忽略（RM 第 32 章，2026-12-04 实测）。 */
+#define FLASH_ALIAS_BASE    (0x08000000U)
+
+#define FLASH_BLANK_WORD    (0xE339E339U)   /**< CH32V407 擦除后空白 word（非 0xFFFFFFFF，见 RM 第 32 章） */
 #define FLASH_VERIFY_SAMPLES (3U)           /**< 每扇区回读抽样点数：首/中/末 */
 
 static bool is_range_valid(uint32_t addr, uint32_t len)
@@ -34,6 +38,19 @@ static bool is_range_valid(uint32_t addr, uint32_t len)
 
     return true;
 }
+
+/* 快速页编程写缓冲就绪：EVT 要求每写一个 32 位字后等 WRBSY 自动清 0 */
+static err_t wait_wr_ready(void)
+{
+    uint32_t loops = FLASH_OP_TIMEOUT;
+
+    while (((FLASH->STATR & FLASH_STATR_WRBSY) != 0U) && (loops > 0U)) {
+        loops--;
+    }
+    return (loops == 0U) ? ERR_FLASH : ERR_OK;
+}
+
+static uint32_t s_page_buf[PL_FLASH_PAGE_SIZE / 4U];
 
 static err_t wait_ready(void)
 {
@@ -52,10 +69,35 @@ static err_t wait_ready(void)
     return ERR_OK;
 }
 
+/* 退出增强读模式：CH32V407 要求擦写前先清 EHMOD、置 RSENACT、等 EHMODS=0，
+   否则擦除/编程操作会被静默忽略（RM 第 32 章，2026-12-04 实测）。 */
+static void flash_exit_enhanced_read(void)
+{
+    FLASH->CTLR &= ~FLASH_CTLR_EHMOD;
+    FLASH->CTLR |= FLASH_CTLR_RSENACT;
+    for (uint32_t i = 0U; i < 100000U; i++) {
+        if ((FLASH->STATR & FLASH_STATR_EHMODS) == 0U) {
+            break;
+        }
+    }
+    FLASH->CTLR &= ~FLASH_CTLR_RSENACT;
+}
+
+/* 清 EOP/WRPRTERR（写 1 清零） */
+static void flash_clear_flags(void)
+{
+    FLASH->STATR = FLASH_STATR_EOP | FLASH_STATR_WRPRTERR;
+}
+
 static void flash_unlock(void)
 {
+    /* 标准锁 + 快速模式锁（FLOCK）双重解锁：CH32V407 在 FAST_LOCK/SCKMOD
+       快速读模式下，擦写前必须同时解除 MODEKEYR 的 FLOCK，否则 PER/PG
+       被静默忽略（RM 第 32 章，2026-12-04 实测）。 */
     FLASH->KEYR = FLASH_KEY1;
     FLASH->KEYR = FLASH_KEY2;
+    FLASH->MODEKEYR = FLASH_KEY1;
+    FLASH->MODEKEYR = FLASH_KEY2;
 }
 
 /* 擦除后回读抽样校验：首 word、中间 word、末 word 必须全为 0xFF（docs/02 §2.1） */
@@ -121,8 +163,10 @@ err_t pl_flash_erase_sector(uint32_t addr)
 
     irq_state = pl_irq_save();
     flash_unlock();
+    flash_exit_enhanced_read();
+    flash_clear_flags();
     FLASH->CTLR |= FLASH_CTLR_PER;
-    FLASH->ADDR = addr;
+    FLASH->ADDR = addr | FLASH_ALIAS_BASE;
     FLASH->CTLR |= FLASH_CTLR_STRT;
     ret = wait_ready();
     FLASH->CTLR &= ~FLASH_CTLR_PER;
@@ -162,10 +206,13 @@ err_t pl_flash_write(uint32_t addr, const void *buf, uint32_t len)
     err_t ret = ERR_OK;
     uint32_t irq_state = 0U;
     uint32_t offset = 0U;
-    uint32_t word = 0U;
-    uint32_t verify = 0U;
+    uint32_t i = 0U;
 
     if (((addr % 4U) != 0U) || ((len % 4U) != 0U) || (buf == NULL) || (len == 0U)) {
+        return ERR_PARAM;
+    }
+    /* CH32V407 只支持 256B 页编程（PAGE_PG + PG_STRT）；页首对齐是硬约束。 */
+    if ((addr % PL_FLASH_PAGE_SIZE) != 0U) {
         return ERR_PARAM;
     }
     if (!is_range_valid(addr, len)) {
@@ -174,27 +221,52 @@ err_t pl_flash_write(uint32_t addr, const void *buf, uint32_t len)
 
     irq_state = pl_irq_save();
     flash_unlock();
+    flash_exit_enhanced_read();
+    flash_clear_flags();
 
-    for (offset = 0U; offset < len; offset += 4U) {
-        word = (uint32_t)src[offset] | ((uint32_t)src[offset + 1U] << 8) |
-               ((uint32_t)src[offset + 2U] << 16) | ((uint32_t)src[offset + 3U] << 24);
+    for (offset = 0U; offset < len; offset += PL_FLASH_PAGE_SIZE) {
+        const uint32_t chunk = ((len - offset) > PL_FLASH_PAGE_SIZE) ? PL_FLASH_PAGE_SIZE
+                                                                     : (len - offset);
 
-        FLASH->CTLR |= FLASH_CTLR_PG;
-        *(volatile uint16_t *)(addr + offset) = (uint16_t)(word & FLASH_HALF_MASK);
+        /* 组一整页：数据 + 0xFF 补尾 */
+        for (i = 0U; i < (PL_FLASH_PAGE_SIZE / 4U); i++) {
+            s_page_buf[i] = 0xFFFFFFFFU;
+        }
+        for (i = 0U; i < chunk; i++) {
+            ((uint8_t *)s_page_buf)[i] = src[offset + i];
+        }
+
+        FLASH->CTLR |= FLASH_CTLR_PAGE_PG;
         ret = wait_ready();
         if (ret == ERR_OK) {
-            *(volatile uint16_t *)(addr + offset + 2U) = (uint16_t)(word >> FLASH_HALF_BITS);
+            ret = wait_wr_ready();
+        }
+        if (ret == ERR_OK) {
+            /* EVT FLASH_ProgramPage_Fast：逐字写真实 Flash 地址，每字后等 WRBSY=0 */
+            for (i = 0U; i < (PL_FLASH_PAGE_SIZE / 4U); i++) {
+                *(volatile uint32_t *)((addr | FLASH_ALIAS_BASE) + offset + i * 4U) = s_page_buf[i];
+                ret = wait_wr_ready();
+                if (ret != ERR_OK) {
+                    break;
+                }
+            }
+        }
+        if (ret == ERR_OK) {
+            FLASH->CTLR |= FLASH_CTLR_PG_STRT;
             ret = wait_ready();
         }
-        FLASH->CTLR &= ~FLASH_CTLR_PG;
-
+        FLASH->CTLR &= ~FLASH_CTLR_PAGE_PG;
         if (ret != ERR_OK) {
             break;
         }
 
-        verify = *(volatile uint32_t *)(addr + offset);
-        if (verify != word) {
-            ret = ERR_VERIFY;
+        for (i = 0U; i < chunk; i++) {
+            if (*(const volatile uint8_t *)(addr + offset + i) != src[offset + i]) {
+                ret = ERR_VERIFY;
+                break;
+            }
+        }
+        if (ret != ERR_OK) {
             break;
         }
     }
@@ -214,7 +286,9 @@ bool pl_flash_is_blank(uint32_t addr, uint32_t len)
     }
 
     for (offset = 0U; offset < len; offset++) {
-        if (*(const volatile uint8_t *)(addr + offset) != 0xFFU) {
+        /* CH32V407 空白字节：偶地址 0x39、奇地址 0xE3（word 0xE339E339） */
+        const uint8_t blank = (((addr + offset) & 1U) == 0U) ? 0x39U : 0xE3U;
+        if (*(const volatile uint8_t *)(addr + offset) != blank) {
             return false;
         }
     }

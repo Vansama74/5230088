@@ -1,5 +1,5 @@
 CompileFlags:
-  CompilationDatabase: ./../build/app_debug
+  CompilationDatabase: ./../build/app
   Add:
     - --target=riscv32-unknown-elf
     - -Wno-unknown-attributes

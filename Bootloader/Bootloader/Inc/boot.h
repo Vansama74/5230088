@@ -1,27 +1,38 @@
 /**
  * @file    boot.h
- * @brief   boot 目标对外接口：启动决策、安装/回滚与跳转（本阶段只有跳转桩）
+ * @brief   Bootloader 启动控制器：决策树（docs/05 §6.2）、安装（§6.3）、
+ *          跳转（§6.4）、Golden 回滚（§8）
  *
- * 契约（改错静默致现场故障）：① 跳转前必须完成 docs/05 §6.4 的前置检查；
- * ② 跳转后不返回；③ 本模块不得引用 Recovery 与 Application。
- * 详见 docs/05_Flash分区与Bootloader.md §6
+ * 契约（改错静默致现场故障）：① run() 永不返回（跳 App/Recovery 或死等 IWDG）；
+ * ② 本模块不得引用 Recovery 与 Application；③ 安装/回滚期间逐扇区喂狗、
+ * 只写 BOOTMETA 与 APP，不写 Staging/Golden/Recovery/自身；
+ * ④ 版本策略无关：不比较版本号，只复验长度/CRC/layout_ver（D5，docs/05 §7.4）。
+ * 详见 docs/05_Flash分区与Bootloader.md §6、§8
  */
 
 #pragma once
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+#include <cstdint>
 
-#include <stdint.h>
+#include "boot_record.h"
 
-/**
- * @brief  跳转到 App 入口。
- * @param  entry  App 镜像首地址，通常为 APP_BASE。
- * @note   骨架阶段为桩：只打印并停机，真实跳转见 docs/05 §6.4。
- */
-void boot_jump_to_app(uint32_t entry);
+namespace boot {
 
-#ifdef __cplusplus
-}
-#endif
+class Controller {
+public:
+    static Controller &instance();
+
+    /** @brief 入口：pl_sys/gpio/initcall 完成后调用；永不返回。 */
+    void run();
+
+private:
+    bool install(dev_bootmeta_t &meta);
+    bool rollback(dev_bootmeta_t &meta);
+    bool app_crc_ok(const dev_bootmeta_t &meta);
+    bool golden_ok(const dev_bootmeta_t &meta);
+    void jump_app(dev_bootmeta_t &meta);
+    void enter_recovery();
+    void mark_failed(dev_bootmeta_t &meta, std::uint16_t error);
+};
+
+} // namespace boot
