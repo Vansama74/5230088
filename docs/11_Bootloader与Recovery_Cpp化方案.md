@@ -254,16 +254,16 @@ M5' 第一步为体积 spike：仅链接 Boot 使用面的最小工程实测，�
 
 | # | 发现 | 位置 | 处置阶段 | 状态 |
 |---|---|---|---|---|
-| C1 | Application 直消费 pl_* 过程式面（≈130 调用点，L6→L3）；Supervisor 串口重同步绕开已实现的 hal::Usart | Application 全层、app_supervisor_ao.cpp:172-179 | M6（pl_* 全删） | 待办 |
-| C2 | 临时测试件 app_net_test.cpp（1108 行）/app_uart_test.cpp（379 行）纯 C-in-C++：文件级 ctx struct + static 函数 + void 自由函数 API | Application/Src | 临时件生命周期评审（删除 vs 类化），M6 | 待办 |
-| C3 | Supervisor 7 个文件级自由函数读 AO 自身状态（read_dip_mode/publish_*/route_mode，Feature Envy）；NetAO 的 post_heartbeat/health_name 同 | app_supervisor_ao.cpp:53-142 | M6 顺手改私有成员方法 | 待办 |
-| C4 | lwIP err_t 与 Kernel err_t 撞名，靠手抄 extern "C" 前置声明躲避（原型漂移无编译器兜底） | app_net_test.cpp:25-28 | **M4'**（svc::Net 契约定网络层错误类型，禁止手抄声明） | 待办 |
-| C5 | NetAO waiting_link/running 逐字重复 TCP/UDP/SET_IP/TEST_STOP 五个 case（restarting 第三份 defer 变体）；QAsm 扁平状态未用父状态复用 | app_net_ao.cpp:227-246、288-305 | M6（NetAO 消费面迁移同批：上移父状态或 cmd_dispatch） | 待办 |
-| C6 | 模式魔法数跨模块裸传：Supervisor `mode<=6`、NetAO `set_mode(0/1)`；TestKind enum class 已存在未用，0=TCP/1=UDP 语义三处重复硬编码 | app_supervisor_ao.cpp:109、app_net_ao.cpp:230 | M6 | 待办 |
-| C7 | app_net_test.cpp 双引擎：net_test_* 与 net_bench_* 平行子系统，#if 二选一 | Application/Src | 随 C2（拆两文件 + 公共接口） | 待办 |
-| C8 | 死代码：NetAO::down_since_ms_ 从未引用；EvtHeartbeat::stack_free_words QK 单栈后恒 0（4 处写 0，与 docs/10 §2.2 载荷契约漂移） | app_net_ao.h:54、ao_events.hpp | 随 C5 同批清理 | 待办 |
-| C9 | ao_stats 全局对象+自由函数（s_ao/s_pool_drop/s_trace）；池尺寸阈值 16/48/160 与 ao_pool.cpp 重复硬编码（改池尺寸会静默漏一处） | ao_stats.cpp、ao_pool.cpp | M6（阈值提取为共享常量） | 待办 |
-| C10 | 文档漂移：docs/10 §1.3/§6.1「QHsm+QActive 多重继承」为 QP6/7 形态（8.1.6 实际 QActive:QAsm 自带状态机，**实现正确、文档过期**）；app_test_ao.h 契约①仍写 TestAO 驱动 app_net_test_poll（已迁 NetAO）；NetAO/DiagAO 头注释残留 FreeRTOS 时代「创建任务」 | docs/10 §1.3/§6.1、app_test_ao.h 等 | docs/10 修订随 M6；头注释随对应阶段顺手改 | 待办 |
+| C1 | Application 直消费 pl_* 过程式面（≈130 调用点，L6→L3）；Supervisor 串口重同步绕开已实现的 hal::Usart | Application 全层、app_supervisor_ao.cpp:172-179 | M6（pl_* 全删） | **大部分完成（2026-12-04）**：Log/Tick/Gpio/Iwdg/Flash/Crc/Assert/Rtt/Net/Eth 消费面全部迁移；Supervisor 已完成；仅 app_uart_test 的 pl_uart（随 C2）与 app_net_test 的 pl_net_link_up 前置声明待 C2 处理 |
+| C2 | 临时测试件 app_net_test.cpp（1108 行）/app_uart_test.cpp（379 行）纯 C-in-C++：文件级 ctx struct + static 函数 + void 自由函数 API | Application/Src | 临时件生命周期评审（删除 vs 类化），M6 | **评审结论（2026-12-04）：保留**——两件是产品测试命令的实现（NetAO/TestAO 直接调用 set_mode/stop/poll），非纯调试件；类化成本高（~1500 行，且需与 lwIP C API 对接）。后续如需类化单独排期；pl_uart 垫片随之保留 |
+| C3 | Supervisor 7 个文件级自由函数读 AO 自身状态（read_dip_mode/publish_*/route_mode，Feature Envy）；NetAO 的 post_heartbeat/health_name 同 | app_supervisor_ao.cpp:53-142 | M6 顺手改私有成员方法 | **已完成（2026-12-04）**：5 个自由函数改私有成员方法；NetAO 的均在类内 |
+| C4 | lwIP err_t 与 Kernel err_t 撞名，靠手抄 extern "C" 前置声明躲避（原型漂移无编译器兜底） | app_net_test.cpp:25-28 | **M4'**（svc::Net 契约定网络层错误类型，禁止手抄声明） | **已缓解（2026-12-04）**：hal_tick.hpp 提供 C 边界 hal_tick_ms_c()，lwIP 适配层不再手抄函数原型；err_t 类型撞名本身属 lwIP 集成约束，登记为已知限制 |
+| C5 | NetAO waiting_link/running 逐字重复 TCP/UDP/SET_IP/TEST_STOP 五个 case（restarting 第三份 defer 变体）；QAsm 扁平状态未用父状态复用 | app_net_ao.cpp:227-246、288-305 | M6（NetAO 消费面迁移同批：上移父状态或 cmd_dispatch） | **已完成（2026-12-04）**：handle_common_cmd（CmdResult 三值）上移两状态重复 case；restarting 的 defer 语义不同保留自处理 |
+| C6 | 模式魔法数跨模块裸传：Supervisor `mode<=6`、NetAO `set_mode(0/1)`；TestKind enum class 已存在未用，0=TCP/1=UDP 语义三处重复硬编码 | app_supervisor_ao.cpp:109、app_net_ao.cpp:230 | M6 | **已完成（2026-12-04）**：set_mode 复用 ao_evt::TestKind（NetTcp/NetUdp），APP_NET_TEST_MODE_TCP/UDP 宏删除 |
+| C7 | app_net_test.cpp 双引擎：net_test_* 与 net_bench_* 平行子系统，#if 二选一 | Application/Src | 随 C2（拆两文件 + 公共接口） | **随 C2 保留（2026-12-04）**：双引擎用于量产/压测构建切换，拆分收益低于风险，登记为已知结构 |
+| C8 | 死代码：NetAO::down_since_ms_ 从未引用；EvtHeartbeat::stack_free_words QK 单栈后恒 0（4 处写 0，与 docs/10 §2.2 载荷契约漂移） | app_net_ao.h:54、ao_events.hpp | 随 C5 同批清理 | **已完成（2026-12-04）**：两处删除，docs/10 §2.2 契约同步 |
+| C9 | ao_stats 全局对象+自由函数（s_ao/s_pool_drop/s_trace）；池尺寸阈值 16/48/160 与 ao_pool.cpp 重复硬编码（改池尺寸会静默漏一处） | ao_stats.cpp、ao_pool.cpp | M6（阈值提取为共享常量） | **已完成（2026-12-04）**：ao::pool::k_*_evt_size 单一定义，两处共用 |
+| C10 | 文档漂移：docs/10 §1.3/§6.1「QHsm+QActive 多重继承」为 QP6/7 形态（8.1.6 实际 QActive:QAsm 自带状态机，**实现正确、文档过期**）；app_test_ao.h 契约①仍写 TestAO 驱动 app_net_test_poll（已迁 NetAO）；NetAO/DiagAO 头注释残留 FreeRTOS 时代「创建任务」 | docs/10 §1.3/§6.1、app_test_ao.h 等 | docs/10 修订随 M6；头注释随对应阶段顺手改 | **已完成（2026-12-04）**：docs/10 两处修订为单一 QActive/QAsm 形态；三处头注释更新 |
 
 处置纪律：C4 在 M4' 定契约时一并解决；C5/C6/C8 必须在 M6 动 NetAO 消费面的
 同一批改动内完成（同文件同区域，避免二次回归）；C3/C9 为低成本顺手项；

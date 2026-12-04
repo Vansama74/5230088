@@ -273,21 +273,26 @@ err_t    pl_irq_disable_irq(uint16_t irq);
 3. kernel-aware ISR（调用 QP `postx_`/`Q_NEW_X` 的中断）统一 `QK_ISR_ENTRY/EXIT`（docs/09 §3.9.3）；PFIC 无嵌套配置下各 ISR 优先级按 `PL_IRQ_PRIO_*` 等级排序（ETH 0 > UART 1 > tick 2），软件中断 0xF0 最低。
 4. `pl_irq_set_priority()` 只在初始化阶段调用；运行期改优先级需先关对应中断。
 
-### 1.4 pl_iwdg — 独立看门狗 [已落地，2026-11-04 上板验证]
+### 1.4 hal::Iwdg — 独立看门狗 [已落地；M6 类化，2026-12-04]
 
 | 项 | 内容 |
 |---|---|
 | 职责 | 启动/喂狗/查询内部独立看门狗 |
-| 头文件 | `Platform/Inc/pl_iwdg.h` |
+| 头文件 | `Common/Platform/Inc/hal_iwdg.hpp`（M6 类化；原 pl_iwdg.h 垫片已删除） |
 | 初始化 | `void pl_iwdg_init(void)`，注册于 `.hw_initcall.1`；内部以 `BOARD_IWDG_TIMEOUT_MS` 调用 `pl_iwdg_config()` |
 | 中断/DMA | 不使用 |
 
-```c
-err_t pl_iwdg_config(uint32_t timeout_ms); /* 按 LSI 标称频率换算预分频与重装值 */
-void  pl_iwdg_init(void);                  /* initcall 入口，使用默认超时 */
-err_t pl_iwdg_start(void);                 /* 启动后不可关闭，只能复位 */
-void  pl_iwdg_feed(void);
-bool  pl_iwdg_is_running(void);
+```cpp
+namespace hal {
+class Iwdg final {
+public:
+    static err_t config(std::uint32_t timeout_ms); /* 按 LSI 标称频率换算预分频与重装值 */
+    static void  init();                           /* initcall 入口，使用默认超时 */
+    static err_t start();                          /* 启动后不可关闭，只能复位 */
+    static void  feed();
+    static bool  is_running();
+};
+}
 ```
 
 **使用约束**
@@ -425,13 +430,13 @@ err_t pl_rtc_bkp_read(uint8_t idx, uint32_t *val);
 
 ## 2. 存储
 
-### 2.1 pl_flash — 内部 Flash 读/擦/写
+### 2.1 hal::Flash — 内部 Flash 读/擦/写 [M6 类化，2026-12-04]
 
 | 项 | 内容 |
 |---|---|
 | 职责 | 4KB 扇区擦除、256B 页编程、内存映射读、空白判定、回读校验 |
-| 头文件 | `Platform/Inc/pl_flash.h` |
-| 初始化 | `void pl_flash_init(void)`，注册于 `.hw_initcall.1`；只做参数与解锁状态检查 |
+| 头文件 | `Common/Platform/Inc/hal_flash.hpp`（M6 类化；`PL_FLASH_SECTOR_SIZE/PAGE_SIZE/BASE/END` 宏保留） |
+| 初始化 | `hal::Flash::init()`，注册于 `.hw_initcall.1`；只做参数与解锁状态检查 |
 | 中断/DMA | 不使用；擦写期间必须关全局中断 |
 
 ```c
@@ -490,21 +495,26 @@ bool     pl_flash_is_blank(uint32_t addr, uint32_t len);
 7. 镜像长度不是 4 字节整数倍时，调用方补齐 `0xFF` 到 4 字节边界后再写；CRC 只覆盖原始长度。末页允许 1..256 字节的部分页写入，但起始地址与长度均按 4 字节对齐。
 8. 写保护：boot 目标不得擦写 `BOOT_BASE` 所在扇区；app 目标不得擦写 `APP_BASE`、`BOOT_BASE`、`RECOVERY_BASE`、`STAGING_BASE`、`GOLDEN_BASE` 所在扇区。分区地址见 `docs/05_Flash分区与Bootloader.md`。
 
-### 2.2 pl_crc — CRC32
+### 2.2 hal::Crc — CRC32 [M6 类化，2026-12-04]
 
 | 项 | 内容 |
 |---|---|
 | 职责 | 一次性与流式 CRC32（**字节流语义**），用于任意字节缓冲的校验；0E 帧、镜像、BOOTMETA/PARAM 记录的校验不在这里，见 §10.2 |
-| 头文件 | `Platform/Inc/pl_crc.h` |
-| 初始化 | `void pl_crc_init(void)`，注册于 `.hw_initcall.1` |
+| 头文件 | `Common/Platform/Inc/hal_crc.hpp`（M6 类化） |
+| 初始化 | `hal::Crc::init()`，注册于 `.hw_initcall.1` |
 | 中断/DMA | 不使用 |
 
-```c
-void     pl_crc_init(void);
-uint32_t pl_crc32(const void *data, uint32_t len);
-void     pl_crc32_begin(void);
-void     pl_crc32_feed(const void *data, uint32_t len);
-uint32_t pl_crc32_end(void);
+```cpp
+namespace hal {
+class Crc final {
+public:
+    static void          init();
+    static std::uint32_t compute(const void *data, std::uint32_t len);
+    static void          begin();
+    static void          feed(const void *data, std::uint32_t len);
+    static std::uint32_t end();
+};
+}
 ```
 
 **算法参数（固定，不得按调用点修改）**
@@ -1594,29 +1604,33 @@ void     dev_do_safe_state(void);              /* 全部输出低 */
 
 ## 9. 支撑设施
 
-### 9.1 pl_log — 分级日志
+### 9.1 hal::Log — 分级日志 [M6 类化，2026-12-04]
 
 | 项 | 内容 |
 |---|---|
 | 职责 | 分级日志，编译期裁剪，非阻塞；输出通道按 `PL_LOG_SINK` 编译期切换（UART / RTT / BOTH） |
-| 头文件 | `Platform/Inc/pl_log.h` |
-| 初始化 | `void pl_log_init(void)`，注册于 `.hw_initcall.1`；按 sink 内部确保 `pl_uart`/`pl_rtt` 已初始化；UART 通道固定 USART1 115200 |
+| 头文件 | `Common/Platform/Inc/hal_log.hpp`（M6 类化） |
+| 初始化 | `hal::Log::init()`，注册于 `.hw_initcall.1`；按 sink 内部确保 UART/RTT 已初始化；UART 通道固定 USART1 115200 |
 | 中断/DMA | 复用 `pl_uart` 的 TX 中断；不占用 DMA |
 
-```c
-typedef enum {
-    PL_LOG_NONE = 0, PL_LOG_ERR = 1, PL_LOG_WARN = 2, PL_LOG_INFO = 3, PL_LOG_DBG = 4
-} pl_log_level_t;
-
-void pl_log_init(void);
-void pl_log(pl_log_level_t lvl, const char *tag, const char *fmt, ...);
-void pl_log_hex(pl_log_level_t lvl, const char *tag, const void *buf, uint32_t len);
-void pl_log_isr(uint8_t tag_id, uint32_t v1, uint32_t v2); /* ISR 专用，无 printf 格式化 */
-void pl_log_poll(void);                                    /* 主循环调用：出环输出 ISR 事件 */
-void pl_log_set_level(pl_log_level_t lvl);
-pl_log_level_t pl_log_get_level(void);
-uint32_t pl_log_dropped(void);
+```cpp
+namespace hal {
+class Log final {
+public:
+    enum class Level : std::uint8_t { None = 0, Err = 1, Warn = 2, Info = 3, Dbg = 4 };
+    static void  init();
+    static void  write(Level lvl, const char *tag, const char *fmt, ...);
+    static void  isr(std::uint8_t tag_id, std::uint32_t v1, std::uint32_t v2); /* ISR 专用 */
+    static void  poll();                                    /* 主循环调用：出环输出 ISR 事件 */
+    static void  set_level(Level lvl);
+    static Level level();
+    static std::uint32_t dropped();
+};
+}
 ```
+
+> M6 类化说明（2026-12-04）：原 `pl_log_hex` 无调用者，未随类化保留；
+> `pl_log_get_level` 对应 `hal::Log::level`。
 
 **通道策略（sink）**
 
@@ -1658,13 +1672,13 @@ ISR 事件（`pl_log_isr`）：sink 含 RTT 时直写 RTT（`pl_rtt_write` ISR �
 4. Flash 擦写临界区内不得调用 `pl_log`。
 5. boot/recovery/app 共用同一后端与格式；`pl_log_init()` 失败不阻塞启动。
 
-### 9.2 pl_assert — 断言
+### 9.2 hal::Assert — 断言 [M6 类化，2026-12-04]
 
 | 项 | 内容 |
 |---|---|
 | 职责 | 编程错误检测：记录位置、输出 ERR 日志、现场写 RTT 环、按配置复位或停机 |
-| 头文件 | `Platform/Inc/pl_assert.h` |
-| 初始化 | 无；依赖 `pl_log` 与 `pl_sys` |
+| 头文件 | `Common/Platform/Inc/hal_assert.hpp`（M6 类化；`PL_ASSERT*` 宏保留） |
+| 初始化 | 无；依赖 `hal::Log` 与 `pl_sys` |
 | 中断/DMA | 不使用 |
 
 ```c
@@ -1699,20 +1713,25 @@ uint32_t pl_assert_count(void);
 4. `pl_assert_fail()` 默认行为：记录 → 现场写 RTT 环（文件名/行号/计数/时间戳，`BOARD_RTT_ENABLE` 时）→ `PL_LOG_ERR` → `pl_delay_ms(10)` → `pl_sys_reset()`；boot/recovery 目标改为死循环等 IWDG。
 5. 禁止在断言表达式中写有副作用的代码。
 
-### 9.3 pl_rtt — SEGGER-RTT 兼容调试通道
+### 9.3 hal::Rtt — SEGGER-RTT 兼容调试通道 [M6 类化，2026-12-04]
 
 | 项 | 内容 |
 |---|---|
 | 职责 | 自写最小 SEGGER-RTT 控制块（上行环形缓冲、下行关闭），主机经 OpenOCD `rtt` 命令读取；控制块与缓冲常驻 `.noinit`，软件复位不丢 |
-| 头文件 | `Platform/Inc/pl_rtt.h` |
-| 初始化 | `void pl_rtt_init(void)`，注册于 `.hw_initcall.1`，幂等；内部不调用 pl_log |
+| 头文件 | `Common/Platform/Inc/hal_rtt.hpp`（M6 类化；控制块布局实现私有） |
+| 初始化 | `hal::Rtt::init()`，注册于 `.hw_initcall.1`，幂等；内部不调用日志 |
 | 中断/DMA | 不使用；写路径关中断保护，ISR 可调用 |
 
-```c
-void     pl_rtt_init(void);
-uint32_t pl_rtt_write(const void *buf, uint32_t len);  /* 非阻塞；返回实际写入字节数 */
-uint32_t pl_rtt_dropped(void);   /* 环满丢弃字节累计 */
-uint32_t pl_rtt_free(void);      /* 当前空闲字节 */
+```cpp
+namespace hal {
+class Rtt final {
+public:
+    static void          init();
+    static std::uint32_t write(const void *buf, std::uint32_t len); /* 非阻塞；返回实际写入字节数 */
+    static std::uint32_t dropped(); /* 环满丢弃字节累计 */
+    static std::uint32_t free();    /* 当前空闲字节 */
+};
+}
 ```
 
 **控制块布局与主机配合**
@@ -1720,9 +1739,10 @@ uint32_t pl_rtt_free(void);      /* 当前空闲字节 */
 1. 控制块 48 字节：`id[16]` = "SEGGER RTT"、`num_up` = 1、`num_down` = 0、1 个上行描述
    （name/p_buffer/size_of_buffer/wr_off/rd_off/flags），布局与主机 RTT 解析逐字节一致。
 2. 控制块与上行缓冲放 `.noinit`（NOLOAD，位于 `.bss` 之后，startup 清零不覆盖），
-   链接脚本 `PROVIDE(_pl_rtt_cb)` 导出固定符号并 `EXTERN` 保符号；软件复位不清零，
-   `pl_assert_fail` 的崩溃现场（文件名/行号/计数/时间戳）复位后仍可读；掉电丢失。
-3. 上行环恒留 1 字节空位；写满截断，丢弃字节计入 `pl_rtt_dropped()`；
+   链接脚本 `PROVIDE(_pl_rtt_cb)` 导出固定符号并 `EXTERN` 保符号（控制块布局实现私有，
+   符号名保留供主机 rtt setup 使用）；软件复位不清零，
+   `hal::Assert::fail` 的崩溃现场（文件名/行号/计数/时间戳）复位后仍可读；掉电丢失。
+3. 上行环恒留 1 字节空位；写满截断，丢弃字节计入 `hal::Rtt::dropped()`；
    `rd_off` 由主机写、目标只读，目标写 `wr_off` 前用 `fence` 保证数据可见。
 4. 上电（非软件复位）RAM 内容不确定：`pl_rtt_init` 以 ID 是否匹配决定重建，避免复位后误清现场。
 5. `BOARD_RTT_ENABLE` / `BOARD_RTT_UP_SIZE`（1024）/ `BOARD_RTT_DOWN_SIZE`（0）在
