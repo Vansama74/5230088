@@ -4,68 +4,71 @@ CH32V407VET6（青稞 RISC-V3V，200MHz，992KB CodeFlash / 200KB SRAM）的底�
 
 ## 文档索引
 
+> 2026-12-05 重构：三层编号——**1x 硬件层 / 2x 架构契约层 / 3x 工程历史层**。
+> 退役册（01/04/09/10）已删除，git 历史可溯。
+
 | 文档 | 职责 |
 |---|---|
-| [`docs/00_主控板硬件详情.md`](docs/00_主控板硬件详情.md) | **硬件事实源（demo7，网表 2026-11-02）**：主控与核心系统、电源树与地、89 个已用 MCU 脚、8 个连接器逐脚线序、板级资源、电气约束、上电默认电平、固件硬约束。`01`–`06` 涉及硬件时引用本文，不重复描述 |
-| [`docs/01_架构总览.md`](docs/01_架构总览.md) | 分层定义、依赖方向、目录树、编译单元划分、三个子工程的差异 |
-| [`docs/02_HAL_BSP接口设计.md`](docs/02_HAL_BSP接口设计.md) | 各模块的职责、头文件、初始化函数、API 原型、中断与 DMA、错误码、使用约束 |
-| [`docs/03_编码与注释规范.md`](docs/03_编码与注释规范.md) | 命名、文件头/函数头/字段注释模板、禁止事项、错误处理、日志分级、长度上限、告警要求 |
-| [`docs/04_构建与环境.md`](docs/04_构建与环境.md) | EIDE 单一构建入口、三个自包含子工程的组织、`outDir` 与产物落点、工具链填法、链接选项、链接脚本分区、烧录调试、跨分区同步策略 |
-| [`docs/05_Flash分区与Bootloader.md`](docs/05_Flash分区与Bootloader.md) | Flash 分区表、配置区记录格式、Bootloader 决策与安装/回滚、Golden、IWDG、版本兼容 |
-| [`docs/06_远程升级协议.md`](docs/06_远程升级协议.md) | 0E 协议帧格式、命令表、升级时序、分片补发、校验、错误码、上位机对接 |
-| [`docs/08_车道指示器功能子板硬件详情.md`](docs/08_车道指示器功能子板硬件详情.md) | 车道指示器功能子板（J-26）硬件事实源与连接表 |
-| [`docs/09_活动对象架构与实现方案.md`](docs/09_活动对象架构与实现方案.md) | AO 事件驱动架构（方案稿）：分层、七条纪律、资源预算、迁移路线 |
-| [`docs/10_AO架构接口设计.md`](docs/10_AO架构接口设计.md) | AO 架构全部层间接口契约（契约先行，单一来源） |
+| [`docs/①硬件/①主控板硬件详情.md`](docs/①硬件/①主控板硬件详情.md) | **硬件事实源（demo7，网表 2026-11-09）**：电源树、89 个已用 MCU 脚、8 个连接器逐脚线序、电气约束、上电默认电平、固件硬约束；附录 A 开工引导、附录 B 规则 |
+| [`docs/①硬件/②车道指示器功能子板硬件详情.md`](docs/①硬件/②车道指示器功能子板硬件详情.md) | 车道指示器功能子板（J-26）硬件事实源与连接表 |
+| [`docs/②架构契约/①架构与总规划.md`](docs/②架构契约/①架构与总规划.md) | **架构与总规划（前瞻真源）**：分层与依赖、可移植性边界与移植手册、对象模型与类清单、类契约规划（§4）、调度/事件池/优先级、M9~M11 路线、29 条裁决 |
+| [`docs/②架构契约/②接口契约.md`](docs/②架构契约/②接口契约.md) | **接口契约（单一真源）**：HAL/DEV/SVC/AO 各模块职责、API 原型、中断与 DMA、错误码、使用约束；附录卷 II = AO 架构层间契约 |
+| [`docs/②架构契约/③Flash分区与Bootloader.md`](docs/②架构契约/③Flash分区与Bootloader.md) | Flash 分区表、BOOTMETA/PARAM 记录格式、Bootloader 决策与安装/回滚、Golden、IWDG、版本兼容 |
+| [`docs/②架构契约/④远程升级协议.md`](docs/②架构契约/④远程升级协议.md) | 0E 协议帧格式、命令表、升级时序、分片补发、校验、错误码、上位机对接 |
+| [`docs/③工程历史/①工程规范与构建.md`](docs/③工程历史/①工程规范与构建.md) | **规范与工程**：命名、注释模板、禁止事项、C++ 保守档；附录卷 II = EIDE 构建、工具链、链接脚本、烧录调试、跨分区同步 |
+| [`docs/③工程历史/②OOP路线史.md`](docs/③工程历史/②OOP路线史.md) | **OOP 路线史**：P0→M8 里程碑、裁决记录、附录（回归清单/覆盖率口径/审查发现）、3833024 参考基准声明 |
+| [`docs/③工程历史/③Agent交接说明.md`](docs/③工程历史/③Agent交接说明.md) | Agent 交接上下文：硬件状态、调试纪律、命令速查、待办 |
+
 
 ## 工程组织：三个角色工程 + Common/ 公共类库
 
 `App`、`Bootloader`、`Recovery` 是**三个平级的 EIDE 工程**，互不包含。2026-12-04
-P0 公共库基建（docs/11 裁决 4=B）起，自研公共层（`Kernel`/`Platform`/`Device`/
+P0 公共库基建（docs/③工程历史/②OOP路线史.md 裁决 4=B）起，自研公共层（`Kernel`/`Platform`/`Device`/
 `Config`）从「三副本实体拷贝」改为**仓库根 `Common/` 单一来源**：三工程
 `eide.yml` 经 `../Common` 相对路径引用（EIDE 对该路径形态的兼容性已 spike 实测，
 四目标构建全绿）；`Compiler`/`Core`/`ThirdParty` 仍为工程内实体拷贝（启动文件与
-链接脚本为工程特有，vendor 拷贝纪律不变，docs/11 §1.3）。Bootloader 的
+链接脚本为工程特有，vendor 拷贝纪律不变，docs/③工程历史/②OOP路线史.md §1.3）。Bootloader 的
 `Platform`（自包含翻译版 pl_*）为过渡例外，M5' 换用 Common 类后删除：
 
 ```
 5230088/                   ← 纯容器目录，本身不是任何工程
 ├── Common/                ← 自研公共类库（单一来源）：Kernel/ Platform/ Device/ Config/
-├── App/                   ← EIDE 工程 5230088_app（target = app / app_debug）
+├── App/                   ← EIDE 工程 5230088_app（target = App / AppDebug）
 │   ├── Application/       ← 角色层：Inc/ + Src/（AO、main、网络/串口测试）
 │   ├── Compiler/  Core/  ThirdParty/
 │   ├── App.code-workspace
 │   └── .eide/eide.yml     ← virtualFolder/incList 引用 ../Common/**
-├── Bootloader/            ← EIDE 工程 5230088_boot（target = boot），角色层 Bootloader/；
+├── Bootloader/            ← EIDE 工程 5230088_boot（target = Bootloader），角色层 Firmware/；
 │   │                        Platform/ 为翻译版过渡例外（M5' 退役）
-│   └── Recovery/          ← EIDE 工程 5230088_recovery（target = recovery），角色层 Recovery/
-├── build/                 ← app/ app_debug/ boot/ recovery/：三个工程的产物全部在这里
+├── Recovery/              ← EIDE 工程 5230088_recovery（target = Recovery），角色层 Firmware/
+├── build/                 ← App/ AppDebug/ Bootloader/ Recovery/：三个工程的产物全部在这里
 ├── docs/
 ├── tool/                  ← check_sync.py（Common 引用一致性与残留副本检查，不是构建入口）
 └── 5230088.code-workspace
 ```
 
 **为什么单一来源**：三副本模型下同一处修改要人工同步三份、靠哈希比对事后报漂移；
-`Common/` 让三工程共享同一份自研代码（docs/11 裁决 4=B，P0 落地）。三个工程仍可
-单独打开、单独构建、单独烧录。改公共层前先确认受影响工程（docs/11 §1.2 使用面
-矩阵），改完跑 `python3 tool/check_sync.py` 验证引用一致、无残留副本（docs/04 §5.7）。
+`Common/` 让三工程共享同一份自研代码（docs/③工程历史/②OOP路线史.md 裁决 4=B，P0 落地）。三个工程仍可
+单独打开、单独构建、单独烧录。改公共层前先确认受影响工程（docs/③工程历史/②OOP路线史.md §1.2 使用面
+矩阵），改完跑 `python3 tool/check_sync.py` 验证引用一致、无残留副本（docs/③工程历史/①工程规范与构建.md（附录卷 II） §5.7）。
 
 > ⚠️ **自研公共层已单一来源**：改 `Common/Platform/Src/pl_uart.cpp` 即对三工程
-> 生效（按 docs/11 §1.2 使用面矩阵裁剪，Boot 的翻译版 Platform 暂不受影响）。
+> 生效（按 docs/③工程历史/②OOP路线史.md §1.2 使用面矩阵裁剪，Boot 的翻译版 Platform 暂不受影响）。
 > `Compiler`/`Core`/`ThirdParty` 仍为三份实体拷贝（`flash_map.ld.in` + 三份 `.ld`、
 > `startup_ch32v407.c`、`ThirdParty/CH32V407_EVT/` 等），哪些必须三处一起改、
-> 哪些允许短期漂移，见 [`docs/04` §5.6](docs/04_构建与环境.md)。
+> 哪些允许短期漂移，见 [`docs/③工程历史/①工程规范与构建.md（附录卷 II）` §5.6](docs/③工程历史/①工程规范与构建.md（附录卷 II）)。
 
 ## 构建：打开工作区 → 选工程 → 构建
 
-1. 双击仓库根的 `5230088.code-workspace`（或用 Cursor / VS Code 打开该文件，再点 `Open Workspace`）。也可以单独打开 `App/App.code-workspace`、`Bootloader/Bootloader.code-workspace`、`Recovery/Recovery.code-workspace` 之一，只面对一个分区。
+1. 双击仓库根的 `5230088.code-workspace`（或用 Cursor / VS Code 打开该文件，再点 `Open Workspace`）——唯一入口。三个子工程目录里的 `App.code-workspace`/`Bootloader.code-workspace`/`Recovery.code-workspace` 是 **EIDE 识别子工程的标记文件**（EIDE 要求目录内同时存在 `.eide/eide.yml` 与 `*.code-workspace` 才注册工程，docs/③工程历史/①工程规范与构建.md 附录卷 II §5.1），不删、不用于单独打开。
 2. 左侧 `EIDE 项目` 视图里会并列出现三个工程节点：`5230088_boot`、`5230088_recovery`、`5230088_app`。
 3. 点中要构建的工程节点（单击即可切换当前工程），点 `构建` / `重新构建`。
 4. 产物（三个工程的 `outDir` 都是 `../build`，EIDE 直接写到仓库根，子工程目录内不留任何产物）：
 
    ```
-   build/boot/5230088_boot.{elf,map,hex,bin}
-   build/recovery/5230088_recovery.{elf,map,hex,bin}
-   build/app/5230088_app.{elf,map,hex,bin}
+   build/Bootloader/5230088_boot.{elf,map,hex,bin}
+   build/Recovery/5230088_recovery.{elf,map,hex,bin}
+   build/App/5230088_app.{elf,map,hex,bin}
    ```
 
    同目录还有 `.obj/`（逐文件 `.o` / `.d`）、`builder.params`、`compile_commands.json`、`compiler.log`、`.lnp`、`.objlist`。要清理就直接删 `build/`，工程目录不受影响。
@@ -86,9 +89,9 @@ P0 公共库基建（docs/11 裁决 4=B）起，自研公共层（`Kernel`/`Plat
 
 | 设置项 | 值 |
 |---|---|
-| `EIDE.RISCV.InstallDirectory` | `/opt/wch-gcc12`（指向真实工具链目录的无空格软链） |
+| `EIDE.RISCV.InstallDirectory` | `${userRoot}/.eide/tools/wch-gcc12`（Windows 口径，2026-12-02 起） |
 | `EIDE.RISCV.ToolPrefix` | `riscv-wch-elf-` |
-| `EIDE.OpenOCD.ExePath` | `.../WCH/OpenOCD/OpenOCD/bin/openocd` |
+| `EIDE.OpenOCD.ExePath` | `${userRoot}/.eide/tools/wch-openocd/OpenOCD/bin/openocd.exe` |
 
 ## 公共层引用检查
 
@@ -101,11 +104,11 @@ python3 tool/check_sync.py --layer Config  # 只查 Common 某一层
 python3 tool/check_sync.py --json          # 机器可读输出
 ```
 
-只读脚本，不是构建入口。职责（docs/04 §5.7）：三工程 `eide.yml` 均引用 `../Common`、
+只读脚本，不是构建入口。职责（docs/③工程历史/①工程规范与构建.md（附录卷 II） §5.7）：三工程 `eide.yml` 均引用 `../Common`、
 引用路径有效、Common 编译单元按角色期望集全量登记（防漏登记）、工程内无已迁层的
 残留副本。过渡例外已登记：Bootloader 的 `Platform`（自包含翻译版 pl_*，M5' 退役）
 与 `Device`（空占位）。`Compiler/ Core/ ThirdParty/` 仍为三份实体拷贝，其同步纪律
-见 docs/04 §5.6。
+见 docs/③工程历史/①工程规范与构建.md（附录卷 II） §5.6。
 
 ## 当前阶段
 
@@ -116,10 +119,10 @@ python3 tool/check_sync.py --json          # 机器可读输出
 - 启动链：`Compiler/startup_ch32v407.c`（C 向量表 + 复位入口）、`Core/Src/system_ch32v407.c`、`Platform/Src/pl_sys.c`（25MHz HSE → 200MHz）。
 - Kernel：`err_code.h`、`initcall`（`hw_*` 自注册）、`crc_utils`（word / 字节两种口径 + 固定向量自检）。
 - Platform：`pl_sys`、`pl_tick`（TIM6 1kHz + 微秒延时）、`pl_gpio`、`pl_uart`（USART1，发送中断环形缓冲）、`pl_flash`（4KB 扇区擦 / 逐字写 / 回读校验）、`pl_log`。
-- 配置：分区表、引脚、板级默认值、版本号；`docs/05`、`docs/06` 的常量已落成 `Config/boot_record.h`、`Config/iap_proto.h`。
+- 配置：分区表、引脚、板级默认值、版本号；`docs/②架构契约/③Flash分区与Bootloader.md`、`docs/②架构契约/④远程升级协议.md` 的常量已落成 `Config/boot_record.h`、`Config/iap_proto.h`。
 - 链接：`Compiler/{boot,recovery,app}.ld` 由 `Config/flash_map.h` + `Compiler/flash_map.ld.in` 预处理生成。
 
-尚未实现（后续阶段）：App 业务（协议/通道框架，docs/01 §9.2）、DI/DO/ADC/DAC/PWM
+尚未实现（后续阶段）：App 业务（协议/通道框架，docs/②架构契约/①架构与总规划.md §6（M9 路线））、DI/DO/ADC/DAC/PWM
 子板接入、USART1 救援通道（0E 只定义 UDP，另行评审）。0E 升级链路、boot 决策/
 安装/回滚/跳转、recovery 收包与 Staging 写入已于 2026-12-04 落地并板上验收
 （见下文 M4'/M5' 段落）。
@@ -133,9 +136,9 @@ LwIP 2.2.1 NO_SYS=1 轮询适配（`Platform/Src/pl_net.c` / `pl_net_adapt.c`）
 HSE 扰动→网口自动重建→链路恢复路径上板验证通过）。
 **2026-11-03 第二阶段**：网口板级已同步到 **Recovery**（与 App 逐字节一致并上板 ping
 验证 0% 丢包；`rec_iap_poll` 仍为空桩，UDP 10011 帧协议待 iap_core 落地）；
-**Bootloader 按设计不编入网口**（docs/05 §6.1，boot 只走 USART1）。两工程网口缺位差异
-由 `tool/check_sync.py` 白名单豁免（docs/04 §5.6）。
-（docs/02 §6.3 的 `dev_param` MAC 优先逻辑待 dev_param 落地，当前 MAC 一律由 MCU UID 派生。）
+**Bootloader 按设计不编入网口**（docs/②架构契约/③Flash分区与Bootloader.md §6.1，boot 只走 USART1）。两工程网口缺位差异
+由 `tool/check_sync.py` 白名单豁免（docs/③工程历史/①工程规范与构建.md（附录卷 II） §5.6）。
+（docs/②架构契约/②接口契约.md §6.3 的 `dev_param` MAC 优先逻辑待 dev_param 落地，当前 MAC 一律由 MCU UID 派生。）
 
 **App 工程 RTOS 骨架已落地（2026-11-04）**：FreeRTOS V10.4.6（WCH EVT CH32V407 例程
 移植改版 port：无 mtime、SysTick 节拍、SW 上下文切换）+ CMSIS-RTOS V2 包装（3833024
@@ -145,8 +148,8 @@ HSE 扰动→网口自动重建→链路恢复路径上板验证通过）。
 回调重算 CMP，tick 恒 1kHz）；`pl_delay_ms` 调度器运行后让出。上板验收（2026-11-04）：
 横幅单次、200MHz/CSS on、ping 56B/1472B 各 5/5、IWDG 5000ms 独立复位实证、10s 节拍
 打点 delta 恒 10000/10000、HSE 注入/自发失振期间 180MHz 兜底下 tick 仍 1kHz（±0.05%）、
-恢复后仍 1kHz、无复位循环。任务拆分（网络任务/周期维护任务）属下一阶段（docs/01 §9）。
-详见 docs/01 §8、docs/02 §12.10、docs/04 §5.3。
+恢复后仍 1kHz、无复位循环。任务拆分（网络任务/周期维护任务）属下一阶段（docs/②架构契约/①架构与总规划.md §6）。
+详见 docs/②架构契约/①架构与总规划.md §4.13、docs/②架构契约/②接口契约.md §12.10、docs/③工程历史/①工程规范与构建.md（附录卷 II） §5.3。
 
 **App QK 单栈内核迁移（2026-12-03，移除 FreeRTOS/CMSIS）**：AO 内核由
 QP+FreeRTOS 切换为 **QP/C++ 8.1.6 + QK 单栈抢占内核**——QP 官方无 RISC-V QK
@@ -159,17 +162,17 @@ kernel-aware ISR 统一 `QK_ISR_ENTRY/EXIT`；EXTI ISR 除清 INTFR 外必须清
 挂起位（WCH 手册要求）。上板验证（2026-12-03）：启动/四路心跳/喂狗、DMA 故障
 分段自愈、60s 长稳 ping 60/60、池/队列零丢弃；Flash 52.8%→**47.6%**、RAM
 73.8%→**68.5%**（text -13.2KB、bss -10.7KB）。待板复验：非阻塞 autobaud 完整
-链路、TCP/UDP 回归、24h 长稳（清单见 docs/09 §QK 验证清单）。
+链路、TCP/UDP 回归、24h 长稳（清单见 docs/②架构契约/①架构与总规划.md §4.13（原 docs/09 §QK 验证清单）。
 
 **M4/M5：Bootloader/Recovery C++ 化（2026-12-03）**：Recovery 与 App 共享层
 **逐字节一致**（Platform 全部 .cpp + hal 类 + Kernel + dev_eth，check_sync 恢复
 全绿），角色层 `rec_main.cpp` 纯翻译——Recovery Flash 21.53%→**17.07%**；Bootloader
 按 32KB 分区约束走**最小 C++ 化**（纯翻译、自包含完整实现、不引入 hal 模板层——
-hal_usart 一项即 8.6KB text，docs/11 §2.3 实测论证），Flash 57.84% 持平。
+hal_usart 一项即 8.6KB text，docs/③工程历史/②OOP路线史.md §2.3 实测论证），Flash 57.84% 持平。
 startup/app.ld 三副本同步（含 `__libc_init_array` 与 `.init_array` 段，空表零开销）。
-方案与验收见 docs/11；上板功能回归待板子接回后执行。
+方案与验收见 docs/③工程历史/②OOP路线史.md；上板功能回归待板子接回后执行。
 
-**P0 公共库基建（2026-12-04，docs/11 裁决 4=B）**：自研公共层迁入仓库根
+**P0 公共库基建（2026-12-04，docs/③工程历史/②OOP路线史.md 裁决 4=B）**：自研公共层迁入仓库根
 `Common/{Kernel,Platform,Device,Config}`（App 基线 git mv，单一来源）；三工程
 `eide.yml` 改 `../Common` 引用并删除本地副本（Boot 翻译版 Platform/空 Device 为
 过渡例外）；**EIDE 对 `../Common` 相对路径 spike 实测兼容**（reload 不回写、
@@ -188,17 +191,16 @@ boot 持平）；`tool/check_sync.py` 改造为「Common 引用一致性 + 残�
 `tool/ota_upgrade.py`。**板上验收**：0x03→0x06→0x04→0x05（142 帧零缺帧）
 →0x07→Boot 安装→App 确认→0x03 复核 0.1.1 全流程通过，连续两轮可重复。
 Flash 驱动在验收中修正三处 CH32V407 平台事实（空白字 0xE339E339、FPEC 别名
-地址、256B 页编程 WRBSY 时序，docs/02 §2.1），并固化 WCH-LinkE 合并烧录纪律
-（`tool/flash_combined.py` + `wlink_reset_resume`，docs/04 §6.1）。
-体积：app 55.16%/67.12%（超 50% 评审线）、boot 78.06%（超 65% 门禁）、
-recovery 27.04%——超限项按 docs/11 §3 记录，收敛路径见 M6 与 release 优化档。
+地址、256B 页编程 WRBSY 时序，docs/②架构契约/②接口契约.md §2.1），并固化 WCH-LinkE 合并烧录纪律
+（`tool/flash_combined.py` + `wlink_reset_resume`，docs/③工程历史/①工程规范与构建.md（附录卷 II） §6.1）。
+体积（M4'/M5' 时点）：app 55.16%/67.12%、boot 78.06%、recovery 27.04%——超限项已于 M6~M8 收敛回门禁（Boot 56.70%、App 55.65%），历史口径按 docs/③工程历史/②OOP路线史.md §3 记录，收敛路径见 M6 与 release 优化档。
 
 **App 板载 LED 封装已落地（2026-11-05）**：`Device/Common/Led/{Inc,Src}/dev_led.{h,c}`
 （App 独有，boot/recovery 维持裸机主循环直驱，共源收口待用户裁决，check_sync 白名单
 豁免）：模式表 `OFF/SOLID/BLINK_500MS/BLINK_2S/HEARTBEAT_1S`，app 阶段 STAT 常亮、
 RUN 1s 心跳；模式在 init_task 一次性段设置、翻转由 compat_task 循环体的
 `dev_led_poll()` 驱动（存活语义：任务卡死即停闪）。上板验证：三态时序与停闪语义
-逐项通过。详见 docs/02 §3.2、docs/01 §9.4。
+逐项通过。详见 docs/②架构契约/②接口契约.md §3.2、docs/②架构契约/①架构与总规划.md §6.4。
 
 **App TCP/UDP 链路测试模块（2026-11-09，临时件）**：拨码 `mode 0` = TCP 服务端（监听
 9528；对端连上后每 10ms 发 `TCP seq=00000000\n` 形式的计数报文），`mode 1` = UDP 每 10ms
@@ -206,7 +208,7 @@ RUN 1s 心跳；模式在 init_task 一次性段设置、翻转由 compat_task �
 会断开旧 TCP 连接并重建。模块挂在 compat_task 循环体内非阻塞轮询（`app_net_test_poll()`，
 `pl_net_poll()` 之后）。为它仅在 App 开启 LwIP TCP/UDP（`core/tcp*.c`、`udp.c` 补入，
 `MEM_SIZE` 28KB、`PBUF_POOL_SIZE` 8、`TCP_SND_BUF=16×MSS`）；Recovery 仍 ICMP-only。
-详见 `docs/02` §6.4、`docs/04` §14.4。
+详见 `docs/②架构契约/②接口契约.md` §6.4、`docs/③工程历史/①工程规范与构建.md（附录卷 II）` §14.4。
 
 **App 测试模块的编译期开关（2026-11-09）**：`app_net_test.h` 新增两个 `#ifndef` 宏，默认值等于原行为——
 `APP_NET_TEST_MODE_OVERRIDE`（`0xFF`=拨码，`0..15`=强制 mode；用于拨码未焊接的板子，启动日志打印
@@ -219,7 +221,7 @@ RX 环（上限一圈环深）、收包直接落 pbuf 池（省一次整帧拷�
 返回 bool 供批量循环。实测极限：TCP 单向 11.7→**31.1 Mbps**、TCP 回显 11.5→**27.6 Mbps**、UDP 发送
 3428→**4000 pps / 44.8 Mbps**、UDP 回显 1000→**3000 pps / 30 Mbps**、连接风暴 330→**500 次/s**。
 新瓶颈是 CPU（`-O0` 下软件校验和 ~20–35 周期/字节，满载时 compat_task 忙时 79–84%），不是描述符或
-PHY；后续路径见 `docs/02` §6.4 末段。App RAM 69632→131488 B（34%→64%），Flash 102468 B（39.1%）。
+PHY；后续路径见 `docs/②架构契约/②接口契约.md` §6.4 末段。App RAM 69632→131488 B（34%→64%），Flash 102468 B（39.1%）。
 详见 `/tmp/5230088/网口批量优化_2026-11-09.md`（过程性报告）。
 
 **lwIP / ETH DMA RAM 安全缩减（2026-11-09 第二轮）**：按六场景实测峰值 + ≥25% 余量重新定档——
@@ -228,23 +230,23 @@ PHY；后续路径见 `docs/02` §6.4 末段。App RAM 69632→131488 B（34%→
 （不得小于 `TCP_SND_QUEUELEN`）；`PL_ETH_TX_DESC_COUNT` 16→**4**（TX 在途峰值 2，`tx busy` 全 0）。
 `TCP_WND`/`TCP_SND_BUF`/RX 环 16 不变（RX 缩到 12 时 UDP 回显 -6.3%）。结果：App RAM
 131488→**95840 B（64.2%→46.8%，-27.1%）**，Recovery 74740→**56112 B**；全部基准场景重测无劣化、
-`rx drop`=0，ping 56B/1472B 0% 丢包。详见 `docs/02` §6.2、`docs/04` §14.4 与
+`rx drop`=0，ping 56B/1472B 0% 丢包。详见 `docs/②架构契约/②接口契约.md` §6.2、`docs/③工程历史/①工程规范与构建.md（附录卷 II）` §14.4 与
 `/tmp/5230088/RAM安全缩减_2026-11-09.md`。
 
-设备头使用 WCH 官方 EVT（三个工程各自的 `ThirdParty/CH32V407_EVT/`，`ch32v4x7.h` V1.0.3），来源与待验证项见 `docs/04` §14。
+设备头使用 WCH 官方 EVT（三个工程各自的 `ThirdParty/CH32V407_EVT/`，`ch32v4x7.h` V1.0.3），来源与待验证项见 `docs/③工程历史/①工程规范与构建.md（附录卷 II）` §14。
 
 ## 硬件关键信息
 
-完整硬件事实（89 个已用 MCU 脚、8 个连接器逐脚线序、电源树、上电默认电平、固件硬约束）见 [`docs/00_主控板硬件详情.md`](docs/00_主控板硬件详情.md)，下表只是摘要。
+完整硬件事实（89 个已用 MCU 脚、8 个连接器逐脚线序、电源树、上电默认电平、固件硬约束）见 [`docs/①硬件/①主控板硬件详情.md`](docs/①硬件/①主控板硬件详情.md)，下表只是摘要。
 
 | 项 | 值 |
 |---|---|
-| MCU | CH32V407VET6，LQFP-100，青稞 RISC-V3V（构建口径 `rv32imac`，无 F 扩展，见 `docs/04` §1.2），最高 200MHz |
+| MCU | CH32V407VET6，LQFP-100，青稞 RISC-V3V（构建口径 `rv32imac`，无 F 扩展，见 `docs/③工程历史/①工程规范与构建.md（附录卷 II）` §1.2），最高 200MHz |
 | Flash | 992KB = 512KB 零等待 + 480KB 非零等待；扇区 4KB、页 256B |
 | SRAM | 200KB，零等待，无 CCM |
 | 主时钟 | X1 25MHz 无源晶振 → PLL → 200MHz；无 32.768kHz 晶振 |
 | 以太网 | 内置 MAC + 10M/100M PHY，MDI 走 U2.42–U2.45，无外部 PHY |
-| 调试 | 2 线 SWD（PA13/PA14）；P2 调试口无 NRST（SWD 软件复位可用，见 00 §6.1） |
+| 调试 | 2 线 SWD（PA13/PA14）；P2 调试口含 NRST（11-08 网表已重新接入，docs/①硬件/①主控板硬件详情.md §6.1） |
 | 启动 | BOOT0=PE12、BOOT1=PB2，板上 10k 下拉、无跳线 |
 
 ## 工具链
@@ -255,8 +257,8 @@ PHY；后续路径见 `docs/02` §6.4 末段。App RAM 69632→131488 B（34%→
 | 编译器真实位置 | `/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/Toolchain/RISC-V Embedded GCC12` |
 | 版本行 | `riscv-wch-elf-gcc (xPack GNU RISC-V Embedded GCC x86_64) 12.2.0` |
 | 备选编译器 | `.../Toolchain/RISC-V Embedded GCC15/bin/riscv32-wch-elf-gcc`，`15.2.0`（目录名同样含空格，需另建软链） |
-| 调试器 | `/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/openocd`，`0.11.0+dev-snapshot (2026-06-17-10:33)` |
-| 目标架构 | `-march=rv32imac -mabi=ilp32`（芯片无 F 扩展，禁用 `rv32imafc`/`ilp32f`，见 `docs/04` §1.2） |
+| 调试器 | `/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/openocd`，`0.11.0+dev-snapshot (2026-03-12-15:20)` |
+| 目标架构 | `-march=rv32imac -mabi=ilp32`（芯片无 F 扩展，禁用 `rv32imafc`/`ilp32f`，见 `docs/③工程历史/①工程规范与构建.md（附录卷 II）` §1.2） |
 
 **工具链目录名含空格，必须走无空格软链**：
 
@@ -264,7 +266,7 @@ PHY；后续路径见 `docs/02` §6.4 末段。App RAM 69632→131488 B（34%→
 sudo ln -sfn "/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/Toolchain/RISC-V Embedded GCC12" /opt/wch-gcc12
 ```
 
-EIDE 3.27.2 把 post-build / 输出任务的命令交给 `bash -c` 时会丢掉引号并把命令行按空白拆成多段，路径里只要有空格就报 `.../RISC-V: 没有那个文件或目录`（exit 127），`objcopy` 生成 hex/bin、`size` 等任务全部失败。实测证据与原理见 `docs/04` §1.7。系统自带 `/usr/local/bin/openocd` 0.12.0 无 `wlink` adapter，不用于本板烧录。
+EIDE 3.27.2 把 post-build / 输出任务的命令交给 `bash -c` 时会丢掉引号并把命令行按空白拆成多段，路径里只要有空格就报 `.../RISC-V: 没有那个文件或目录`（exit 127），`objcopy` 生成 hex/bin、`size` 等任务全部失败。实测证据与原理见 `docs/③工程历史/①工程规范与构建.md（附录卷 II）` §1.7。系统自带 `/usr/local/bin/openocd` 0.12.0 无 `wlink` adapter，不用于本板烧录。
 
 ## 烧录
 
@@ -272,23 +274,23 @@ EIDE 3.27.2 把 post-build / 输出任务的命令交给 `bash -c` 时会丢掉�
 
 | 固件 | 烧录文件 | 基址 |
 |---|---|---|
-| Bootloader | `build/boot/5230088_boot.elf`（或 `.hex`） | `0x00000000` |
-| Recovery | `build/recovery/5230088_recovery.elf` | `0x0000C000` |
-| App | `build/app/5230088_app.elf` | `0x00034000` |
+| Bootloader | `build/Bootloader/5230088_boot.elf`（或 `.hex`） | `0x00000000` |
+| Recovery | `build/Recovery/5230088_recovery.elf` | `0x0000C000` |
+| App | `build/App/5230088_app.elf` | `0x00034000` |
 
-在 EIDE 里对当前工程点 `烧录`（`eide.project.uploadToDevice`），走工程 `uploader = Custom` 里的 OpenOCD 命令行；OpenOCD 的路径与参数见 `docs/04` §6。
+在 EIDE 里对当前工程点 `烧录`（`eide.project.uploadToDevice`），走工程 `uploader = Custom` 里的 OpenOCD 命令行；OpenOCD 的路径与参数见 `docs/③工程历史/①工程规范与构建.md（附录卷 II）` §6。
 
 ## 开源许可
 
-本项目以 **GPL-3.0-or-later** 发布（见 [`LICENSE`](LICENSE)）。
+本项目以 **GPL-3.0-or-later** 发布（许可全文统一存于 [`LICENSES/`](LICENSES/) 目录，2026-12-05 收拢）。
 
 - 自研代码（三个子工程全部源码、docs/、tool/）：GPL-3.0-or-later。
-- 第三方组件保持各自许可证，全文见 [`THIRD_PARTY_LICENSES/`](THIRD_PARTY_LICENSES/)：
+- 第三方组件保持各自许可证，全文见 [`LICENSES/`](LICENSES/)：
   LwIP（BSD-3-Clause）、WCH CH32V407 外设头文件（沁恒官方声明，仅限沁恒微控制器使用）、
-  QP/C++ 8.1.6（GPL-3.0-or-later，与项目许可一致；AO 架构内核，见 docs/09）。
+  QP/C++ 8.1.6（GPL-3.0-or-later，与项目许可一致；AO 架构内核，见 docs/②架构契约/①架构与总规划.md §4.13（原 docs/09））。
   FreeRTOS/CMSIS-RTOS2 已于 2026-12-03 QK 内核迁移中从 main 移除（历史版本见
   `freeRTOS` 分支与其 MIT/Apache-2.0 许可文件）。
 - **不入库的本地存档**：WCH 完整 EVT 发布包与立创元件规格书 PDF 存放在本机
   `5230088-extras/`（与仓库同级的本地目录，不随仓库分发；EVT 可从沁恒官网
   https://www.wch.cn 下载，元件规格书可从立创商城下载）。选型、换型、建库仍以
-  本地存档原厂 PDF 为前提（docs/00 §13 规格书优先规则）。
+  本地存档原厂 PDF 为前提（docs/①硬件/①主控板硬件详情.md §13 规格书优先规则）。

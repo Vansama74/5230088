@@ -1,8 +1,8 @@
-# 05 Flash 分区与 Bootloader
+# 22 Flash 分区与 Bootloader
 
 > **路径约定（2026-10-23 三子工程拆分后）**：文中 `Config/`、`Platform/`、`Kernel/` 等路径均**相对于所在子工程根**。
-> `App/`、`Bootloader/`、`Recovery/` 三个工程各持一份完整的公共七层实体拷贝，不再有仓库级 `Common/` 目录；
-> 三份副本当前逐字节一致，此后各自独立演进（同步规则见 `docs/04` §5.6）。
+> 自研四层（Kernel/Platform/Device/Config）单一来源在仓库根 `Common/`，三工程经 `../Common` 引用（2026-12-04 P0 落地；此前三副本模型已退役）；
+> 三份副本当前逐字节一致，此后各自独立演进（同步规则见 `docs/③工程历史/①工程规范与构建.md（附录卷 II）` §5.6）。
 
 ## 1. 范围与依据
 
@@ -10,9 +10,9 @@
 
 | 依据 | 用途 |
 |---|---|
-| `docs/04_构建与环境.md` §1.5、§2 | 分区基址、尺寸、链接脚本生成方式 |
-| `docs/02_HAL_BSP接口设计.md` §1.1、§1.7、§2.1~§2.4、§10.2 | `pl_flash`、`pl_crc`、`pl_sys_jump`、`pl_rtc_bkp`、`dev_param`、`dev_bootmeta`、`crc32_words_be` 接口 |
-| `docs/06_远程升级协议.md` | 0E 协议帧、命令、错误码、镜像 CRC 口径 |
+| `docs/③工程历史/①工程规范与构建.md（附录卷 II）` §1.5、§2 | 分区基址、尺寸、链接脚本生成方式 |
+| `docs/②架构契约/②接口契约.md` §1.1、§1.7、§2.1~§2.4、§10.2 | `pl_flash`、`pl_crc`、`pl_sys_jump`、`pl_rtc_bkp`、`dev_param`、`dev_bootmeta`、`crc32_words_be` 接口 |
+| `docs/②架构契约/④远程升级协议.md` | 0E 协议帧、命令、错误码、镜像 CRC 口径 |
 | `/tmp/5230088/固件方案_2026-10-23.md` §4 | 前期方案基线 |
 | `/home/yystation/Program/3833024` | 参考项目的 Bootloader、Recovery、记录格式、跳转实现 |
 
@@ -120,7 +120,7 @@
 | `seq` 比较 | 按有符号差值 `(int32_t)(a - b) > 0`，处理 32 位回绕 |
 | 写入 | 擦除非活动副本所在扇区 → 写记录 → 回读并校验 CRC → 新副本生效 |
 | 禁止 | 擦除当前活动副本；在中断上下文写记录 |
-| CRC | CRC32-MPEG2，覆盖记录中 `crc32` 字段之前的全部字节，按 32 位 word 的 MSB-first 顺序喂数（`crc32_words_be()`，02 §10.2）；参数见 `docs/06_远程升级协议.md` §7 |
+| CRC | CRC32-MPEG2，覆盖记录中 `crc32` 字段之前的全部字节，按 32 位 word 的 MSB-first 顺序喂数（`crc32_words_be()`，docs/②架构契约/②接口契约.md §10.2）；参数见 `docs/②架构契约/④远程升级协议.md` §7 |
 
 单次记录写入耗时：扇区擦除典型 2ms / 最大 50ms，页编程典型 1ms / 最大 15ms；写入后回读校验。写入期间关全局中断，并喂 IWDG。
 
@@ -146,7 +146,7 @@
 | `0x6C` | 4 | `uint32_t` | `golden_crc32` | Golden 整片 CRC | CRC32-MPEG2，覆盖 `golden_size` 字节 |
 | `0x70` | 16 | `uint8_t[16]` | `serial` | 设备序列号 | ASCII，`NUL` 填充；全 `0x00`/`0xFF` = 未写 |
 | `0x80` | 2 | `uint16_t` | `layout_ver` | 分区表版本 | `1`（当前）；Bootloader 只接受其编译时支持的版本 |
-| `0x82` | 2 | `uint16_t` | `last_error` | 最近一次内部错误码 | 见 `docs/06_远程升级协议.md` §9 |
+| `0x82` | 2 | `uint16_t` | `last_error` | 最近一次内部错误码 | 见 `docs/②架构契约/④远程升级协议.md` §9 |
 | `0x84` | 24 | `uint8_t[24]` | `reserved` | 保留 | 当前全 `0x00`；写入时保持原值，供扩展 |
 | `0x9C` | 4 | `uint32_t` | `crc32` | 记录 CRC | 覆盖 `0x00`~`0x9B`（156B） |
 
@@ -222,18 +222,18 @@ typedef struct __attribute__((packed)) {
 
 ### 5.3 PARAM 记录（`dev_param_t`，68B）
 
-字段顺序与 `docs/02_HAL_BSP接口设计.md` §2.3 一致；`pad[2]` 是编译器自然对齐产生的填充，显式命名以便纳入 CRC 覆盖。
+字段顺序与 `docs/②架构契约/②接口契约.md` §2.3 一致；`pad[2]` 是编译器自然对齐产生的填充，显式命名以便纳入 CRC 覆盖。
 
 | 偏移 | 长度 | 类型 | 字段 | 含义 | 取值 |
 |---|---|---|---|---|---|
 | `0x00` | 4 | `uint32_t` | `magic` | 记录标识 | `0x41524150`（LE 字节 `50 41 52 41`，ASCII "PARA"） |
 | `0x04` | 4 | `uint32_t` | `seq` | 单调递增序号 | 同 BOOTMETA |
-| `0x08` | 4 | `uint8_t[4]` | `ip` | 本机 IPv4 | 出厂默认 `192.168.114.100`（06 §11） |
+| `0x08` | 4 | `uint8_t[4]` | `ip` | 本机 IPv4 | 出厂默认 `192.168.114.100`（docs/②架构契约/④远程升级协议.md §11） |
 | `0x0C` | 4 | `uint8_t[4]` | `mask` | 子网掩码 | 出厂默认 `255.255.255.0` |
 | `0x10` | 4 | `uint8_t[4]` | `gw` | 网关 | 出厂默认 `192.168.114.1` |
 | `0x14` | 2 | `uint16_t` | `tcp_port` | main app 业务端口（0E 0x01/0x02 的第 4 个 word） | 出厂默认 `9528`；高 16 位必须为 0 |
 | `0x16` | 2 | `uint16_t` | `udp_port` | IAP UDP 端口 | 出厂默认 `10011`；0x02 不修改此字段 |
-| `0x18` | 12 | `uint32_t[3]` | `baud` | USART3/7/8 波特率 | 出厂默认 `9600 8N1`（06 §11）；USART1 固定 `115200 8N1`，不在此结构 |
+| `0x18` | 12 | `uint32_t[3]` | `baud` | USART3/7/8 波特率 | 出厂默认 `9600 8N1`（docs/②架构契约/④远程升级协议.md §11）；USART1 固定 `115200 8N1`，不在此结构 |
 | `0x24` | 2 | `uint16_t` | `do_safe_mask` | 上电/故障安全态 DO 位图 | 默认 `0`（全断） |
 | `0x26` | 2 | `uint16_t` | `di_debounce_ms` | DI/拨码/按键去抖窗口 | `10`~`20`，默认 `10` |
 | `0x28` | 8 | `uint16_t[4]` | `adc_zero` | 4 通道 ADC 零点 | 默认 `0` |
@@ -285,14 +285,14 @@ typedef struct __attribute__((packed)) {
 boot_main()
   → pl_sys_init()                  // 时钟、Flash 等待
   → pl_sys_reset_cause()           // 必须在清复位标志之前
-  → pl_gpio_init()                 // 全部引脚复位默认；STAT 灯可闪（500ms 周期，docs/02 §3.2）
+  → pl_gpio_init()                 // 全部引脚复位默认；STAT 灯可闪（500ms 周期，docs/②架构契约/②接口契约.md §3.2）
   → initcall_run(.hw_initcall)     // pl_flash/pl_crc/pl_rtc_bkp/pl_iwdg_init/dev_bootmeta_init/dev_param_init
   → pl_iwdg_start()                // boot 无网口、无长阻塞，initcall 后立即启动（已落地）
   → boot_decide()
   → 安装 / 回滚 / 跳转
 ```
 
-顺序与 `docs/02_HAL_BSP接口设计.md` §1.0 的 boot 列一致：`pl_sys_init` → `pl_gpio_init` → `initcall_run(.hw_initcall)` → `pl_iwdg_start` → `boot_decide`。Bootloader 不启动 RTOS、不初始化 ETH/LwIP、不写日志到网络；日志只走 USART1。`pl_iwdg` 模块已落地（App 已接入并上板验证）；boot/recovery 接入为待实施项。
+顺序与 `docs/②架构契约/②接口契约.md` §1.0 的 boot 列一致：`pl_sys_init` → `pl_gpio_init` → `initcall_run(.hw_initcall)` → `pl_iwdg_start` → `boot_decide`。Bootloader 不启动 RTOS、不初始化 ETH/LwIP、不写日志到网络；日志只走 USART1。`pl_iwdg` 模块已落地（App 已接入并上板验证）；boot/recovery 接入为待实施项。
 
 ### 6.2 启动判定树
 
@@ -338,7 +338,7 @@ boot_main()
 | 项 | 规则 |
 |---|---|
 | 未确认判定 | 跳转 App 前 Bootloader 置 `flags.APP_UNCONFIRMED=1`；App 在 3s + 自检通过后调用 `app_ota_confirm()` 清 `0`。启动时读到 `1` 即「上次启动未确认」 |
-| 判定依据 | `BOOTMETA.flags.APP_UNCONFIRMED`（bit4，掉电保持），**不是** RTC BKP DR1；本板 VBAT 接 VCC，BKP 掉电即丢失（02 §1.7） |
+| 判定依据 | `BOOTMETA.flags.APP_UNCONFIRMED`（bit4，掉电保持），**不是** RTC BKP DR1；本板 VBAT 接 VCC，BKP 掉电即丢失（docs/②架构契约/②接口契约.md §1.7） |
 | 计数存储 | `BOOTMETA.fail_count`（偏移 `0x64`，双份记录 + CRC；掉电保持） |
 | 递增时刻 | Bootloader 在 `boot_decide()` 分支 B 中 +1，且同一次记录写入完成后再决定回滚/跳转 |
 | 清零条件 | ① `app_ota_confirm()` 成功；② 安装提交（§6.3 步 5）；③ 回滚完成（§8 步 5）；④ 出厂默认记录 |
@@ -429,7 +429,7 @@ static inline void boot_jump_asm(uint32_t entry)
 }
 ```
 
-`boot_jump_to_app()` 完成前置检查后调用 `pl_sys_jump(APP_BASE)`（02 §1.1）；`pl_sys_jump()` 内部执行上述第 1~9 步，末端等价于 `boot_jump_asm()`。若 EVT 启动文件已设置 `sp`，第 7 步可省略。
+`boot_jump_to_app()` 完成前置检查后调用 `pl_sys_jump(APP_BASE)`（docs/②架构契约/②接口契约.md §1.1）；`pl_sys_jump()` 内部执行上述第 1~9 步，末端等价于 `boot_jump_asm()`。若 EVT 启动文件已设置 `sp`，第 7 步可省略。
 
 **RISC-V 与 Cortex-M 的差异（不可照搬）**
 
@@ -480,9 +480,9 @@ Bootloader 在跳转前把 `flags.APP_UNCONFIRMED` 写 `1`（已为 `1` 则不�
 **实现状态（2026-11-09 更新）**：网口板级（`pl_eth`/`pl_net`/`dev_eth`/`ThirdParty/LwIP`）
 已与 app 同步并上板验证（ping 56/32/1472B 与加压 0% 丢包）；本工程编入的 LwIP 协议集为
 IPv4 + ARP + ICMP（TCP/UDP 关闭；App 于 2026-11-09 为测试模块扩为 TCP/UDP，与本工程的
-LwIP 目录差异属有意，见 `docs/02` §6 开篇），**UDP 10011 的传输层与 `rec_iap_poll()` 帧协议尚未实现**
+LwIP 目录差异属有意，见 `docs/②架构契约/②接口契约.md` §6 开篇），**UDP 10011 的传输层与 `rec_iap_poll()` 帧协议尚未实现**
 。**2026-12-04 更新**：0E 收包与 Staging 写入已实现并板上验收（
-`Common/Device/Common/Iap` + `svc::Net`，见 docs/06 §2.1 实现状态）。
+`Common/Device/Common/Iap` + `svc::Net`，见 docs/②架构契约/④远程升级协议.md §2.1 实现状态）。
 
 ### 7.2 启动与超时
 
@@ -619,7 +619,7 @@ App:       3s + 自检 → app_ota_confirm() → fail_count=0、APP_UNCONFIRMED=
 |---|---|
 | 实例 | 片内独立看门狗（无外部看门狗芯片） |
 | 时钟源 | LSI ≈ 40kHz（无 32.768kHz 晶振） |
-| 超时 | 默认 5000ms（`BOARD_IWDG_TIMEOUT_MS`，2026-11-04 落地：主循环单次迭代最坏阻塞 ≈2.2s，5s 留 ≈2.3 倍余量；推导见 `Config/board_config.h` 注释与 docs/02 §1.4） |
+| 超时 | 默认 5000ms（`BOARD_IWDG_TIMEOUT_MS`，2026-11-04 落地：主循环单次迭代最坏阻塞 ≈2.2s，5s 留 ≈2.3 倍余量；推导见 `Config/board_config.h` 注释与 docs/②架构契约/②接口契约.md §1.4） |
 | 启动 | app：网口 bring-up（`dev_eth_start()` + 失败自愈重建）之后启动——裸机阶段在主循环前（已落地）；RTOS 骨架阶段在 `compat_task` 首轮（该任务创建于 bring-up 之后，窗口语义等价，2026-11-04 上板验证）；Bootloader 初始化后立即启动（无网口、无长阻塞，2026-12-04 落地）；启动后不可关闭，只能复位 |
 | 运行中改超时 | 不允许：启动后预分频/重载锁定（`pl_iwdg_config()` 返回 `ERR_STATE`，与数据手册一致） |
 
@@ -647,7 +647,7 @@ App:       3s + 自检 → app_ota_confirm() → fail_count=0、APP_UNCONFIRMED=
 | 寿命 | 每次写擦 1 个扇区；2 扇区轮换；50K 次擦写（表 3-18 器件级 NEND，TA=25℃）⇒ ≥50K 次启动（10 次/天约 13 年；高温下按手册降额，寿命口径保守取 50K） |
 | 不清零 | `APP_UNCONFIRMED=0` 时的 IWDG 复位不计入、不写 Flash |
 
-**为什么计数不能只靠 BKP**：本板 VBAT 直接接 VCC，整机掉电后 DR1/DR2 归零（02 §1.7 约束 2）。若以 DR1 为权威，用户连续三次「上电→启动失败→拔电」不会触发回滚，设备永远停在坏镜像；把未确认标志放进 BOOTMETA 后，掉电与复位走同一条计数路径。
+**为什么计数不能只靠 BKP**：本板 VBAT 直接接 VCC，整机掉电后 DR1/DR2 归零（docs/②架构契约/②接口契约.md §1.7 约束 2）。若以 DR1 为权威，用户连续三次「上电→启动失败→拔电」不会触发回滚，设备永远停在坏镜像；把未确认标志放进 BOOTMETA 后，掉电与复位走同一条计数路径。
 
 ## 10. 版本与兼容
 
@@ -750,7 +750,7 @@ Golden 版本不单独存储；降级比较只针对当前 App 的 `app_version`
 
 ### 12.1 分区常量核对
 
-| 常量 | 05 §3 分区表 | 05 正文 | 04 §1.5/§2、02 §2.1 | 06 引用处 | 一致 |
+| 常量 | docs/②架构契约/③Flash分区与Bootloader.md §3 分区表 | 05 正文 | docs/③工程历史/①工程规范与构建.md（附录卷 II）§1.5/§2、docs/②架构契约/②接口契约.md §2.1 | 06 引用处 | 一致 |
 |---|---|---|---|---|---|
 | `FLASH_BASE` | `0x0000_0000` | §2 | `0x00000000U` | §1.1 | 是 |
 | `FLASH_END`（末址/不含） | `0x000F_7FFF` / `0x000F_8000` | §2 | `0x000F8000U`（`PL_FLASH_END`，不含） | — | 是 |
@@ -789,12 +789,12 @@ Golden 版本不单独存储；降级比较只针对当前 App 的 `app_version`
 
 ## 13. 待实测项
 
-> 与 D1~D6 决议相关的条目已全部关闭：0x02 应答长度、0x03 单位、0x05 序号、出厂默认参数、降级判定点、3 次回滚均已定稿，见 06 §1.2、§14。
+> 与 D1~D6 决议相关的条目已全部关闭：0x02 应答长度、0x03 单位、0x05 序号、出厂默认参数、降级判定点、3 次回滚均已定稿，见 docs/②架构契约/④远程升级协议.md §1.2、§14。
 
 | # | 项 | 影响 | 验证方法 |
 |---|---|---|---|
 | 1 | 零等待区实际起始地址 | App 上限、Staging 边界 | 同代码双地址 `mcycle` 基准 |
-| 2 | WCH CRC 单元是否与 0E 示例一致 | 帧/镜像 CRC 兼容 | 用 06 §7 测试向量比对；不一致改用软件 |
+| 2 | WCH CRC 单元是否与 0E 示例一致 | 帧/镜像 CRC 兼容 | 用 docs/②架构契约/④远程升级协议.md §7 测试向量比对；不一致改用软件 |
 | 3 | IWDG 运行中能否改超时 | Bootloader 跳转窗口 | 启动后改 `RLR` 实测 |
 | 4 | LSI 实际频率与温漂 | IWDG 实际超时 | 示波器测复位周期 |
 | 5 | ~~启动文件是否设置 `sp`/`gp`/`mtvec`~~ **已关闭** | 跳转实现 | `Compiler/startup_ch32v407.c` 的 `reset_entry` 已设置三者；上板后由调试器读寄存器复核 |
@@ -803,4 +803,4 @@ Golden 版本不单独存储；降级比较只针对当前 App 的 `app_version`
 | 8 | 扇区擦除/页编程最大时间 | IWDG 余量 | 全片擦写计时 |
 | 9 | 非零等待区 DMA 限制 | Staging 拷贝方式 | DMA 读 Staging 对比 CPU 拷贝 |
 
-原第 10 项「`pl_rtc` 模块缺口」已关闭：`pl_rtc_bkp_read()` / `pl_rtc_bkp_write()` 已定义于 02 §1.7，含寄存器范围、掉电不保持与 BOOTMETA 配合说明。
+原第 10 项「`pl_rtc` 模块缺口」已关闭：`pl_rtc_bkp_read()` / `pl_rtc_bkp_write()` 已定义于 docs/②架构契约/②接口契约.md §1.7，含寄存器范围、掉电不保持与 BOOTMETA 配合说明。

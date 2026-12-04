@@ -1,20 +1,20 @@
-# 12 Agent 交接说明（2026-12-04 晚，会话交接）
+# 32 Agent 交接说明（2026-12-04 晚，会话交接）
 
-> **定位**：给下一个接盘 agent 的完整上下文。阅读顺序：本文件 → docs/00 附录 A（规则与进度）→ docs/11（OOP 路线，已收口）→ docs/02（HAL 契约，M6 已类化）→ docs/04（构建/烧录纪律）。
-> **交接时状态**：M0~M7 全部完成（静态验证全绿）；板子做零干扰 LED 复测中（见 §5），用户观察 10 分钟，结果待记录。
+> **定位**：给下一个接盘 agent 的完整上下文。阅读顺序：本文件 → docs/①硬件/①主控板硬件详情.md 附录 A（规则与进度）→ docs/③工程历史/②OOP路线史.md（OOP 路线，已收口）→ docs/②架构契约/②接口契约.md（HAL 契约，M6 已类化）→ docs/③工程历史/①工程规范与构建.md（附录卷 II）（构建/烧录纪律）。
+> **交接时状态**：M0~M7 全部完成（静态验证全绿）；**M8（启动编排与角色层类化，docs/②架构契约/①架构与总规划.md）已于当晚实施完成（静态全绿，M8-d 后置）**；板子做零干扰 LED 复测中（见 §5），用户观察 10 分钟，结果待记录。
 
 ---
 
 ## 1. 项目定位与当前阶段
 
 - **仓库**：Vansama74/5230088（GPL-3.0），CH32V407VET6 主控卡固件，EIDE 三工程（App/Bootloader/Recovery）+ 根 Common/ 公共库。
-- **架构**：App = QP/C++ 8.1.6 + QK 单栈（五 AO：Led/Supervisor/Net/Test/Diag）；Boot/Recovery = 裸机主循环 + C++ 类（不引入 QP，docs/09 §170 决策）。
-- **路线图**：docs/11 v4 的 P0 → M4' → M5' → M6 → M7 **静态部分全部完成**（最后一次提交 `9d13138` 之后的文档提交见 git log）。
+- **架构**：App = QP/C++ 8.1.6 + QK 单栈（五 AO：Led/Supervisor/Net/Test/Diag）；Boot/Recovery = 裸机主循环 + C++ 类（不引入 QP，docs/②架构契约/①架构与总规划.md §4.13（原 docs/09 §170 决策）。
+- **路线图**：docs/③工程历史/②OOP路线史.md v4 的 P0 → M4' → M5' → M6 → M7 **静态部分全部完成**（最后一次提交 `9d13138` 之后的文档提交见 git log）。
   - M4'：0E 远程升级全链路（UDP 10011，两轮板上验收）。
   - M5'：Boot 决策/安装/回滚/跳转。
   - M6：App 六模块类化（Crc/Iwdg/Log/Flash/Assert/Rtt → `hal::` 类），附录 C C1~C10 全部处置（C2/C7 评审保留）。
   - M7：Boot 自研 pl_* 副本删除（仅 `pl_sys.cpp` HSI-only 特化保留），check_sync 三工程全绿。
-- **体积**：Boot 18,164 B（55.4%）/ App 145,324 B（55.4%）/ Recovery 44,804 B（27.4%）。
+- **体积**：Boot 18,580 B（56.7%）/ App 145,896 B（55.7%）/ Recovery 45,220 B（27.6%）。
 
 ## 2. 板上当前硬件状态（关键！）
 
@@ -31,7 +31,7 @@
 4. **烧录**：只烧组合镜像，只生成到 App 末尾（358KB），不要填充全片 1MB。烧录耗时约 20 分钟 @1000kHz，前台等或者后台 + 定期查（先例：`run_in_background` + `until ! tasklist ...`）。
 5. **烧录后核可能 halt**：必须 `wlink_reset_resume` 释放。
 6. **组合镜像会清 BOOTMETA**（0x8000-0x9FFF 为 0xFF）→ Boot 走"无记录→默认→Recovery"，预期行为；需要直接进 App 时用 `tool/` 思路注入合法 meta（见 §4 的 combined_flash_meta.bin 生成法）。
-7. **不要用调试器直写 flash**（docs/04 纪律）；调试器直写会破坏 FPEC/调试器握手状态。
+7. **不要用调试器直写 flash**（docs/③工程历史/①工程规范与构建.md（附录卷 II） 纪律）；调试器直写会破坏 FPEC/调试器握手状态。
 8. **fail_count 恢复**：一旦 ≥3 且板子在 Recovery 循环，**只能重烧干净镜像**（含 meta 注入）恢复；调试器不能修改 flash。
 
 ## 4. 常用命令速查
@@ -67,12 +67,12 @@ powershell -ExecutionPolicy Bypass -File tool\wch_link_power.ps1 -State Off
 **关键 RAM 地址（随构建变化，读前先 `nm` 确认）**：
 - `hal::Tick::s_ms`（App tick）：nm 查 `_ZN3hal4Tick4s_msE`（本会话最后为 0x20000EC0）
 - pl_sys 状态：s_state/s_hse_lost/s_service_req/s_sig0/s_monitor_ticks（nm 查 `_ZL7s_state` 等）
-- App HardFault 记录：`g_fault_rec`（nm 查 `_ZL11g_fault_rec`，格式 DEADF00D+mepc+mcause+mtval+次数）
-- BootMeta：slot A=0x08008000、slot B=0x08009000（0x08=seq、0x0C=update_sta、0x10=flags、0x64=fail_count）
+- App 故障记录（M8-b 起为 `hal::Fault` 的 `.noinit` 静态，nm 查 `s_fault`，本会话 0x200218F8；格式 magic+kind+mepc+mcause+mtval+count+mod+id，32 字节）；Boot 侧为固定地址 0x20022000（docs/②架构契约/①架构与总规划.md §3.2）
+- BootMeta：slot A=0x00008000、slot B=0x00009000（主映射；0x0800 系为 alias 区，禁止使用）（0x08=seq、0x0C=update_sta、0x10=flags、0x64=fail_count）
 - RCC：CTLR=0x40021000（bit16 HSEON/bit17 HSERDY）、CFGR0=0x40021004（SWS bits[3:2]）、CFGR2=0x4002102C、RSTSCKR=0x40021024
 
 **状态判据**：
-- App 在跑：`reg mtvec`=0x34003 且 tick 递增
+- App 在跑：`reg mtvec`=0x00034003 且 tick 递增
 - App 确认成功：BootMeta 最新槽 flags=0、fail_count=0
 - HSE 状态：CTLR bit16/17（HSEON/HSERDY）、CFGR0 SWS==8(PLL)+PLLSRC(HSE)
 - 板子目标：Boot STAT 2s 闪、Recovery STAT 1s 两闪、App STAT 常亮+RUN 3s 呼吸
@@ -91,11 +91,11 @@ powershell -ExecutionPolicy Bypass -File tool\wch_link_power.ps1 -State Off
 
 ## 6. 待办（按优先级）
 
-1. **（阻塞中）零干扰复测结果**：若 App 稳定 → 供电为根因，继续验证 HSE；若仍进 Recovery → 深挖 App 在 HSE 恢复循环中的崩溃点（g_fault_rec/栈）。
+1. **（阻塞中）零干扰复测结果**：若 App 稳定 → 供电为根因，继续验证 HSE；若仍进 Recovery → 深挖 App 在 HSE 恢复循环中的崩溃点（hal::Fault 记录/栈）。
 2. **HSE 硬件排查**：单独给板子供电（断开可调电源上的其他 5V 设备）再测；示波器看 X1 波形与 VCC 纹波；补焊 X1/C13/C8。
 3. **网络功能恢复后**：0E 升级全链路板上回归（M6/M7 重构后的完整验收）；串口 115200 日志。
 4. **业务功能（最大缺口）**：主控卡业务层未开发——DI（CN1）/DO（CN3，含 do_safe_mask）/ADC（CN5，adc_zero/gain）/串口业务通道（USART3/7/8，PARAM baud[3]）/SPI（CN2）。**需要用户提供业务协议**（主控卡与扩展卡/上位机交互定义，docs 中尚无）。
-5. 小项：Recovery USART1 救援通道（docs/06 提及推迟）；docs/02 剩余的 38 处旧函数名引用收尾。
+5. 小项：Recovery USART1 救援通道（docs/②架构契约/④远程升级协议.md 提及推迟）；docs/②架构契约/②接口契约.md 剩余的 38 处旧函数名引用收尾。
 
 ## 7. 仓库与提交纪律
 
