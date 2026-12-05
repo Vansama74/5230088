@@ -16,10 +16,9 @@
 namespace app {
 
 /** @brief Supervisor 单例。 */
-class Supervisor final : public AoBase {
+class Supervisor final : public AoBase<Supervisor, 16U> {
 public:
     static Supervisor &instance();
-    static void start_ao();
 
 private:
     Supervisor();

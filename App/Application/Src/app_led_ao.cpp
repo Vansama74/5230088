@@ -18,11 +18,10 @@ namespace {
 constexpr std::uint32_t k_tick_ms = 100U;
 constexpr std::uint32_t k_hb_ticks = 10U;  /* 10 × 100ms = 1s */
 
-QP::QEvtPtr l_queue[16U];
 } // namespace
 
 LedAO::LedAO()
-    : AoBase(Q_STATE_CAST(&LedAO::initial), ao_evt::AoId::Led), tick_(this, ao_evt::SIG_TIMEOUT, 0U)
+    : AoBase<LedAO, 16U>(Q_STATE_CAST(&LedAO::initial), ao_evt::AoId::Led), tick_(this, ao_evt::SIG_TIMEOUT, 0U)
 {
 }
 
@@ -34,12 +33,6 @@ LedAO &LedAO::instance()
     return s_instance;
 }
 
-void LedAO::start_ao()
-{
-    /* QK：单栈内核，栈参数必须为空（QK 在 start 内断言 stkSto==nullptr） */
-    instance().start(static_cast<QP::QPrioSpec>(4U), l_queue, 16U, nullptr, 0U);
-    ao::Stats::instance().set_queue_len(ao_evt::AoId::Led, 16U);
-}
 
 Q_STATE_DEF(LedAO, initial)
 {

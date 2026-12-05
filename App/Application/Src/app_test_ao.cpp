@@ -18,8 +18,6 @@
 namespace app {
 
 namespace {
-QP::QEvtPtr l_queue[16U];
-
 void post_net_command(QP::QSignal sig)
 {
     auto *ev = ao::new_evt<QP::QEvt>(sig);
@@ -44,7 +42,7 @@ void publish_heartbeat()
 } // namespace
 
 TestAO::TestAO()
-    : AoBase(Q_STATE_CAST(&TestAO::initial), ao_evt::AoId::Test),
+    : AoBase<TestAO, 16U>(Q_STATE_CAST(&TestAO::initial), ao_evt::AoId::Test),
       tick_(this, ao_evt::SIG_TIMEOUT, 0U)
 {
 }
@@ -56,12 +54,6 @@ TestAO &TestAO::instance()
     return s_instance;
 }
 
-void TestAO::start_ao()
-{
-    /* QK：单栈内核，栈参数必须为空 */
-    instance().start(static_cast<QP::QPrioSpec>(6U), l_queue, 16U, nullptr, 0U);
-    ao::Stats::instance().set_queue_len(ao_evt::AoId::Test, 16U);
-}
 
 Q_STATE_DEF(TestAO, initial)
 {

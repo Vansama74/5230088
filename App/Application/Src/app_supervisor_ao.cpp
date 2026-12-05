@@ -41,8 +41,6 @@ constexpr std::uint32_t k_dip_ticks = 10U;  /* 10 × 10ms = 100ms */
 constexpr std::uint32_t k_hb_ticks = 100U;  /* 1s */
 constexpr std::uint32_t k_uart_resync_wait_ms = 20U;
 
-QP::QEvtPtr l_queue[16U];
-
 #if (APP_SUP_CLK_TEST != 0U)
 std::uint32_t s_clk_test_start_ms = 0U;
 bool s_clk_test_done = false;
@@ -118,7 +116,7 @@ void Supervisor::route_mode(std::uint8_t mode)
 }
 
 Supervisor::Supervisor()
-    : AoBase(Q_STATE_CAST(&Supervisor::initial), ao_evt::AoId::Supervisor),
+    : AoBase<Supervisor, 16U>(Q_STATE_CAST(&Supervisor::initial), ao_evt::AoId::Supervisor),
       tick_(this, ao_evt::SIG_TIMEOUT, 0U)
 {
 }
@@ -130,12 +128,6 @@ Supervisor &Supervisor::instance()
     return s_instance;
 }
 
-void Supervisor::start_ao()
-{
-    /* QK：单栈内核，栈参数必须为空 */
-    instance().start(static_cast<QP::QPrioSpec>(3U), l_queue, 16U, nullptr, 0U);
-    ao::Stats::instance().set_queue_len(ao_evt::AoId::Supervisor, 16U);
-}
 
 void Supervisor::uart_resync_step()
 {

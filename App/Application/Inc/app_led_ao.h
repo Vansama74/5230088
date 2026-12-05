@@ -16,12 +16,11 @@
 namespace app {
 
 /** @brief LedAO 单例（静态存储；首次调用必须在 QF::init 之后）。 */
-class LedAO final : public AoBase {
+class LedAO final : public AoBase<LedAO, 16U> {
 public:
     static LedAO &instance();
 
     /** @brief 创建静态任务/队列并启动（由 ao_boot 按序调用）。 */
-    static void start_ao();
 
 private:
     LedAO();

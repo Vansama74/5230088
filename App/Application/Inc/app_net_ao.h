@@ -17,12 +17,11 @@
 namespace app {
 
 /** @brief NetAO 单例。 */
-class NetAO final : public AoBase {
+class NetAO final : public AoBase<NetAO, 32U> {
 public:
     static NetAO &instance();
 
     /** @brief 激活 AO（QK 单栈：队列 + 初始伪事件）、注册 ETH RX 桥（由 ao_boot 调用）。 */
-    static void start_ao();
 
 private:
     NetAO();

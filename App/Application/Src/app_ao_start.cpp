@@ -23,11 +23,11 @@ namespace {
 void ao_boot()
 {
     ao::Stats::instance().init();
-    app::LedAO::start_ao();
-    app::Supervisor::start_ao();
-    app::NetAO::start_ao();
-    app::TestAO::start_ao();
-    app::DiagAO::start_ao();
+    app::AoBase<app::LedAO, 16U>::start_ao(4U);
+    app::AoBase<app::Supervisor, 16U>::start_ao(3U);
+    app::AoBase<app::NetAO, 32U>::start_ao(5U);
+    app::AoBase<app::TestAO, 16U>::start_ao(6U);
+    app::AoBase<app::DiagAO, 16U>::start_ao(2U);
     app::Startup::mark_ao_ready(); /* Q_onError 门控：此后才向 DiagAO 投递断言事件 */
 }
 

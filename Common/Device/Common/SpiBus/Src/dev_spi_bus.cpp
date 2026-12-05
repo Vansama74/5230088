@@ -11,6 +11,7 @@
 #include "board_pins.h"
 #include "ch32v4x7.h"
 #include "ch32v4x7_rcc.h"
+#include "hal_dma.hpp"
 #include "hal_gpio.hpp"
 #include "initcall.h"
 
@@ -70,6 +71,48 @@ err_t SpiBus::xfer(std::uint8_t bus, const void *tx, void *rx, std::uint16_t len
     }
 
     return ERR_OK;
+}
+
+err_t SpiBus::xfer_dma_async(std::uint8_t bus, const void *tx, void *rx, std::uint16_t len)
+{
+    if (!bus_ok(bus) || ((tx == nullptr) && (rx == nullptr))) {
+        return ERR_PARAM;
+    }
+
+    SPI_TypeDef *spi = spi_of(bus);
+    const bool is_spi2 = (bus == 2U);
+
+    if (rx != nullptr) {
+        const hal::Dma::Req req = is_spi2 ? hal::Dma::Req::Spi2Rx : hal::Dma::Req::Spi3Rx;
+
+        if (hal::Dma::instance().bind(req, rx, len, hal::Dma::Dir::P2M) != ERR_OK) {
+            return ERR_STATE;
+        }
+        (void)hal::Dma::instance().start(req);
+        spi->CTLR2 |= SPI_CTLR2_RXDMAEN;
+    }
+    if (tx != nullptr) {
+        const hal::Dma::Req req = is_spi2 ? hal::Dma::Req::Spi2Tx : hal::Dma::Req::Spi3Tx;
+
+        if (hal::Dma::instance().bind(req, const_cast<void *>(tx), len, hal::Dma::Dir::M2P) != ERR_OK) {
+            return ERR_STATE;
+        }
+        (void)hal::Dma::instance().start(req);
+        spi->CTLR2 |= SPI_CTLR2_TXDMAEN;
+    }
+
+    return ERR_OK;
+}
+
+err_t SpiBus::set_done_cb(std::uint8_t bus, void (*cb)(void *ctx), void *ctx)
+{
+    if (!bus_ok(bus)) {
+        return ERR_PARAM;
+    }
+
+    const hal::Dma::Req req = (bus == 2U) ? hal::Dma::Req::Spi2Rx : hal::Dma::Req::Spi3Rx;
+
+    return hal::Dma::instance().set_irq(req, cb, ctx);
 }
 
 void SpiBus::cs_select(std::uint8_t bus, std::uint8_t cs, bool assert)

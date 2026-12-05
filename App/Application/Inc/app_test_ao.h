@@ -16,10 +16,9 @@
 namespace app {
 
 /** @brief TestAO 单例。 */
-class TestAO final : public AoBase {
+class TestAO final : public AoBase<TestAO, 16U> {
 public:
     static TestAO &instance();
-    static void start_ao();
 
 private:
     TestAO();

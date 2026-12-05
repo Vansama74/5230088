@@ -38,8 +38,6 @@ constexpr std::uint32_t k_grace_ms = 3000U;
 constexpr std::uint32_t k_fresh_ms = 3000U;
 constexpr std::uint32_t k_log_ticks = 100U; /* 10s */
 
-QP::QEvtPtr l_queue[16U];
-
 /* QK 单栈水位：idle 时 SP 采样值（app_qp.cpp QK::onIdle 维护）与主栈顶 */
 extern "C" volatile std::uint32_t g_qk_idle_sp;
 extern "C" char _eusrstack[];
@@ -130,7 +128,7 @@ void run_stress(DiagAO &me)
 } // namespace
 
 DiagAO::DiagAO()
-    : AoBase(Q_STATE_CAST(&DiagAO::initial), ao_evt::AoId::Diag),
+    : AoBase<DiagAO, 16U>(Q_STATE_CAST(&DiagAO::initial), ao_evt::AoId::Diag),
       tick_(this, ao_evt::SIG_TIMEOUT, 0U)
 {
 }
@@ -142,13 +140,6 @@ DiagAO &DiagAO::instance()
     return s_instance;
 }
 
-void DiagAO::start_ao()
-{
-    /* QK：单栈内核，栈参数必须为空 */
-    instance().start(static_cast<QP::QPrioSpec>(2U), l_queue, 16U, nullptr, 0U);
-    ao::Stats::instance().set_queue_len(ao_evt::AoId::Diag, 16U);
-    (void)hal::Iwdg::start();
-}
 
 Q_STATE_DEF(DiagAO, initial)
 {

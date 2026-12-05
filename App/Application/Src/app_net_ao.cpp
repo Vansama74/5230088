@@ -35,7 +35,6 @@ constexpr std::uint32_t k_hb_ticks = 100U;      /* 100 × 10ms = 1s */
 constexpr std::uint32_t k_backoff_min_ms = 5000U;
 constexpr std::uint32_t k_backoff_max_ms = 60000U;
 
-QP::QEvtPtr l_queue[32U];
 QP::QEvtPtr l_defer_buf[8U];
 
 /* 静态不变量事件：ISR 投递，不含载荷，不占池 */
@@ -71,7 +70,7 @@ const char *health_name(std::uint8_t fault)
 } // namespace
 
 NetAO::NetAO()
-    : AoBase(Q_STATE_CAST(&NetAO::initial), ao_evt::AoId::Net),
+    : AoBase<NetAO, 32U>(Q_STATE_CAST(&NetAO::initial), ao_evt::AoId::Net),
       tick_(this, ao_evt::SIG_NET_TICK, 0U), link_(this, ao_evt::SIG_NET_LINK_POLL, 0U)
 {
     defer_q_.init(l_defer_buf, 8U);
@@ -84,12 +83,6 @@ NetAO &NetAO::instance()
     return s_instance;
 }
 
-void NetAO::start_ao()
-{
-    /* QK：单栈内核，栈参数必须为空 */
-    instance().start(static_cast<QP::QPrioSpec>(5U), l_queue, 32U, nullptr, 0U);
-    ao::Stats::instance().set_queue_len(ao_evt::AoId::Net, 32U);
-}
 
 void NetAO::eth_rx_isr(void *ctx)
 {

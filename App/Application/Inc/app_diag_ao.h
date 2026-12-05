@@ -17,12 +17,11 @@
 namespace app {
 
 /** @brief DiagAO 单例。 */
-class DiagAO final : public AoBase {
+class DiagAO final : public AoBase<DiagAO, 16U> {
 public:
     static DiagAO &instance();
 
     /** @brief 激活 AO（QK 单栈）并启动 IWDG（由 ao_boot 最后调用）。 */
-    static void start_ao();
 
 private:
     DiagAO();
