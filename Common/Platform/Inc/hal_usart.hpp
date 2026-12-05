@@ -16,8 +16,9 @@
 
 #include "board_config.h"
 #include "board_pins.h"
-#include "ch32v4x7.h"
 #include "err_code.h"
+
+/* 芯片寄存器类型不进公开头（M9-c 去芯片化）：reg 以不透明指针持有 */
 
 namespace hal {
 
@@ -40,7 +41,7 @@ using RxNotify = void (*)(void *ctx);   /**< ISR 上下文，只投事件 */
 /** @brief 串口基类：四路实例共用的全部状态与行为。 */
 class UsartBase {
 public:
-    constexpr UsartBase(USART_TypeDef *reg, std::uint8_t id, std::uint8_t bus,
+    constexpr UsartBase(void *reg, std::uint8_t id, std::uint8_t bus,
                         std::uint16_t irq, std::uint8_t tx_port, std::uint8_t tx_pin,
                         std::uint8_t rx_port, std::uint8_t rx_pin, bool needs_remap)
         : reg_(reg), id_(id), bus_(bus), irq_(irq), tx_port_(tx_port), tx_pin_(tx_pin),
@@ -90,7 +91,7 @@ private:
     void clk_enable();
     void apply_remap();
 
-    USART_TypeDef *reg_;
+    void *reg_;
     std::uint8_t id_;
     std::uint8_t bus_;          /**< 0=APB1，1=APB2 */
     std::uint16_t irq_;
@@ -121,25 +122,15 @@ private:
 
 namespace detail {
 
-/* 外设基址宏含指针转换（非常量表达式），不能用 constexpr（clangd
-   -Winvalid-constexpr）；运行期调用开销可忽略。 */
-inline USART_TypeDef *usart_reg(std::uint8_t n)
-{
-    return (n == 1U) ? USART1 : ((n == 3U) ? USART3 : ((n == 7U) ? USART7 : USART8));
-}
-
+/* 外设基址/总线/中断号映射实现移入 hal_usart.cpp（芯片访问收敛，M9-c）；
+   公开头只保留前向声明。 */
+void *usart_reg(std::uint8_t n);
 constexpr std::uint8_t usart_bus(std::uint8_t n)
 {
     return (n == 1U) ? 1U : 0U;
 }
 
-constexpr std::uint16_t usart_irq(std::uint8_t n)
-{
-    return (n == 1U) ? static_cast<std::uint16_t>(USART1_IRQn)
-                     : ((n == 3U) ? static_cast<std::uint16_t>(USART3_IRQn)
-                                  : ((n == 7U) ? static_cast<std::uint16_t>(USART7_IRQn)
-                                               : static_cast<std::uint16_t>(USART8_IRQn)));
-}
+std::uint16_t usart_irq(std::uint8_t n);
 
 } // namespace detail
 

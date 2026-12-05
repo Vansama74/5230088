@@ -11,6 +11,7 @@
 
 #include <cstddef>
 
+#include "ch32v4x7.h"
 #include "ch32v4x7_rcc.h"
 #include "hal_clock.hpp"
 #include "hal_gpio.hpp"
@@ -27,6 +28,23 @@
 #endif
 
 namespace hal {
+namespace detail {
+
+/* ---- chip access ----：外设基址与中断号映射（公开头前向声明的实现，M9-c） */
+void *usart_reg(std::uint8_t n)
+{
+    return (n == 1U) ? static_cast<void *>(USART1) : ((n == 3U) ? static_cast<void *>(USART3) : ((n == 7U) ? static_cast<void *>(USART7) : static_cast<void *>(USART8)));
+}
+
+std::uint16_t usart_irq(std::uint8_t n)
+{
+    return (n == 1U) ? static_cast<std::uint16_t>(USART1_IRQn)
+                     : ((n == 3U) ? static_cast<std::uint16_t>(USART3_IRQn)
+                                  : ((n == 7U) ? static_cast<std::uint16_t>(USART7_IRQn)
+                                               : static_cast<std::uint16_t>(USART8_IRQn)));
+}
+
+} // namespace detail
 
 namespace {
 constexpr std::uint32_t k_tx_mask = BOARD_UART_TX_RING - 1U;
@@ -221,10 +239,10 @@ err_t UsartBase::setup(const UsartCfg &cfg)
         }
     }
 
-    reg_->CTLR1 = 0U;
-    reg_->CTLR2 = static_cast<std::uint16_t>((cfg.stop_bits == 2U) ? USART_CTLR2_STOP_1 : 0U);
-    reg_->BRR = static_cast<std::uint16_t>(brr);
-    reg_->CTLR1 = ctlr1;
+    static_cast<USART_TypeDef *>(reg_)->CTLR1 = 0U;
+    static_cast<USART_TypeDef *>(reg_)->CTLR2 = static_cast<std::uint16_t>((cfg.stop_bits == 2U) ? USART_CTLR2_STOP_1 : 0U);
+    static_cast<USART_TypeDef *>(reg_)->BRR = static_cast<std::uint16_t>(brr);
+    static_cast<USART_TypeDef *>(reg_)->CTLR1 = ctlr1;
     baud_ = cfg.baud;
     data_bits_ = cfg.data_bits;
     stop_bits_ = cfg.stop_bits;
@@ -280,9 +298,9 @@ err_t UsartBase::write(const void *buf, std::uint32_t len)
         if (dir_cb_ != nullptr) {
             dir_cb_(true); /* DE 先置高再写首字节 */
         }
-        reg_->DATAR = tx_buf_[tx_tail_];
+        static_cast<USART_TypeDef *>(reg_)->DATAR = tx_buf_[tx_tail_];
         tx_tail_ = static_cast<std::uint16_t>((tx_tail_ + 1U) & k_tx_mask);
-        reg_->CTLR1 |= USART_CTLR1_TXEIE;
+        static_cast<USART_TypeDef *>(reg_)->CTLR1 |= USART_CTLR1_TXEIE;
     }
     Irq::restore(irq_state);
 
@@ -461,7 +479,7 @@ err_t UsartBase::autobaud(std::uint32_t *baud_out, std::uint32_t timeout_ms)
     max_cycles = static_cast<std::uint32_t>(
         (static_cast<std::uint64_t>(pclk) * timeout_ms) / 1000U);
 
-    reg_->CTLR1 &= static_cast<std::uint16_t>(~USART_CTLR1_RXNEIE);
+    static_cast<USART_TypeDef *>(reg_)->CTLR1 &= static_cast<std::uint16_t>(~USART_CTLR1_RXNEIE);
 
     __asm__ volatile("csrr %0, mcycle" : "=r"(start_cy));
     prev = ((gpio->INDR >> rx_pin_) & 1U) != 0U;
@@ -469,7 +487,7 @@ err_t UsartBase::autobaud(std::uint32_t *baud_out, std::uint32_t timeout_ms)
         prev = ((gpio->INDR >> rx_pin_) & 1U) != 0U;
         __asm__ volatile("csrr %0, mcycle" : "=r"(now_cy));
         if ((now_cy - start_cy) >= max_cycles) {
-            reg_->CTLR1 |= USART_CTLR1_RXNEIE;
+            static_cast<USART_TypeDef *>(reg_)->CTLR1 |= USART_CTLR1_RXNEIE;
             return ERR_TIMEOUT;
         }
     }
@@ -494,7 +512,7 @@ err_t UsartBase::autobaud(std::uint32_t *baud_out, std::uint32_t timeout_ms)
     }
 
     if (intervals < 4U) {
-        reg_->CTLR1 |= USART_CTLR1_RXNEIE;
+        static_cast<USART_TypeDef *>(reg_)->CTLR1 |= USART_CTLR1_RXNEIE;
         return (intervals == 0U) ? ERR_TIMEOUT : ERR_IO;
     }
 
@@ -516,16 +534,16 @@ err_t UsartBase::autobaud(std::uint32_t *baud_out, std::uint32_t timeout_ms)
         }
     }
     if (near_count < (intervals / 3U)) {
-        reg_->CTLR1 |= USART_CTLR1_RXNEIE;
+        static_cast<USART_TypeDef *>(reg_)->CTLR1 |= USART_CTLR1_RXNEIE;
         return ERR_IO;
     }
 
     if (min_cy > k_brr_max) {
-        reg_->CTLR1 |= USART_CTLR1_RXNEIE;
+        static_cast<USART_TypeDef *>(reg_)->CTLR1 |= USART_CTLR1_RXNEIE;
         return ERR_PARAM;
     }
     if (min_cy < k_autobaud_min_cycles) {
-        reg_->CTLR1 |= USART_CTLR1_RXNEIE;
+        static_cast<USART_TypeDef *>(reg_)->CTLR1 |= USART_CTLR1_RXNEIE;
         return ERR_PARAM;
     }
 
@@ -539,7 +557,7 @@ err_t UsartBase::autobaud(std::uint32_t *baud_out, std::uint32_t timeout_ms)
     cfg.half_duplex = half_duplex_;
     err = setup(cfg);
     if (err != ERR_OK) {
-        reg_->CTLR1 |= USART_CTLR1_RXNEIE;
+        static_cast<USART_TypeDef *>(reg_)->CTLR1 |= USART_CTLR1_RXNEIE;
         return err;
     }
 
@@ -580,7 +598,7 @@ err_t UsartBase::autobaud_begin(std::uint32_t timeout_ms)
     s_ab_count = 0U;
     s_ab_first = true;
 
-    reg_->CTLR1 &= static_cast<std::uint16_t>(~USART_CTLR1_RXNEIE);
+    static_cast<USART_TypeDef *>(reg_)->CTLR1 &= static_cast<std::uint16_t>(~USART_CTLR1_RXNEIE);
     (void)rx_flush();
 
     s_ab_active = true;
@@ -669,7 +687,7 @@ err_t UsartBase::autobaud_poll(std::uint32_t *baud_out)
 
     ab_exti_disable();
     s_ab_active = false;
-    reg_->CTLR1 |= USART_CTLR1_RXNEIE;
+    static_cast<USART_TypeDef *>(reg_)->CTLR1 |= USART_CTLR1_RXNEIE;
     return ERR_OK;
 }
 
@@ -680,7 +698,7 @@ void UsartBase::autobaud_abort()
         s_ab_active = false;
     }
     if (initialized_) {
-        reg_->CTLR1 |= USART_CTLR1_RXNEIE;
+        static_cast<USART_TypeDef *>(reg_)->CTLR1 |= USART_CTLR1_RXNEIE;
     }
 }
 
@@ -690,7 +708,7 @@ err_t UsartBase::stop()
         return ERR_PARAM;
     }
 
-    reg_->CTLR1 &= static_cast<std::uint16_t>(~(USART_CTLR1_TXEIE | USART_CTLR1_TCIE |
+    static_cast<USART_TypeDef *>(reg_)->CTLR1 &= static_cast<std::uint16_t>(~(USART_CTLR1_TXEIE | USART_CTLR1_TCIE |
                                                 USART_CTLR1_RXNEIE | USART_CTLR1_TE |
                                                 USART_CTLR1_RE | USART_CTLR1_UE));
     tx_active_ = false;
@@ -710,10 +728,10 @@ void UsartBase::isr()
         return;
     }
 
-    stat = reg_->STATR;
+    stat = static_cast<USART_TypeDef *>(reg_)->STATR;
 
     if ((stat & USART_STATR_RXNE) != 0U) {
-        byte = static_cast<std::uint8_t>(reg_->DATAR & 0xFFU);
+        byte = static_cast<std::uint8_t>(static_cast<USART_TypeDef *>(reg_)->DATAR & 0xFFU);
         if (rx_count() < (BOARD_UART_RX_RING - 1U)) {
             rx_buf_[rx_head_] = byte;
             rx_head_ = static_cast<std::uint16_t>((rx_head_ + 1U) & k_rx_mask);
@@ -726,20 +744,20 @@ void UsartBase::isr()
         }
     }
 
-    if (((stat & USART_STATR_TXE) != 0U) && ((reg_->CTLR1 & USART_CTLR1_TXEIE) != 0U)) {
+    if (((stat & USART_STATR_TXE) != 0U) && ((static_cast<USART_TypeDef *>(reg_)->CTLR1 & USART_CTLR1_TXEIE) != 0U)) {
         if (tx_count() != 0U) {
-            reg_->DATAR = tx_buf_[tx_tail_];
+            static_cast<USART_TypeDef *>(reg_)->DATAR = tx_buf_[tx_tail_];
             tx_tail_ = static_cast<std::uint16_t>((tx_tail_ + 1U) & k_tx_mask);
         }
         if (tx_count() == 0U) {
-            reg_->CTLR1 &= static_cast<std::uint16_t>(~USART_CTLR1_TXEIE);
-            reg_->CTLR1 |= USART_CTLR1_TCIE;
+            static_cast<USART_TypeDef *>(reg_)->CTLR1 &= static_cast<std::uint16_t>(~USART_CTLR1_TXEIE);
+            static_cast<USART_TypeDef *>(reg_)->CTLR1 |= USART_CTLR1_TCIE;
         }
     }
 
-    if (((stat & USART_STATR_TC) != 0U) && ((reg_->CTLR1 & USART_CTLR1_TCIE) != 0U)) {
-        reg_->STATR = static_cast<std::uint16_t>(~USART_STATR_TC);
-        reg_->CTLR1 &= static_cast<std::uint16_t>(~USART_CTLR1_TCIE);
+    if (((stat & USART_STATR_TC) != 0U) && ((static_cast<USART_TypeDef *>(reg_)->CTLR1 & USART_CTLR1_TCIE) != 0U)) {
+        static_cast<USART_TypeDef *>(reg_)->STATR = static_cast<std::uint16_t>(~USART_STATR_TC);
+        static_cast<USART_TypeDef *>(reg_)->CTLR1 &= static_cast<std::uint16_t>(~USART_CTLR1_TCIE);
         tx_active_ = false;
         if (dir_cb_ != nullptr) {
             dir_cb_(false);

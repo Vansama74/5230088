@@ -259,7 +259,8 @@ M5' 第一步为体积 spike：仅链接 Boot 使用面的最小工程实测，�
 
 | # | 发现 | 位置 | 处置阶段 | 状态 |
 |---|---|---|---|---|
-| C1 | Application 直消费 pl_* 过程式面（≈130 调用点，L6→L3）；Supervisor 串口重同步绕开已实现的 hal::Usart | Application 全层、app_supervisor_ao.cpp:172-179 | M6（pl_* 全删） | **大部分完成（2026-12-04）**：Log/Tick/Gpio/Iwdg/Flash/Crc/Assert/Rtt/Net/Eth 消费面全部迁移；Supervisor 已完成；仅 app_uart_test 的 pl_uart（随 C2）与 app_net_test 的 pl_net_link_up 前置声明待 C2 处理 |
+| C1 | Application 直消费 pl_* 过程式面（≈130 调用点，L6→L3）；Supervisor 串口重同步绕开已实现的 hal::Usart | Application 全层、app_supervisor_ao.cpp:172-179 | M6（pl_* 全删） |
+| C1 补记 | **M8-c 机械搬运漏网（2026-12-05 补）**：app_main.cpp 不在 M6 审查范围，eth/net 垫片（dev_eth_get_mac/dev_eth_start/pl_net_get_ip）漏迁；M9-a 已在 app::Startup 换 dev::Eth/svc::Net 类接口销项 | app_startup.cpp | M9-a | **已销项（2026-12-05）** | **大部分完成（2026-12-04）**：Log/Tick/Gpio/Iwdg/Flash/Crc/Assert/Rtt/Net/Eth 消费面全部迁移；Supervisor 已完成；仅 app_uart_test 的 pl_uart（随 C2）与 app_net_test 的 pl_net_link_up 前置声明待 C2 处理 |
 | C2 | 临时测试件 app_net_test.cpp（1108 行）/app_uart_test.cpp（379 行）纯 C-in-C++：文件级 ctx struct + static 函数 + void 自由函数 API | Application/Src | 临时件生命周期评审（删除 vs 类化），M6 | **评审结论（2026-12-04）：保留**——两件是产品测试命令的实现（NetAO/TestAO 直接调用 set_mode/stop/poll），非纯调试件；类化成本高（~1500 行，且需与 lwIP C API 对接）。后续如需类化单独排期；pl_uart 垫片随之保留 |
 | C3 | Supervisor 7 个文件级自由函数读 AO 自身状态（read_dip_mode/publish_*/route_mode，Feature Envy）；NetAO 的 post_heartbeat/health_name 同 | app_supervisor_ao.cpp:53-142 | M6 顺手改私有成员方法 | **已完成（2026-12-04）**：5 个自由函数改私有成员方法；NetAO 的均在类内 |
 | C4 | lwIP err_t 与 Kernel err_t 撞名，靠手抄 extern "C" 前置声明躲避（原型漂移无编译器兜底） | app_net_test.cpp:25-28 | **M4'**（svc::Net 契约定网络层错误类型，禁止手抄声明） | **已缓解（2026-12-04）**：hal_tick.hpp 提供 C 边界 hal_tick_ms_c()，lwIP 适配层不再手抄函数原型；err_t 类型撞名本身属 lwIP 集成约束，登记为已知限制 |
