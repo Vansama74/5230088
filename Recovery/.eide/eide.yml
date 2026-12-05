@@ -35,6 +35,8 @@ virtualFolder:
         - path: ../Common/Platform/Src/pl_uart.cpp
         - path: ../Common/Platform/Src/hal_flash.cpp
         - path: ../Common/Platform/Src/hal_crc.cpp
+        - path: ../Common/Platform/Src/hal_led_blinker.cpp
+        - path: ../Common/Platform/Src/startup_base.cpp
         - path: ../Common/Platform/Src/hal_fault.cpp
         - path: ../Common/Platform/Src/hal_assert.cpp
         - path: ../Common/Platform/Src/hal_log.cpp
@@ -49,6 +51,7 @@ virtualFolder:
     - name: Device
       files:
         - path: ../Common/Device/Common/Network/Src/dev_eth.cpp
+        - path: ../Common/Device/Common/Network/Src/eth_ch32v4x_impl.cpp
         - path: ../Common/Device/Common/Network/Src/eth_dev.cpp
         - path: ../Common/Device/Common/BootMeta/Src/dev_bootmeta.cpp
         - path: ../Common/Device/Common/Param/Src/dev_param.cpp
@@ -82,6 +85,7 @@ virtualFolder:
     - name: Recovery
       files:
         - path: Firmware/Src/rec_main.cpp
+        - path: Firmware/Src/rec_main_loop.cpp
         - path: Firmware/Src/rec_iap.cpp
       folders: []
 dependenceList: []

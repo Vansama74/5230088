@@ -53,7 +53,12 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # App 独有的公共编译单元（不要求 Boot/Recovery 登记）：
 # new_delete.cpp 只给 App 的 gcc 驱动链接补 operator delete 桩；Boot/Recovery
 # 用 g++ 驱动自带 libsupc++，重复定义会冲突（2026-12-04）。
-EXPECTED_SOURCE_ONLY_APP = frozenset({"Kernel/Src/new_delete.cpp"})
+EXPECTED_SOURCE_ONLY_APP = frozenset({"Kernel/Src/new_delete.cpp",
+    "Platform/Src/hal_dma.cpp",  # M9-b：通用 DMA 首期消费者仅 App（hal::Adc）
+    "Platform/Src/hal_adc.cpp",  # M9-b：ADC 扫描仅 App 使用面（docs/②架构契约/①架构与总规划.md §3.3）
+    "Platform/Src/usart_ch32v4x_impl.cpp",  # M9-b：ChipBackend 首件 impl（仅 App 使用面）
+    "Platform/Src/hal_hse_monitor.cpp",  # M9-b：HSE 停振观测（仅 App 消费面）
+})
 
 # 每工程应引用的 Common 编译单元子树（相对 Common/ 的前缀；全量登记校验）。
 # Config 只有头文件（经 incList 覆盖），无编译单元。
@@ -74,6 +79,8 @@ EXPECTED_SOURCE_FILES = {
         "Platform/Src/hal_assert.cpp",
         "Platform/Src/hal_crc.cpp",
         "Platform/Src/hal_fault.cpp",
+        "Platform/Src/hal_led_blinker.cpp",
+        "Platform/Src/startup_base.cpp",
         "Platform/Src/hal_tick.cpp",
         "Platform/Src/hal_clock.cpp",
         "Platform/Src/hal_irq.cpp",
@@ -94,7 +101,6 @@ EXPECTED_INC_DIRS = {
         "../Common/Kernel/Inc",
         "../Common/Platform/Inc",
         "../Common/Device/Common/Network/Inc",
-        "../Common/Device/Common/Led/Inc",
         "../Common/Device/Common/DipSwitch/Inc",
         "../Common/Device/Common/TestKey/Inc",
     ),

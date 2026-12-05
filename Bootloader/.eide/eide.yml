@@ -30,6 +30,8 @@ virtualFolder:
         - path: ../Common/Platform/Src/hal_log.cpp
         - path: ../Common/Platform/Src/hal_assert.cpp
         - path: ../Common/Platform/Src/hal_crc.cpp
+        - path: ../Common/Platform/Src/hal_led_blinker.cpp
+        - path: ../Common/Platform/Src/startup_base.cpp
         - path: ../Common/Platform/Src/hal_fault.cpp
         - path: ../Common/Platform/Src/hal_tick.cpp
         - path: ../Common/Platform/Src/hal_clock.cpp

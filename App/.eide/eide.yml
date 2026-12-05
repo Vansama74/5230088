@@ -23,6 +23,7 @@ virtualFolder:
     - name: L3_HAL
       files:
         - path: ../Common/Platform/Src/hal_gpio.cpp
+        - path: ../Common/Platform/Src/startup_base.cpp
         - path: ../Common/Platform/Src/hal_irq.cpp
         - path: ../Common/Platform/Src/hal_tick.cpp
         - path: ../Common/Platform/Src/hal_clock.cpp
@@ -33,6 +34,11 @@ virtualFolder:
         - path: ../Common/Platform/Src/hal_log.cpp
         - path: ../Common/Platform/Src/hal_assert.cpp
         - path: ../Common/Platform/Src/hal_crc.cpp
+        - path: ../Common/Platform/Src/hal_dma.cpp
+        - path: ../Common/Platform/Src/hal_adc.cpp
+        - path: ../Common/Platform/Src/hal_hse_monitor.cpp
+        - path: ../Common/Platform/Src/usart_ch32v4x_impl.cpp
+        - path: ../Common/Platform/Src/hal_led_blinker.cpp
         - path: ../Common/Platform/Src/hal_fault.cpp
         - path: ../Common/Platform/Src/hal_flash.cpp
         - path: ../Common/Platform/Src/hal_iwdg.cpp
@@ -45,10 +51,9 @@ virtualFolder:
         - path: ../Common/Platform/Src/pl_eth.cpp
         - path: ../Common/Platform/Src/pl_eth_phy.cpp
         - path: ../Common/Device/Common/Network/Src/dev_eth.cpp
+        - path: ../Common/Device/Common/Network/Src/eth_ch32v4x_impl.cpp
         - path: ../Common/Device/Common/Network/Inc/dev_eth.h
         - path: ../Common/Device/Common/Network/Src/eth_dev.cpp
-        - path: ../Common/Device/Common/Led/Src/dev_led.cpp
-        - path: ../Common/Device/Common/Led/Inc/dev_led.h
         - path: ../Common/Device/Common/DipSwitch/Src/dev_dipswitch.cpp
         - path: ../Common/Device/Common/DipSwitch/Inc/dev_dipswitch.h
         - path: ../Common/Device/Common/TestKey/Src/dev_testkey.cpp
@@ -57,6 +62,15 @@ virtualFolder:
         - path: ../Common/Device/Common/Param/Src/dev_param.cpp
         - path: ../Common/Device/Common/Iap/Src/iap_parser_0e.cpp
         - path: ../Common/Device/Common/Iap/Src/iap_session.cpp
+        - path: ../Common/Device/Common/Iap/Src/iap_command.cpp
+        - path: ../Common/Device/Common/Di/Src/dev_di.cpp
+        - path: ../Common/Device/Common/Do/Src/dev_do.cpp
+        - path: ../Common/Device/Common/Dac/Src/dev_dac.cpp
+        - path: ../Common/Device/Common/Pwm/Src/dev_pwm.cpp
+        - path: ../Common/Device/Common/Adc/Src/dev_adc.cpp
+        - path: ../Common/Device/Common/SpiBus/Src/dev_spi_bus.cpp
+        - path: ../Common/Device/Common/UartPort/Src/dev_uart_port.cpp
+        - path: ../Common/Device/Common/InputMonitor/Src/dev_input_monitor.cpp
       folders: []
     - name: L5_Services
       files:
@@ -157,12 +171,20 @@ targets:
         - ../Common/Kernel/Inc
         - ../Common/Platform/Inc
         - ../Common/Device/Common/Network/Inc
-        - ../Common/Device/Common/Led/Inc
         - ../Common/Device/Common/DipSwitch/Inc
         - ../Common/Device/Common/TestKey/Inc
         - ../Common/Device/Common/BootMeta/Inc
         - ../Common/Device/Common/Param/Inc
         - ../Common/Device/Common/Iap/Inc
+        - ../Common/Device/Common/ChannelBank/Inc
+        - ../Common/Device/Common/Di/Inc
+        - ../Common/Device/Common/Do/Inc
+        - ../Common/Device/Common/Dac/Inc
+        - ../Common/Device/Common/Pwm/Inc
+        - ../Common/Device/Common/Adc/Inc
+        - ../Common/Device/Common/SpiBus/Inc
+        - ../Common/Device/Common/UartPort/Inc
+        - ../Common/Device/Common/InputMonitor/Inc
         - Application/Inc
         - ThirdParty/CH32V407_EVT
         - ThirdParty/LwIP
@@ -194,13 +216,11 @@ targets:
             - name: copy bin to build root
               abortAfterFailed: false
               command: cmd /c if exist "${OutDirRoot}\${ConfigName}\${ProjectName}.bin" copy /y "${OutDirRoot}\${ConfigName}\${ProjectName}.bin" "${OutDirRoot}\${ProjectName}.bin"
-
-          asm-compiler:
-            ASM_FLAGS: ""
+          asm-compiler: {}
           beforeBuildTasks: []
           c/cpp-compiler:
-            CXX_FLAGS: -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-use-cxa-atexit -Wno-missing-field-initializers -Wextra -Wshadow -Wconversion -Wpointer-arith -fno-common -g3 -isystem ThirdParty/CH32V407_EVT  -isystem ThirdParty/QP/include
-            C_FLAGS: -Wextra -Wshadow -Wconversion -Wpointer-arith -Wstrict-prototypes -Wmissing-prototypes -fno-common -g3 -isystem ThirdParty/CH32V407_EVT 
+            CXX_FLAGS: -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-use-cxa-atexit -Wno-missing-field-initializers -Wextra -Wshadow -Wconversion -Wpointer-arith -fno-common -g3 -isystem ThirdParty/CH32V407_EVT -isystem ThirdParty/QP/include
+            C_FLAGS: -Wextra -Wshadow -Wconversion -Wpointer-arith -Wstrict-prototypes -Wmissing-prototypes -fno-common -g3 -isystem ThirdParty/CH32V407_EVT
             language-c: gnu17
             language-cpp: gnu++17
             one-elf-section-per-data: true
@@ -252,12 +272,20 @@ targets:
         - ../Common/Kernel/Inc
         - ../Common/Platform/Inc
         - ../Common/Device/Common/Network/Inc
-        - ../Common/Device/Common/Led/Inc
         - ../Common/Device/Common/DipSwitch/Inc
         - ../Common/Device/Common/TestKey/Inc
         - ../Common/Device/Common/BootMeta/Inc
         - ../Common/Device/Common/Param/Inc
         - ../Common/Device/Common/Iap/Inc
+        - ../Common/Device/Common/ChannelBank/Inc
+        - ../Common/Device/Common/Di/Inc
+        - ../Common/Device/Common/Do/Inc
+        - ../Common/Device/Common/Dac/Inc
+        - ../Common/Device/Common/Pwm/Inc
+        - ../Common/Device/Common/Adc/Inc
+        - ../Common/Device/Common/SpiBus/Inc
+        - ../Common/Device/Common/UartPort/Inc
+        - ../Common/Device/Common/InputMonitor/Inc
         - Application/Inc
         - ThirdParty/CH32V407_EVT
         - ThirdParty/LwIP
@@ -289,13 +317,12 @@ targets:
             - name: copy bin to build root
               abortAfterFailed: false
               command: cmd /c if exist "${OutDirRoot}\${ConfigName}\${ProjectName}.bin" copy /y "${OutDirRoot}\${ConfigName}\${ProjectName}.bin" "${OutDirRoot}\${ProjectName}.bin"
-
           asm-compiler:
             ASM_FLAGS: ""
           beforeBuildTasks: []
           c/cpp-compiler:
             CXX_FLAGS: -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-use-cxa-atexit -Wno-missing-field-initializers -Wextra -Wshadow -Wconversion -Wpointer-arith -fno-common -g3 -isystem ThirdParty/CH32V407_EVT  -isystem ThirdParty/QP/include
-            C_FLAGS: -Wextra -Wshadow -Wconversion -Wpointer-arith -Wstrict-prototypes -Wmissing-prototypes -fno-common -g3 -isystem ThirdParty/CH32V407_EVT 
+            C_FLAGS: -Wextra -Wshadow -Wconversion -Wpointer-arith -Wstrict-prototypes -Wmissing-prototypes -fno-common -g3 -isystem ThirdParty/CH32V407_EVT
             language-c: gnu17
             language-cpp: gnu++17
             one-elf-section-per-data: true
