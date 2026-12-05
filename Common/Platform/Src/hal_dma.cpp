@@ -2,7 +2,7 @@
  * @file    hal_dma.cpp
  * @brief   hal::Dma 实现：固定通道绑定表；契约见 hal_dma.hpp
  *
- * M9-b（2026-12-05）：pl_dma 纸面契约类化（docs/②架构契约/①架构与总规划.md §4.1）。
+ * M9-b：pl_dma 纸面契约类化（docs/②架构契约/①架构与总规划.md §4.1）。
  * 通道映射按 CH32V407 RM 的 DMA1/DMA2 请求表填写——**映射待板上验证校对**
  * （本轮验收不含板上验证，docs/②架构契约/①架构与总规划.md §6 M9-b 验收口径）。
  * 详见 docs/②架构契约/②接口契约.md §1.5
@@ -13,16 +13,19 @@
 #include <cstddef>
 
 #include "ch32v4x7.h"
+#include "hal_irq.hpp"
 #include "initcall.h"
-#include "pl_irq.h"
 
-namespace hal {
-namespace {
+namespace hal
+{
+namespace
+{
 
 /* ---- chip access ----：通道映射表（DMA_Channel 指针 + 外设寄存器地址）。
    CH32V407 的 DMA1_CH1..CH8 / DMA2_CH1..CH4；AdcScan=DMA1_Channel1（ADC1）。
    UART/SPI 通道映射待板上验证校对（板上验证阶段逐项实测后冻结）。 */
-struct ChanMap {
+struct ChanMap
+{
     DMA_Channel_TypeDef *ch;
     volatile void *periph_addr;
 };
@@ -41,7 +44,8 @@ constexpr ChanMap k_map[] = {
     /* EthTx   */ {nullptr, nullptr},
 };
 
-struct Slot {
+struct Slot
+{
     void *buf = nullptr;
     std::uint32_t len = 0U;
     Dma::Dir dir = Dma::Dir::M2P;
@@ -57,11 +61,13 @@ void dma_irq_handler(std::uint8_t idx)
     Slot &s = s_slots[idx];
     const ChanMap &m = k_map[idx];
 
-    if (m.ch == nullptr) {
+    if (m.ch == nullptr)
+    {
         return;
     }
     m.ch->CFGR &= ~(uint32_t)DMA_CFGR1_TCIE;
-    if (s.cb != nullptr) {
+    if (s.cb != nullptr)
+    {
         s.cb(s.ctx);
     }
 }
@@ -83,27 +89,31 @@ err_t Dma::bind(Req req, void *buf, std::uint32_t len, Dir dir)
 {
     const std::uint8_t idx = static_cast<std::uint8_t>(req);
 
-    if (idx >= static_cast<std::uint8_t>(Req::Max)) {
+    if (idx >= static_cast<std::uint8_t>(Req::Max))
+    {
         return ERR_PARAM;
     }
-    if (k_map[idx].ch == nullptr) {
+    if (k_map[idx].ch == nullptr)
+    {
         return ERR_UNSUPPORTED; /* EthRx/EthTx：MAC 专用 DMA 不在通用绑定表 */
     }
-    if ((buf == nullptr) || (len == 0U)) {
+    if ((buf == nullptr) || (len == 0U))
+    {
         return ERR_PARAM;
     }
-    if ((reinterpret_cast<std::uintptr_t>(buf) & 0x3U) != 0U) {
+    if ((reinterpret_cast<std::uintptr_t>(buf) & 0x3U) != 0U)
+    {
         return ERR_PARAM; /* 4 字节对齐 */
     }
 
     Slot &s = s_slots[idx];
-    const std::uint32_t irq = pl_irq_save();
+    const std::uint32_t irq = hal::Irq::save();
 
     s.buf = buf;
     s.len = len;
     s.dir = dir;
     s.bound = true;
-    pl_irq_restore(irq);
+    hal::Irq::restore(irq);
 
     return ERR_OK;
 }
@@ -114,10 +124,12 @@ err_t Dma::start(Req req)
     Slot &s = s_slots[idx];
     const ChanMap &m = k_map[idx];
 
-    if (idx >= static_cast<std::uint8_t>(Req::Max) || (m.ch == nullptr)) {
+    if (idx >= static_cast<std::uint8_t>(Req::Max) || (m.ch == nullptr))
+    {
         return ERR_UNSUPPORTED;
     }
-    if (!s.bound) {
+    if (!s.bound)
+    {
         return ERR_STATE;
     }
 
@@ -126,10 +138,12 @@ err_t Dma::start(Req req)
     m.ch->MADDR = reinterpret_cast<std::uint32_t>(s.buf);
     m.ch->PADDR = reinterpret_cast<std::uint32_t>(m.periph_addr);
     m.ch->CFGR = DMA_CFGR1_MINC | DMA_CFGR1_PSIZE_0 | DMA_CFGR1_MSIZE_0; /* 16bit */
-    if (s.dir == Dir::P2M) {
+    if (s.dir == Dir::P2M)
+    {
         m.ch->CFGR |= DMA_CFGR1_DIR;
     }
-    if (req == Req::AdcScan) {
+    if (req == Req::AdcScan)
+    {
         m.ch->CFGR |= DMA_CFGR1_CIRC; /* ADC 循环扫描 */
     }
     m.ch->CFGR |= DMA_CFGR1_EN;
@@ -141,7 +155,8 @@ std::uint32_t Dma::remaining(Req req) const
 {
     const std::uint8_t idx = static_cast<std::uint8_t>(req);
 
-    if (idx >= static_cast<std::uint8_t>(Req::Max) || (k_map[idx].ch == nullptr)) {
+    if (idx >= static_cast<std::uint8_t>(Req::Max) || (k_map[idx].ch == nullptr))
+    {
         return 0U;
     }
     return k_map[idx].ch->CNTR;
@@ -153,7 +168,8 @@ err_t Dma::set_irq(Req req, void (*cb)(void *ctx), void *ctx)
     Slot &s = s_slots[idx];
     const ChanMap &m = k_map[idx];
 
-    if (idx >= static_cast<std::uint8_t>(Req::Max) || (m.ch == nullptr)) {
+    if (idx >= static_cast<std::uint8_t>(Req::Max) || (m.ch == nullptr))
+    {
         return ERR_UNSUPPORTED;
     }
 
@@ -161,10 +177,12 @@ err_t Dma::set_irq(Req req, void (*cb)(void *ctx), void *ctx)
     s.ctx = ctx;
 
     /* 使能传输完成中断（回调在 ISR 内执行，只清标志/置位） */
-    if (cb != nullptr) {
+    if (cb != nullptr)
+    {
         m.ch->CFGR |= DMA_CFGR1_TCIE;
     }
-    else {
+    else
+    {
         m.ch->CFGR &= ~(uint32_t)DMA_CFGR1_TCIE;
     }
 

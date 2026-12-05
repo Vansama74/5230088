@@ -11,20 +11,28 @@
 
 #include "board_config.h"
 #include "board_pins.h"
+#include "hal_clock_tree.hpp"
 #include "hal_fault.hpp"
 #include "hal_iwdg.hpp"
 #include "hal_led_blinker.hpp"
 #include "hal_tick.hpp"
-#include "pl_sys.h"
 #include "startup_base.hpp"
 
-namespace {
+namespace
+{
 
 /* STAT 灯引擎（Blink 2s：Boot 阶段语义）；boot_led_service 长任务中驱动 */
 hal::LedBlinker s_stat_led;
 
-class BootStartup final : public common::StartupBase {
-private:
+class BootStartup final : public common::StartupBase
+{
+  private:
+    /* Boot 为 HSI-only（HSE 间歇停振下建 HSE-PLL 会在停振瞬间挂死） */
+    hal::ClockTree::Config clock_config() override
+    {
+        return hal::ClockTree::Config::HsiOnly;
+    }
+
     void do_bringup() override
     {
         /* boot 无网口、无 bring-up */
@@ -61,7 +69,7 @@ extern "C" void HardFault_Handler(void) __attribute__((interrupt("WCH-Interrupt-
 extern "C" void HardFault_Handler(void)
 {
     hal::Fault::record_hardfault();
-    pl_sys_reset();
+    hal::ClockTree::instance().reset();
 }
 
 int main(void)
@@ -69,7 +77,8 @@ int main(void)
     s_startup.run();
 
     /* run() 永不返回；防御性占位 */
-    for (;;) {
+    for (;;)
+    {
         hal::Iwdg::feed();
         hal::Tick::delay_ms(1U);
     }

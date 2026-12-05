@@ -16,16 +16,18 @@
 
 #include "boot_record.h"
 
-namespace boot {
+namespace boot
+{
 
-class Controller {
-public:
+class Controller
+{
+  public:
     static Controller &instance();
 
-    /** @brief 入口：pl_sys/gpio/initcall 完成后调用；永不返回。 */
+    /** @brief 入口：时钟树/gpio/initcall 完成后调用；永不返回。 */
     void run();
 
-private:
+  private:
     bool install(dev_bootmeta_t &meta);
     bool rollback(dev_bootmeta_t &meta);
     bool app_crc_ok(const dev_bootmeta_t &meta);

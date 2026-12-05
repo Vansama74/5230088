@@ -129,48 +129,47 @@ void DMA2_Channel11_IRQHandler(void) __attribute__((weak, alias("Default_Handler
 
 /*
  * 复位入口：_start 占镜像首 4 字节，随后紧跟中断向量表。
- * CSR 初值取自 WCH EVT startup_ch32v4x7.S：0xBC0 预取=0x21（最先开启：180MHz 硬件兜底态下跳转进入时取指依赖预取，2026-12-04 板上实证）；0x805 清 INTC bit8；
+ * CSR 初值取自 WCH EVT startup_ch32v4x7.S：0xBC0 预取=0x21（最先开启：180MHz 硬件兜底态下跳转进入时取指依赖预取，板上实证）；0x805 清 INTC bit8；
  * 0xBC1 嵌套级=1；0x804=0x7 开嵌套与硬件堆栈；mstatus=0x688 置 FS/MIE/MPIE。
  */
-__asm__(
-    ".section .init,\"ax\",@progbits\n"
-    ".globl _start\n"
-    ".align 1\n"
-    "_start:\n"
-    "    .option push\n"
-    "    .option norvc\n"
-    "    j    reset_entry\n"
-    "    .option pop\n"
-    ".section .text.reset_entry,\"ax\",@progbits\n"
-    "reset_entry:\n"
-    "    li   t0, 0x21\n"
-    "    csrw 0xBC0, t0\n"
-    "    .option push\n"
-    "    .option norelax\n"
-    "    la   gp, __global_pointer$\n"
-    "    .option pop\n"
-    "    la   sp, _eusrstack\n"
-    "    li   t0, 0x100\n"
-    "    csrc 0x805, t0\n"
-    "    li   t0, 0x01\n"
-    "    csrw 0xBC1, t0\n"
-    "    li   t0, 0x07\n"
-    "    csrw 0x804, t0\n"
-    "    la   t0, _start\n"
-    "    ori  t0, t0, 3\n"
-    "    csrw mtvec, t0\n"
-    /* MIE 延后到 Reset_Handler 完成 .data/.bss 初始化之后再开（0x680 = 0x688
+__asm__(".section .init,\"ax\",@progbits\n"
+        ".globl _start\n"
+        ".align 1\n"
+        "_start:\n"
+        "    .option push\n"
+        "    .option norvc\n"
+        "    j    reset_entry\n"
+        "    .option pop\n"
+        ".section .text.reset_entry,\"ax\",@progbits\n"
+        "reset_entry:\n"
+        "    li   t0, 0x21\n"
+        "    csrw 0xBC0, t0\n"
+        "    .option push\n"
+        "    .option norelax\n"
+        "    la   gp, __global_pointer$\n"
+        "    .option pop\n"
+        "    la   sp, _eusrstack\n"
+        "    li   t0, 0x100\n"
+        "    csrc 0x805, t0\n"
+        "    li   t0, 0x01\n"
+        "    csrw 0xBC1, t0\n"
+        "    li   t0, 0x07\n"
+        "    csrw 0x804, t0\n"
+        "    la   t0, _start\n"
+        "    ori  t0, t0, 3\n"
+        "    csrw mtvec, t0\n"
+        /* MIE 延后到 Reset_Handler 完成 .data/.bss 初始化之后再开（0x680 = 0x688
        去掉 MIE 位）：Boot 遗留的 PFIC 挂起中断若在此处立即进入，ISR 会读
-       未初始化的 .bss 回调表 → 跳飞 → 反复重启（2026-12-04 板上实证）。
-       配套修复：Boot pl_sys_jump 跳转前清 PFIC IENR/IPRR。 */
-    "    li   t0, 0x680\n"
-    "    csrw mstatus, t0\n"
-    "    j    Reset_Handler\n"
-);
+       未初始化的 .bss 回调表 → 跳飞 → 反复重启（板上实证）。
+       配套修复：Boot 跳转（hal::ClockTree::jump）前清 PFIC IENR/IPRR。 */
+        "    li   t0, 0x680\n"
+        "    csrw mstatus, t0\n"
+        "    j    Reset_Handler\n");
 
 void Default_Handler(void)
 {
-    for (;;) {
+    for (;;)
+    {
     }
 }
 
@@ -178,13 +177,15 @@ void Reset_Handler(void)
 {
     uint32_t *src = _sidata;
     uint32_t *dst = _sdata;
-    while (dst < _edata) {
+    while (dst < _edata)
+    {
         *dst = *src;
         dst++;
         src++;
     }
 
-    for (dst = _sbss; dst < _ebss; dst++) {
+    for (dst = _sbss; dst < _ebss; dst++)
+    {
         *dst = 0U;
     }
 
@@ -197,7 +198,8 @@ void Reset_Handler(void)
 
     SystemInit();
     (void)main();
-    for (;;) {
+    for (;;)
+    {
     }
 }
 
@@ -207,30 +209,106 @@ void Reset_Handler(void)
  * （如 TIM6 中断会跳进 TIM7 槽）。 */
 __attribute__((used, section(".vector"))) const vector_fn_t g_vector_table[] = {
     (vector_fn_t)0, /* EVT 布局 0x04 处保留 0（EVT .word 0，本工程原先缺此项） */
-    NMI_Handler, HardFault_Handler, (vector_fn_t)0, Ecall_M_Mode_Handler,
-    (vector_fn_t)0, (vector_fn_t)0, Ecall_U_Mode_Handler, Break_Point_Handler,
-    (vector_fn_t)0, (vector_fn_t)0, SysTick_Handler, (vector_fn_t)0,
-    SW_Handler, (vector_fn_t)0, WWDG_IRQHandler, PVD_IRQHandler,
-    TAMPER_IRQHandler, RTC_IRQHandler, FLASH_IRQHandler, RCC_IRQHandler,
-    EXTI0_IRQHandler, EXTI1_IRQHandler, EXTI2_IRQHandler, EXTI3_IRQHandler,
-    EXTI4_IRQHandler, DMA1_Channel1_IRQHandler, DMA1_Channel2_IRQHandler, DMA1_Channel3_IRQHandler,
-    DMA1_Channel4_IRQHandler, DMA1_Channel5_IRQHandler, DMA1_Channel6_IRQHandler, DMA1_Channel7_IRQHandler,
-    ADC1_2_IRQHandler, CAN1_TX_IRQHandler, CAN1_RX0_IRQHandler, CAN1_RX1_IRQHandler,
-    CAN1_SCE_IRQHandler, EXTI9_5_IRQHandler, TIM1_BRK_IRQHandler, TIM1_UP_IRQHandler,
-    TIM1_TRG_COM_IRQHandler, TIM1_CC_IRQHandler, TIM2_IRQHandler, TIM3_IRQHandler,
-    TIM4_IRQHandler, I2C1_EV_IRQHandler, I2C1_ER_IRQHandler, I3C_EV_IRQHandler,
-    I3C_ER_IRQHandler, SPI1_IRQHandler, SPI2_IRQHandler, USART1_IRQHandler,
-    USART2_IRQHandler, USART3_IRQHandler, EXTI15_10_IRQHandler, RTCAlarm_IRQHandler,
-    USBHS2WakeUp_IRQHandler, TIM8_BRK_IRQHandler, TIM8_UP_IRQHandler, TIM8_TRG_COM_IRQHandler,
-    TIM8_CC_IRQHandler, RNG_IRQHandler, (vector_fn_t)0, SDIO_IRQHandler,
-    TIM5_IRQHandler, SPI3_IRQHandler, USART4_IRQHandler, USART5_IRQHandler,
-    TIM6_IRQHandler, TIM7_IRQHandler, DMA2_Channel1_IRQHandler, DMA2_Channel2_IRQHandler,
-    DMA2_Channel3_IRQHandler, DMA2_Channel4_IRQHandler, DMA2_Channel5_IRQHandler, ETH_IRQHandler,
-    ETH_WKUP_IRQHandler, LTDC_IRQHandler, PSRAM_IRQHandler, USART9_IRQHandler,
-    USART10_IRQHandler, USBHS1_IRQHandler, USBHS1Wakeup_IRQHandler, USBHS2_IRQHandler,
-    DVP_IRQHandler, USART6_IRQHandler, USART7_IRQHandler, USART8_IRQHandler,
-    DMA1_Channel8_IRQHandler, DMA1_Channel9_IRQHandler, DMA1_Channel10_IRQHandler, DMA1_Channel11_IRQHandler,
-    DMA1_Channel12_IRQHandler, DMA1_Channel13_IRQHandler, I3CWakeup_IRQHandler, ARGB_IRQHandler,
-    DMA2_Channel6_IRQHandler, DMA2_Channel7_IRQHandler, DMA2_Channel8_IRQHandler, DMA2_Channel9_IRQHandler,
-    DMA2_Channel10_IRQHandler, DMA2_Channel11_IRQHandler,
+    NMI_Handler,
+    HardFault_Handler,
+    (vector_fn_t)0,
+    Ecall_M_Mode_Handler,
+    (vector_fn_t)0,
+    (vector_fn_t)0,
+    Ecall_U_Mode_Handler,
+    Break_Point_Handler,
+    (vector_fn_t)0,
+    (vector_fn_t)0,
+    SysTick_Handler,
+    (vector_fn_t)0,
+    SW_Handler,
+    (vector_fn_t)0,
+    WWDG_IRQHandler,
+    PVD_IRQHandler,
+    TAMPER_IRQHandler,
+    RTC_IRQHandler,
+    FLASH_IRQHandler,
+    RCC_IRQHandler,
+    EXTI0_IRQHandler,
+    EXTI1_IRQHandler,
+    EXTI2_IRQHandler,
+    EXTI3_IRQHandler,
+    EXTI4_IRQHandler,
+    DMA1_Channel1_IRQHandler,
+    DMA1_Channel2_IRQHandler,
+    DMA1_Channel3_IRQHandler,
+    DMA1_Channel4_IRQHandler,
+    DMA1_Channel5_IRQHandler,
+    DMA1_Channel6_IRQHandler,
+    DMA1_Channel7_IRQHandler,
+    ADC1_2_IRQHandler,
+    CAN1_TX_IRQHandler,
+    CAN1_RX0_IRQHandler,
+    CAN1_RX1_IRQHandler,
+    CAN1_SCE_IRQHandler,
+    EXTI9_5_IRQHandler,
+    TIM1_BRK_IRQHandler,
+    TIM1_UP_IRQHandler,
+    TIM1_TRG_COM_IRQHandler,
+    TIM1_CC_IRQHandler,
+    TIM2_IRQHandler,
+    TIM3_IRQHandler,
+    TIM4_IRQHandler,
+    I2C1_EV_IRQHandler,
+    I2C1_ER_IRQHandler,
+    I3C_EV_IRQHandler,
+    I3C_ER_IRQHandler,
+    SPI1_IRQHandler,
+    SPI2_IRQHandler,
+    USART1_IRQHandler,
+    USART2_IRQHandler,
+    USART3_IRQHandler,
+    EXTI15_10_IRQHandler,
+    RTCAlarm_IRQHandler,
+    USBHS2WakeUp_IRQHandler,
+    TIM8_BRK_IRQHandler,
+    TIM8_UP_IRQHandler,
+    TIM8_TRG_COM_IRQHandler,
+    TIM8_CC_IRQHandler,
+    RNG_IRQHandler,
+    (vector_fn_t)0,
+    SDIO_IRQHandler,
+    TIM5_IRQHandler,
+    SPI3_IRQHandler,
+    USART4_IRQHandler,
+    USART5_IRQHandler,
+    TIM6_IRQHandler,
+    TIM7_IRQHandler,
+    DMA2_Channel1_IRQHandler,
+    DMA2_Channel2_IRQHandler,
+    DMA2_Channel3_IRQHandler,
+    DMA2_Channel4_IRQHandler,
+    DMA2_Channel5_IRQHandler,
+    ETH_IRQHandler,
+    ETH_WKUP_IRQHandler,
+    LTDC_IRQHandler,
+    PSRAM_IRQHandler,
+    USART9_IRQHandler,
+    USART10_IRQHandler,
+    USBHS1_IRQHandler,
+    USBHS1Wakeup_IRQHandler,
+    USBHS2_IRQHandler,
+    DVP_IRQHandler,
+    USART6_IRQHandler,
+    USART7_IRQHandler,
+    USART8_IRQHandler,
+    DMA1_Channel8_IRQHandler,
+    DMA1_Channel9_IRQHandler,
+    DMA1_Channel10_IRQHandler,
+    DMA1_Channel11_IRQHandler,
+    DMA1_Channel12_IRQHandler,
+    DMA1_Channel13_IRQHandler,
+    I3CWakeup_IRQHandler,
+    ARGB_IRQHandler,
+    DMA2_Channel6_IRQHandler,
+    DMA2_Channel7_IRQHandler,
+    DMA2_Channel8_IRQHandler,
+    DMA2_Channel9_IRQHandler,
+    DMA2_Channel10_IRQHandler,
+    DMA2_Channel11_IRQHandler,
 };

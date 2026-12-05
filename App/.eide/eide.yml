@@ -10,7 +10,7 @@ virtualFolder:
   folders:
     - name: L1_Kernel
       files:
-        - path: Application/Src/app_qp.cpp
+        - path: Application/Infra/Src/app_qp.cpp
         - path: ../Common/Kernel/Src/initcall.cpp
         - path: ../Common/Kernel/Src/crc_utils.cpp
         - path: ../Common/Kernel/Src/new_delete.cpp
@@ -27,10 +27,9 @@ virtualFolder:
         - path: ../Common/Platform/Src/hal_irq.cpp
         - path: ../Common/Platform/Src/hal_tick.cpp
         - path: ../Common/Platform/Src/hal_clock.cpp
+        - path: ../Common/Platform/Src/hal_clock_tree.cpp
+        - path: ../Common/Platform/Src/hal_clock_tree_impl.cpp
         - path: ../Common/Platform/Src/hal_usart.cpp
-        - path: ../Common/Platform/Src/pl_irq.cpp
-        - path: ../Common/Platform/Src/pl_gpio.cpp
-        - path: ../Common/Platform/Src/pl_sys.cpp
         - path: ../Common/Platform/Src/hal_log.cpp
         - path: ../Common/Platform/Src/hal_assert.cpp
         - path: ../Common/Platform/Src/hal_crc.cpp
@@ -43,13 +42,13 @@ virtualFolder:
         - path: ../Common/Platform/Src/hal_flash.cpp
         - path: ../Common/Platform/Src/hal_iwdg.cpp
         - path: ../Common/Platform/Src/hal_rtt.cpp
-        - path: ../Common/Platform/Src/pl_uart.cpp
-        - path: ../Common/Platform/Src/pl_rtc_bkp.cpp
+        - path: ../Common/Platform/Src/hal_rtc.cpp
       folders: []
     - name: L4_Drivers
       files:
-        - path: ../Common/Platform/Src/pl_eth.cpp
-        - path: ../Common/Platform/Src/pl_eth_phy.cpp
+        - path: ../Common/Platform/Src/hal_eth_mac.cpp
+        - path: ../Common/Platform/Src/hal_eth_mac_dma.cpp
+        - path: ../Common/Platform/Src/hal_eth_phy.cpp
         - path: ../Common/Device/Common/Network/Src/eth_ch32v4x_impl.cpp
         - path: ../Common/Device/Common/Network/Src/eth_dev.cpp
         - path: ../Common/Device/Common/DipSwitch/Src/dev_dip_switch.cpp
@@ -72,26 +71,34 @@ virtualFolder:
       folders: []
     - name: L5_Services
       files:
-        - path: ../Common/Platform/Src/pl_net.cpp
-        - path: ../Common/Platform/Src/pl_net_adapt.cpp
         - path: ../Common/Platform/Src/svc_net.cpp
+        - path: ../Common/Platform/Src/svc_net_lwip.cpp
       folders: []
     - name: L6_Application
-      files:
-        - path: Application/Src/app_main.cpp
-        - path: Application/Src/app_startup.cpp
-        - path: Application/Src/app_net_test.cpp
-        - path: Application/Src/app_uart_test.cpp
-        - path: Application/Src/app_iap.cpp
-        - path: Application/Src/ao_pool.cpp
-        - path: Application/Src/ao_stats.cpp
-        - path: Application/Src/app_led_ao.cpp
-        - path: Application/Src/app_supervisor_ao.cpp
-        - path: Application/Src/app_net_ao.cpp
-        - path: Application/Src/app_test_ao.cpp
-        - path: Application/Src/app_diag_ao.cpp
-        - path: Application/Src/app_ao_start.cpp
-      folders: []
+      files: []
+      folders:
+        - name: Infra
+          files:
+            - path: Application/Infra/Src/app_main.cpp
+            - path: Application/Infra/Src/app_startup.cpp
+            - path: Application/Infra/Src/app_net_test.cpp
+            - path: Application/Infra/Src/app_uart_test.cpp
+            - path: Application/Infra/Src/app_iap.cpp
+            - path: Application/Infra/Src/ao_pool.cpp
+            - path: Application/Infra/Src/ao_stats.cpp
+            - path: Application/Infra/Src/app_led_ao.cpp
+            - path: Application/Infra/Src/app_supervisor_ao.cpp
+            - path: Application/Infra/Src/app_net_ao.cpp
+            - path: Application/Infra/Src/app_test_ao.cpp
+            - path: Application/Infra/Src/app_diag_ao.cpp
+            - path: Application/Infra/Src/app_ao_start.cpp
+          folders: []
+        - name: Roles
+          files: []
+          folders:
+            - name: lane
+              files: []
+              folders: []
     - name: Config
       files:
         - path: ../Common/Config/board_config.h
@@ -184,7 +191,7 @@ targets:
         - ../Common/Device/Common/SpiBus/Inc
         - ../Common/Device/Common/UartPort/Inc
         - ../Common/Device/Common/InputMonitor/Inc
-        - Application/Inc
+        - Application/Infra/Inc
         - ThirdParty/CH32V407_EVT
         - ThirdParty/LwIP
         - ThirdParty/LwIP/arch
@@ -286,7 +293,7 @@ targets:
         - ../Common/Device/Common/SpiBus/Inc
         - ../Common/Device/Common/UartPort/Inc
         - ../Common/Device/Common/InputMonitor/Inc
-        - Application/Inc
+        - Application/Infra/Inc
         - ThirdParty/CH32V407_EVT
         - ThirdParty/LwIP
         - ThirdParty/LwIP/arch

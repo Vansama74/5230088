@@ -283,16 +283,19 @@ typedef struct __attribute__((packed)) {
 
 ```
 boot_main()
-  → pl_sys_init()                  // 时钟、Flash 等待
-  → pl_sys_reset_cause()           // 必须在清复位标志之前
-  → pl_gpio_init()                 // 全部引脚复位默认；STAT 灯可闪（500ms 周期，docs/②架构契约/②接口契约.md §3.2）
-  → initcall_run(.hw_initcall)     // pl_flash/pl_crc/pl_rtc_bkp/pl_iwdg_init/dev_bootmeta_init/dev_param_init
-  → pl_iwdg_start()                // boot 无网口、无长阻塞，initcall 后立即启动（已落地）
-  → boot_decide()
-  → 安装 / 回滚 / 跳转
+  → StartupBase 前置序列（pl_sys_init → Tick → GPIO/IRQ）
+  → initcall_run(.hw_initcall.1~.3) + StartupHealth 检查
+  → 横幅 / Fault 上报 / CRC 自检
+  → boot::Startup::do_role()
+       → STAT 灯初始化
+       → hal::Iwdg::start()
+       → boot_decide()
+       → 安装 / 回滚 / 跳转
 ```
 
-顺序与 `docs/②架构契约/②接口契约.md` §1.0 的 boot 列一致：`pl_sys_init` → `pl_gpio_init` → `initcall_run(.hw_initcall)` → `pl_iwdg_start` → `boot_decide`。Bootloader 不启动 RTOS、不初始化 ETH/LwIP、不写日志到网络；日志只走 USART1。`pl_iwdg` 模块已落地（App 已接入并上板验证）；boot/recovery 接入为待实施项。
+Bootloader 不注册 `dev::Param`/`dev::BootMeta` initcall，启动判定前由 `boot_decide()` 显式惰性 `load/ensure` 记录。Boot 无网口、无 RTOS、不初始化 ETH/LwIP、不写日志到网络；日志只走 USART1。启动前置函数不再被普通 `.hw_initcall` 重复执行。
+
+**Boot 时钟口径（2026-12-04 起）**：Boot 前置序列为 **HSI-only**（不建 HSE-PLL；Boot 本地保留 pl_sys HSI-only 特化，与 docs/②架构契约/②接口契约.md §1.1 同口径）。
 
 ### 6.2 启动判定树
 
@@ -477,12 +480,7 @@ Bootloader 在跳转前把 `flags.APP_UNCONFIRMED` 写 `1`（已为 `1` 则不�
 | 可写 Flash | `BOOTMETA`、`PARAM`（0x02）、`STAGING` |
 | 禁止写 | 自身 `RECOVERY`、`APP`、`GOLDEN`、`BL` |
 
-**实现状态（2026-11-09 更新）**：网口板级（`pl_eth`/`pl_net`/`dev_eth`/`ThirdParty/LwIP`）
-已与 app 同步并上板验证（ping 56/32/1472B 与加压 0% 丢包）；本工程编入的 LwIP 协议集为
-IPv4 + ARP + ICMP（TCP/UDP 关闭；App 于 2026-11-09 为测试模块扩为 TCP/UDP，与本工程的
-LwIP 目录差异属有意，见 `docs/②架构契约/②接口契约.md` §6 开篇），**UDP 10011 的传输层与 `rec_iap_poll()` 帧协议尚未实现**
-。**2026-12-04 更新**：0E 收包与 Staging 写入已实现并板上验收（
-`Common/Device/Common/Iap` + `svc::Net`，见 docs/②架构契约/④远程升级协议.md §2.1 实现状态）。
+**实现状态（2026-12-04）**：0E 收包与 Staging 写入已实现并板上验收（`Common/Device/Common/Iap` + `svc::Net`，见 docs/②架构契约/④远程升级协议.md §2.1 实现状态）；本工程编入的 LwIP 协议集为 IPv4 + ARP + ICMP + UDP（App 为测试模块扩为 TCP/UDP，与本工程的 LwIP 目录差异属有意，见 `docs/②架构契约/②接口契约.md` §6 开篇）。
 
 ### 7.2 启动与超时
 

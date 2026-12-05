@@ -11,12 +11,12 @@ CH32V407VET6（青稞 RISC-V3V，200MHz，992KB CodeFlash / 200KB SRAM）的底�
 |---|---|
 | [`docs/①硬件/①主控板硬件详情.md`](docs/①硬件/①主控板硬件详情.md) | **硬件事实源（demo7，网表 2026-11-09）**：电源树、89 个已用 MCU 脚、8 个连接器逐脚线序、电气约束、上电默认电平、固件硬约束；附录 A 开工引导、附录 B 规则 |
 | [`docs/①硬件/②车道指示器功能子板硬件详情.md`](docs/①硬件/②车道指示器功能子板硬件详情.md) | 车道指示器功能子板（J-26）硬件事实源与连接表 |
-| [`docs/②架构契约/①架构与总规划.md`](docs/②架构契约/①架构与总规划.md) | **架构与总规划（前瞻真源）**：分层与依赖、可移植性边界与移植手册、对象模型与类清单、类契约规划（§4）、调度/事件池/优先级、M9~M11 路线、29 条裁决 |
+| [`docs/②架构契约/①架构与总规划.md`](docs/②架构契约/①架构与总规划.md) | **架构与总规划（前瞻真源）**：分层与依赖、可移植性边界与移植手册、对象模型与类清单、类契约规划（§4）、调度/事件池/优先级、M9~M12 路线、29+4 条裁决 |
 | [`docs/②架构契约/②接口契约.md`](docs/②架构契约/②接口契约.md) | **接口契约（单一真源）**：HAL/DEV/SVC/AO 各模块职责、API 原型、中断与 DMA、错误码、使用约束；附录卷 II = AO 架构层间契约 |
 | [`docs/②架构契约/③Flash分区与Bootloader.md`](docs/②架构契约/③Flash分区与Bootloader.md) | Flash 分区表、BOOTMETA/PARAM 记录格式、Bootloader 决策与安装/回滚、Golden、IWDG、版本兼容 |
 | [`docs/②架构契约/④远程升级协议.md`](docs/②架构契约/④远程升级协议.md) | 0E 协议帧格式、命令表、升级时序、分片补发、校验、错误码、上位机对接 |
 | [`docs/③工程历史/①工程规范与构建.md`](docs/③工程历史/①工程规范与构建.md) | **规范与工程**：命名、注释模板、禁止事项、C++ 保守档；附录卷 II = EIDE 构建、工具链、链接脚本、烧录调试、跨分区同步 |
-| [`docs/③工程历史/②OOP路线史.md`](docs/③工程历史/②OOP路线史.md) | **OOP 路线史**：P0→M8 里程碑、裁决记录、附录（回归清单/覆盖率口径/审查发现）、3833024 参考基准声明 |
+| [`docs/③工程历史/②OOP路线史.md`](docs/③工程历史/②OOP路线史.md) | **OOP 路线史**：P0→M12 里程碑、裁决记录、附录（回归清单/覆盖率口径/审查发现）、3833024 参考基准声明 |
 | [`docs/③工程历史/③Agent交接说明.md`](docs/③工程历史/③Agent交接说明.md) | Agent 交接上下文：硬件状态、调试纪律、命令速查、待办 |
 
 
@@ -34,7 +34,9 @@ P0 公共库基建（docs/③工程历史/②OOP路线史.md 裁决 4=B）起，
 5230088/                   ← 纯容器目录，本身不是任何工程
 ├── Common/                ← 自研公共类库（单一来源）：Kernel/ Platform/ Device/ Config/
 ├── App/                   ← EIDE 工程 5230088_app（target = App / AppDebug）
-│   ├── Application/       ← 角色层：Inc/ + Src/（AO、main、网络/串口测试）
+│   ├── Application/       ← 角色层（L6）：基建层 + 角色分支
+│   │   ├── Infra/         ← 通用基建层：Inc/ + Src/（AO、main、网络/串口测试）
+│   │   └── Roles/lane/    ← 角色层分支：<产品>/（如 lane/，编译期按 excludeList 选择）
 │   ├── Compiler/  Core/  ThirdParty/
 │   ├── App.code-workspace
 │   └── .eide/eide.yml     ← virtualFolder/incList 引用 ../Common/**
@@ -122,10 +124,15 @@ python3 tool/check_sync.py --json          # 机器可读输出
 - 配置：分区表、引脚、板级默认值、版本号；`docs/②架构契约/③Flash分区与Bootloader.md`、`docs/②架构契约/④远程升级协议.md` 的常量已落成 `Config/boot_record.h`、`Config/iap_proto.h`。
 - 链接：`Compiler/{boot,recovery,app}.ld` 由 `Config/flash_map.h` + `Compiler/flash_map.ld.in` 预处理生成。
 
-尚未实现（后续阶段）：App 业务（协议/通道框架，docs/②架构契约/①架构与总规划.md §6（M9 路线））、DI/DO/ADC/DAC/PWM
-子板接入、USART1 救援通道（0E 只定义 UDP，另行评审）。0E 升级链路、boot 决策/
-安装/回滚/跳转、recovery 收包与 Staging 写入已于 2026-12-04 落地并板上验收
-（见下文 M4'/M5' 段落）。
+已实现（2026-12-05，代码侧设计文档全实现；M8~M11 段落见下文）：0E 升级链路、
+boot 决策/安装/回滚/跳转、recovery 收包与 Staging 写入（板上验收，M4'/M5' 段落）；
+启动编排类化、通道层骨架（hal::Dma/Adc/LedBlinker、dev::Di/Do/Adc/Dac/Pwm/SpiBus/
+UartPort/InputMonitor、输出注册表）、StartupBase 三工程统一启动骨架、RecordStore
+记录归一、自研 QP 端口迁 `Ports/riscv-wch/qk/`（docs/②架构契约/①架构与总规划.md §6）。
+
+尚未实现：App 业务协议（通道骨架已备，语义/互锁等协议到达后落地）、DI/DO/ADC/
+DAC/PWM 子板接入的**板上验证**（类已落地，验证待 HSE 硬件修复）、USART1 救援通道
+（0E 只定义 UDP，另行评审）、M12 pl_* 本体类化（已排期，docs/②架构契约/①架构与总规划.md §4.16）。
 
 **App 工程已落地网口最小闭环（2026-10-27；2026-11-03 lwIP 2.2.1 重构并上板验证 ping 通；同日完成第一阶段深度审计与修复）**：内置 MAC+PHY 驱动
 （`Platform/Src/pl_eth.c`，逐项对齐官方 EVT `eth_driver.c`；审计修正 MMC 中断掩码值、
@@ -153,7 +160,7 @@ HSE 扰动→网口自动重建→链路恢复路径上板验证通过）。
 
 **App QK 单栈内核迁移（2026-12-03，移除 FreeRTOS/CMSIS）**：AO 内核由
 QP+FreeRTOS 切换为 **QP/C++ 8.1.6 + QK 单栈抢占内核**——QP 官方无 RISC-V QK
-端口，自研 `App/ThirdParty/QP/ports/riscv-wch/qk/`（mstatus.MIE 保存-恢复临界区、
+端口，自研 `Ports/riscv-wch/qk/`（M10 自 ThirdParty 迁出；mstatus.MIE 保存-恢复临界区、
 WCH Software_IRQn 抢占触发、SW_Handler 汇编上下文切换，机制镜像 WCH FreeRTOS
 移植）；FreeRTOS/CMSIS-RTOS2 全部移出 App（源码树删除，回滚见 `freeRTOS` 分支）。
 要点：TIM6 1ms 辅助槽驱动 QTimeEvt（`pl_tick_register_1ms_aux`，主槽仍归 pl_sys
@@ -193,14 +200,36 @@ boot 持平）；`tool/check_sync.py` 改造为「Common 引用一致性 + 残�
 Flash 驱动在验收中修正三处 CH32V407 平台事实（空白字 0xE339E339、FPEC 别名
 地址、256B 页编程 WRBSY 时序，docs/②架构契约/②接口契约.md §2.1），并固化 WCH-LinkE 合并烧录纪律
 （`tool/flash_combined.py` + `wlink_reset_resume`，docs/③工程历史/①工程规范与构建.md（附录卷 II） §6.1）。
-体积（M4'/M5' 时点）：app 55.16%/67.12%、boot 78.06%、recovery 27.04%——超限项已于 M6~M8 收敛回门禁（Boot 56.70%、App 55.65%），历史口径按 docs/③工程历史/②OOP路线史.md §3 记录，收敛路径见 M6 与 release 优化档。
+体积（M4'/M5' 时点）：app 55.16%/67.12%、boot 78.06%、recovery 27.04%——超限项已于 M6~M8 收敛回门禁，历史口径按 docs/③工程历史/②OOP路线史.md §3 记录，收敛路径见 M6 与 release 优化档。
 
-**App 板载 LED 封装已落地（2026-11-05）**：`Device/Common/Led/{Inc,Src}/dev_led.{h,c}`
+**M8~M11 类化实施完成（2026-12-04/05，静态；规划册 docs/②架构契约/①架构与总规划.md）**：
+**M8** 启动编排类化——`hal::Crc::selftest()` 内聚、`hal::Fault` 三工程 HardFault
+归一（跨复位故障记录：App/Recovery=.noinit 变量、Boot=固定地址 0x20022000）、
+`app::Startup` 编排类化、`ao::Stats` 类化（并修复 M6 遗留 hal_rtt 使能分支缺陷）。
+**M9-a** `hal::LedBlinker` 六模式引擎（Off/Solid/Blink500ms/Blink2s/Heartbeat1s/
+Breath3s，多实例，poll+tick_1ms）+ `common::StartupBase` Template Method（三 main
+收缩为 `s_startup.run()`）+ dev::Led 删除。**M9-b** 通道层骨架全量：`hal::Dma`
+（Req 12 项全表 + ADC 循环扫描）、`hal::Adc`（PC0..PC3 四路）、`dev::Di/Do/Dac/
+Pwm/Adc`（PARAM 参数化 + 输出映射 CH1/CH4/CH2/3/5/6）、`ChannelBank` CRTP、编译期
+输出注册表（18 项）、`dev::SpiBus`（轮询 + DMA 异步）、`dev::UartPort`（USART3/7/8）、
+`dev::InputMonitor`（多订阅 sink）、`iap::Command` 对象注册表、`IUsart`/`dev::IEth`
+ChipBackend 接口+impl、`HseMonitor` 观测封装；#29 力度升级（AO 骨架 CRTP、
+`kernel::Result<T,Err>`、EventSink 多订阅）。**M9-c** eth/net 垫片销项（dev_eth
+删除、逻辑并入 `dev::Eth`）、`hal_usart.hpp` 公开头去芯片化、`dev::TestKey` 类化、
+类文件命名统一。**M9-d** `rec::MainLoop` 类化。**M10** 自研 QP 端口迁
+`Ports/riscv-wch/qk/`（-w 覆盖消除）。**M11** `RecordStore<T>` CRTP（BootMeta/Param
+双份记录归一）。验收：四目标构建全绿（app 155,500 B 59.32% / app_debug 155,920 B
+59.48% / boot 19,292 B 58.87% / recovery 46,264 B 28.24%）+ check_sync 全绿 +
+clangd 零诊断（根 `.clangd` 三 fragment 按路径选编译数据库，LLVM clangd 23.1.7，
+四类方言差异告警抑制；gcc -Werror 仍为构建真源）。**板上验证待硬件恢复**
+（HSE 间歇停振未修）；M12 pl_* 本体类化已排期（docs/②架构契约/①架构与总规划.md §4.16）。
+
+**App 板载 LED 封装已落地（2026-11-05；已随 M9-a 上收 hal::LedBlinker 并删除 dev_led，2026-12-05）**：`Device/Common/Led/{Inc,Src}/dev_led.{h,c}`
 （App 独有，boot/recovery 维持裸机主循环直驱，共源收口待用户裁决，check_sync 白名单
 豁免）：模式表 `OFF/SOLID/BLINK_500MS/BLINK_2S/HEARTBEAT_1S`，app 阶段 STAT 常亮、
 RUN 1s 心跳；模式在 init_task 一次性段设置、翻转由 compat_task 循环体的
 `dev_led_poll()` 驱动（存活语义：任务卡死即停闪）。上板验证：三态时序与停闪语义
-逐项通过。详见 docs/②架构契约/②接口契约.md §3.2、docs/②架构契约/①架构与总规划.md §6.4。
+逐项通过。现态：三工程统一 hal::LedBlinker（M9-a 段落）。
 
 **App TCP/UDP 链路测试模块（2026-11-09，临时件）**：拨码 `mode 0` = TCP 服务端（监听
 9528；对端连上后每 10ms 发 `TCP seq=00000000\n` 形式的计数报文），`mode 1` = UDP 每 10ms

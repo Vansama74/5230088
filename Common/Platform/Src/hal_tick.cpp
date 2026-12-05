@@ -13,18 +13,19 @@
 #include "hal_clock.hpp"
 #include "hal_irq.hpp"
 #include "initcall.h"
-#include "pl_sys.h"
 
 #if (BOARD_TICK_TIMER != 6U)
 #error "BOARD_TICK_TIMER 仅支持 6（TIM6）"
 #endif
 
-namespace hal {
+namespace hal
+{
 
-namespace {
-constexpr std::uint32_t k_timer_hz = 1000000U;  /**< 1MHz 计数 */
-constexpr std::uint32_t k_ms_period = 1000U;    /**< 1000 计数 = 1ms */
-}
+namespace
+{
+constexpr std::uint32_t k_timer_hz = 1000000U; /**< 1MHz 计数 */
+constexpr std::uint32_t k_ms_period = 1000U;   /**< 1000 计数 = 1ms */
+} // namespace
 
 volatile std::uint32_t Tick::s_ms = 0U;
 volatile std::uint32_t Tick::s_ms_hi = 0U;
@@ -38,12 +39,14 @@ void Tick::init()
     std::uint32_t pclk = 0U;
     std::uint32_t psc = 0U;
 
-    if (s_initialized) {
+    if (s_initialized)
+    {
         return;
     }
 
     pclk = Clock::pclk_hz(0U);
-    if (pclk < k_timer_hz) {
+    if (pclk < k_timer_hz)
+    {
         return;
     }
 
@@ -75,7 +78,8 @@ std::uint64_t Tick::ms64()
     std::uint32_t ms_second = 0U;
 
     /* 读到稳定的 (hi, lo)：两次读低 32 位相同才采用，避免回绕撕裂 */
-    do {
+    do
+    {
         ms_first = s_ms;
         ms_hi = s_ms_hi;
         ms_second = s_ms;
@@ -90,7 +94,8 @@ std::uint32_t Tick::us()
     std::uint32_t ms_second = 0U;
     std::uint32_t cnt = 0U;
 
-    do {
+    do
+    {
         ms_first = s_ms;
         cnt = static_cast<std::uint32_t>(TIM6->CNT);
         ms_second = s_ms;
@@ -101,13 +106,14 @@ std::uint32_t Tick::us()
 
 /* mcycle 忙等兜底：TIM6 未初始化时使用（hw initcall 早期，如 ETH 的 initcall
    排在 hal_tick 之前却调用延时）。不依赖任何中断与 TIM6 状态。
-   2026-12-04 板上实证：initcall_run → dev::Eth::init → pl_eth_setup → delay_ms
+   板上实证：initcall_run → dev::Eth::init → hal::EthMac::setup → delay_ms
    因 TIM6 未初始化、s_ms 恒 0 而永久死等（QK 迁移移除 RTOS delegate 后暴露）。 */
 static void busy_wait_cycles(std::uint32_t cycles)
 {
-    const std::uint32_t start = pl_sys_cycles();
+    const std::uint32_t start = hal::Clock::cycles();
 
-    while (static_cast<std::uint32_t>(pl_sys_cycles() - start) < cycles) {
+    while (static_cast<std::uint32_t>(hal::Clock::cycles() - start) < cycles)
+    {
     }
 }
 
@@ -117,20 +123,24 @@ void Tick::delay_us(std::uint32_t us)
     std::uint32_t now = 0U;
     std::uint32_t elapsed = 0U;
 
-    if (us == 0U) {
+    if (us == 0U)
+    {
         return;
     }
-    if (us >= k_ms_period) {
+    if (us >= k_ms_period)
+    {
         delay_ms((us + k_ms_period - 1U) / k_ms_period);
         return;
     }
-    if (!s_initialized) {
-        busy_wait_cycles(us * (pl_sys_clk_hz() / 1000000U));
+    if (!s_initialized)
+    {
+        busy_wait_cycles(us * (hal::Clock::hclk_hz() / 1000000U));
         return;
     }
 
     start = static_cast<std::uint32_t>(TIM6->CNT);
-    do {
+    do
+    {
         now = static_cast<std::uint32_t>(TIM6->CNT);
         elapsed = (now + k_ms_period - start) % k_ms_period;
     } while (elapsed < us);
@@ -141,23 +151,27 @@ void Tick::delay_ms(std::uint32_t ms_delay)
     DelayFn delegate = s_delay_delegate;
     std::uint32_t start = 0U;
 
-    if (ms_delay == 0U) {
+    if (ms_delay == 0U)
+    {
         return;
     }
 
     /* RTOS 接入后（App 注册委托）：让出 CPU；未注册：TIM6 忙等 */
-    if (delegate != nullptr) {
+    if (delegate != nullptr)
+    {
         delegate(ms_delay);
         return;
     }
-    if (!s_initialized) {
+    if (!s_initialized)
+    {
         /* TIM6 未就绪（hw initcall 早期）：mcycle 忙等，避免 s_ms 恒 0 死等 */
-        busy_wait_cycles(ms_delay * (pl_sys_clk_hz() / 1000U));
+        busy_wait_cycles(ms_delay * (hal::Clock::hclk_hz() / 1000U));
         return;
     }
 
     start = ms();
-    while (static_cast<std::int32_t>(ms() - start) < static_cast<std::int32_t>(ms_delay)) {
+    while (static_cast<std::int32_t>(ms() - start) < static_cast<std::int32_t>(ms_delay))
+    {
     }
 }
 
@@ -168,10 +182,12 @@ void Tick::set_delay_delegate(DelayFn fn)
 
 err_t Tick::register_1ms(TickCallback cb)
 {
-    if (cb == nullptr) {
+    if (cb == nullptr)
+    {
         return ERR_PARAM;
     }
-    if (s_cb != nullptr) {
+    if (s_cb != nullptr)
+    {
         return ERR_BUSY;
     }
 
@@ -181,10 +197,12 @@ err_t Tick::register_1ms(TickCallback cb)
 
 err_t Tick::register_1ms_aux(TickCallback cb)
 {
-    if (cb == nullptr) {
+    if (cb == nullptr)
+    {
         return ERR_PARAM;
     }
-    if (s_cb_aux != nullptr) {
+    if (s_cb_aux != nullptr)
+    {
         return ERR_BUSY;
     }
 
@@ -197,12 +215,14 @@ void Tick::reconfig()
     std::uint32_t pclk = 0U;
     std::uint32_t psc = 0U;
 
-    if (!s_initialized) {
+    if (!s_initialized)
+    {
         return;
     }
 
     pclk = Clock::pclk_hz(0U);
-    if (pclk < k_timer_hz) {
+    if (pclk < k_timer_hz)
+    {
         return;
     }
 
@@ -218,21 +238,24 @@ void Tick::reconfig()
 
 void Tick::on_tick_isr()
 {
-    if ((TIM6->INTFR & TIM_UIF) != 0U) {
+    if ((TIM6->INTFR & TIM_UIF) != 0U)
+    {
         TIM6->INTFR = static_cast<std::uint16_t>(~TIM_UIF);
         s_ms++;
-        if (s_ms == 0U) {
+        if (s_ms == 0U)
+        {
             s_ms_hi++;
         }
-        if (s_cb != nullptr) {
+        if (s_cb != nullptr)
+        {
             s_cb();
         }
-        if (s_cb_aux != nullptr) {
+        if (s_cb_aux != nullptr)
+        {
             s_cb_aux();
         }
     }
 }
-
 
 } // namespace hal
 

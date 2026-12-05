@@ -27,12 +27,11 @@ virtualFolder:
         - path: ../Common/Platform/Src/hal_irq.cpp
         - path: ../Common/Platform/Src/hal_tick.cpp
         - path: ../Common/Platform/Src/hal_clock.cpp
+        - path: ../Common/Platform/Src/hal_clock_tree.cpp
+        - path: ../Common/Platform/Src/hal_clock_tree_impl.cpp
+        - path: ../Common/Platform/Src/hal_hse_monitor.cpp
         - path: ../Common/Platform/Src/hal_usart.cpp
-        - path: ../Common/Platform/Src/pl_sys.cpp
-        - path: ../Common/Platform/Src/pl_gpio.cpp
-        - path: ../Common/Platform/Src/pl_irq.cpp
         - path: ../Common/Platform/Src/hal_iwdg.cpp
-        - path: ../Common/Platform/Src/pl_uart.cpp
         - path: ../Common/Platform/Src/hal_flash.cpp
         - path: ../Common/Platform/Src/hal_crc.cpp
         - path: ../Common/Platform/Src/hal_led_blinker.cpp
@@ -40,13 +39,13 @@ virtualFolder:
         - path: ../Common/Platform/Src/hal_fault.cpp
         - path: ../Common/Platform/Src/hal_assert.cpp
         - path: ../Common/Platform/Src/hal_log.cpp
-        - path: ../Common/Platform/Src/pl_eth.cpp
-        - path: ../Common/Platform/Src/pl_eth_phy.cpp
-        - path: ../Common/Platform/Src/pl_net.cpp
-        - path: ../Common/Platform/Src/pl_net_adapt.cpp
+        - path: ../Common/Platform/Src/hal_eth_mac.cpp
+        - path: ../Common/Platform/Src/hal_eth_mac_dma.cpp
+        - path: ../Common/Platform/Src/hal_eth_phy.cpp
         - path: ../Common/Platform/Src/hal_rtt.cpp
-        - path: ../Common/Platform/Src/pl_rtc_bkp.cpp
+        - path: ../Common/Platform/Src/hal_rtc.cpp
         - path: ../Common/Platform/Src/svc_net.cpp
+        - path: ../Common/Platform/Src/svc_net_lwip.cpp
       folders: []
     - name: Device
       files:

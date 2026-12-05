@@ -4,7 +4,7 @@
  *
  * 本文件是 LwIP 移植的一部分，只定义编译器/平台相关宏，不包含任何
  * 业务代码或项目头文件（docs/②架构契约/②接口契约.md §6.2 的边界约束：lwip 头文件只在
- * pl_net_adapt.c 出现，arch 头属于 LwIP 自身）。
+ * svc_net_lwip.cpp 出现，arch 头属于 LwIP 自身）。
  */
 
 #ifndef LWIP_ARCH_CC_H

@@ -3,8 +3,8 @@
  * @brief   LwIP 2.2.1 工程配置：NO_SYS=1 轮询模式，静态 IP，IPv4+ARP+ICMP+TCP+UDP
  *
  * 取舍说明：
- *   - NO_SYS=1：无 TCPIP 线程，主循环 pl_net_poll() 里跑 ethernetif_input 与
- *     sys_check_timeouts()；sys_now() 由 pl_net_adapt.c 提供（pl_tick_ms）。
+ *   - NO_SYS=1：无 TCPIP 线程，主循环 svc::Net::poll() 里跑 ethernetif_input 与
+ *     sys_check_timeouts()；sys_now() 由 svc_net_lwip.cpp 提供（hal_tick_ms_c）。
  *   - 协议集：IPv4 + ARP + ICMP + TCP + UDP。TCP/UDP 供 Application 的
  *     链路测试模块（app_net_test.c）使用，DHCP/DNS/IGMP/RAW 仍关闭。
  *   - 校验和：软件计算（CHECKSUM_GEN_* 全开）。CH32 以太网 MAC 有硬件校验和

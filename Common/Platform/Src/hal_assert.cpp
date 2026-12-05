@@ -11,12 +11,13 @@
 #include <cstdio>
 
 #include "board_config.h"
+#include "hal_clock_tree.hpp"
 #include "hal_log.hpp"
 #include "hal_rtt.hpp"
-#include "pl_sys.h"
 #include "hal_tick.hpp"
 
-namespace {
+namespace
+{
 
 constexpr std::uint32_t k_assert_reset_delay_ms = 10U; /**< 复位前给日志留发送窗口 */
 constexpr std::uint32_t k_assert_rtt_line_max = 96U;
@@ -40,10 +41,10 @@ void assert_rtt_dump(const char *file, std::uint16_t line)
     char buf[k_assert_rtt_line_max];
     int len = 0;
 
-    len = snprintf(buf, sizeof(buf), "assert %s:%u count=%lu t=%lu\r\n",
-                   (file == nullptr) ? "?" : file, (unsigned)line,
+    len = snprintf(buf, sizeof(buf), "assert %s:%u count=%lu t=%lu\r\n", (file == nullptr) ? "?" : file, (unsigned)line,
                    (unsigned long)s_last.count, (unsigned long)hal::Tick::ms());
-    if ((len > 0) && (static_cast<size_t>(len) < sizeof(buf))) {
+    if ((len > 0) && (static_cast<size_t>(len) < sizeof(buf)))
+    {
         (void)hal::Rtt::write(buf, static_cast<std::uint32_t>(len));
     }
 #else
@@ -55,7 +56,8 @@ void assert_rtt_dump(const char *file, std::uint16_t line)
 
 } // namespace
 
-namespace hal {
+namespace hal
+{
 
 void Assert::record(const char *file, std::uint16_t line)
 {
@@ -68,7 +70,7 @@ void Assert::fail(const char *file, std::uint16_t line)
     assert_rtt_dump(file, line);
     Log::write(Log::Level::Err, "assert", "%s:%u", (file == nullptr) ? "?" : file, (unsigned)line);
     hal::Tick::delay_ms(k_assert_reset_delay_ms);
-    pl_sys_reset();
+    hal::ClockTree::instance().reset();
 }
 
 const AssertInfo *Assert::last()

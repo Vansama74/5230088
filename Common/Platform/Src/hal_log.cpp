@@ -14,14 +14,15 @@
 #include <cstring>
 
 #include "board_config.h"
-#include "initcall.h"
 #include "hal_rtt.hpp"
-#include "pl_uart.h"
+#include "hal_usart.hpp"
+#include "initcall.h"
 
-namespace {
+namespace
+{
 
-constexpr std::uint32_t k_log_prefix_chars = 3U;  /**< "E[]" 固定 3 字符 */
-constexpr std::uint32_t k_log_tag_chars = 8U;     /**< 标签上限，超出截断 */
+constexpr std::uint32_t k_log_prefix_chars = 3U; /**< "E[]" 固定 3 字符 */
+constexpr std::uint32_t k_log_tag_chars = 8U;    /**< 标签上限，超出截断 */
 constexpr const char *k_log_eol = "\r\n";
 constexpr std::uint32_t k_log_eol_len = 2U;
 constexpr std::uint32_t k_log_isr_line_max = 32U; /**< ISR 事件行 "W[xx] xxxxxxxx xxxxxxxx\r\n" */
@@ -31,7 +32,8 @@ constexpr std::uint32_t k_log_isr_ring_size = 8U; /**< ISR 事件环容量，UAR
 #error "PL_LOG_SINK includes RTT but BOARD_RTT_ENABLE is 0"
 #endif
 
-struct LogIsrEvt {
+struct LogIsrEvt
+{
     std::uint8_t tag_id;
     std::uint32_t v1;
     std::uint32_t v2;
@@ -48,17 +50,18 @@ volatile std::uint32_t s_isr_tail = 0U; /* 只任务写，ISR 读 */
 
 char level_char(hal::Log::Level lvl)
 {
-    switch (lvl) {
-        case hal::Log::Level::Err:
-            return 'E';
-        case hal::Log::Level::Warn:
-            return 'W';
-        case hal::Log::Level::Info:
-            return 'I';
-        case hal::Log::Level::Dbg:
-            return 'D';
-        default:
-            return '?';
+    switch (lvl)
+    {
+    case hal::Log::Level::Err:
+        return 'E';
+    case hal::Log::Level::Warn:
+        return 'W';
+    case hal::Log::Level::Info:
+        return 'I';
+    case hal::Log::Level::Dbg:
+        return 'D';
+    default:
+        return '?';
     }
 }
 
@@ -66,13 +69,15 @@ char level_char(hal::Log::Level lvl)
 void sink_write(const char *buf, std::uint32_t len)
 {
 #if (PL_LOG_SINK == 0) || (PL_LOG_SINK == 2)
-    if (pl_uart_write(pl_uart_get(PL_UART1), buf, len) != ERR_OK) {
+    if (hal::Usart<1>::instance().write(buf, len) != ERR_OK)
+    {
         s_dropped++;
     }
 #endif
 #if (PL_LOG_SINK == 1) || (PL_LOG_SINK == 2)
     /* ------ RTT begin: 上行直写，截断计入丢弃 ------ */
-    if (hal::Rtt::write(buf, len) != len) {
+    if (hal::Rtt::write(buf, len) != len)
+    {
         s_dropped++;
     }
     /* ------ RTT end ------ */
@@ -92,11 +97,13 @@ std::uint32_t isr_line_build(char *dst, std::uint8_t tag_id, std::uint32_t v1, s
     dst[pos++] = k_hex[tag_id & 0x0FU];
     dst[pos++] = ']';
     dst[pos++] = ' ';
-    for (i = 0U; i < 8U; i++) {
+    for (i = 0U; i < 8U; i++)
+    {
         dst[pos++] = k_hex[(v1 >> ((7U - i) * 4U)) & 0x0FU];
     }
     dst[pos++] = ' ';
-    for (i = 0U; i < 8U; i++) {
+    for (i = 0U; i < 8U; i++)
+    {
         dst[pos++] = k_hex[(v2 >> ((7U - i) * 4U)) & 0x0FU];
     }
     dst[pos++] = '\r';
@@ -107,12 +114,13 @@ std::uint32_t isr_line_build(char *dst, std::uint8_t tag_id, std::uint32_t v1, s
 
 } // namespace
 
-namespace hal {
+namespace hal
+{
 
 void Log::init()
 {
 #if (PL_LOG_SINK == 0) || (PL_LOG_SINK == 2)
-    pl_uart_init();
+    hal::Usart<1>::instance().init();
 #endif
 #if (PL_LOG_SINK == 1) || (PL_LOG_SINK == 2)
     /* ------ RTT begin: 控制块初始化（.noinit，软复位保留现场） ------ */
@@ -133,17 +141,20 @@ void Log::write(Level lvl, const char *tag, const char *fmt, ...)
     std::uint32_t name_len = 0U;
 
     if ((lvl == Level::None) || (static_cast<std::uint8_t>(lvl) > static_cast<std::uint8_t>(s_level)) ||
-        (fmt == nullptr) || (!s_ready)) {
+        (fmt == nullptr) || (!s_ready))
+    {
         return;
     }
 
     name_len = static_cast<std::uint32_t>(strlen(name));
-    if (name_len > k_log_tag_chars) {
+    if (name_len > k_log_tag_chars)
+    {
         name_len = k_log_tag_chars;
     }
 
     prefix_len = snprintf(buf, sizeof(buf), "%c[%.*s] ", level_char(lvl), static_cast<int>(name_len), name);
-    if ((prefix_len < 0) || (prefix_len >= static_cast<int>(sizeof(buf)))) {
+    if ((prefix_len < 0) || (prefix_len >= static_cast<int>(sizeof(buf))))
+    {
         s_dropped++;
         return;
     }
@@ -151,13 +162,15 @@ void Log::write(Level lvl, const char *tag, const char *fmt, ...)
     va_start(ap, fmt);
     body_len = vsnprintf(&buf[prefix_len], sizeof(buf) - static_cast<size_t>(prefix_len), fmt, ap);
     va_end(ap);
-    if (body_len < 0) {
+    if (body_len < 0)
+    {
         s_dropped++;
         return;
     }
 
     total_len = prefix_len + body_len;
-    if (total_len > (static_cast<int>(sizeof(buf)) - static_cast<int>(k_log_eol_len) - 1)) {
+    if (total_len > (static_cast<int>(sizeof(buf)) - static_cast<int>(k_log_eol_len) - 1))
+    {
         total_len = static_cast<int>(sizeof(buf)) - static_cast<int>(k_log_eol_len) - 1;
     }
     (void)memcpy(&buf[total_len], k_log_eol, k_log_eol_len);
@@ -174,7 +187,8 @@ void Log::isr(std::uint8_t tag_id, std::uint32_t v1, std::uint32_t v2)
     std::uint32_t len = isr_line_build(line, tag_id, v1, v2);
 
     /* RTT 通道 ISR 可写：直写，截断计入丢弃 */
-    if (hal::Rtt::write(line, len) != len) {
+    if (hal::Rtt::write(line, len) != len)
+    {
         s_dropped++;
     }
     /* ------ RTT end ------ */
@@ -185,13 +199,15 @@ void Log::isr(std::uint8_t tag_id, std::uint32_t v1, std::uint32_t v2)
         std::uint32_t head = s_isr_head;
         std::uint32_t next = (head + 1U) % k_log_isr_ring_size;
 
-        if (next != s_isr_tail) {
+        if (next != s_isr_tail)
+        {
             s_isr_ring[head].tag_id = tag_id;
             s_isr_ring[head].v1 = v1;
             s_isr_ring[head].v2 = v2;
             s_isr_head = next;
         }
-        else {
+        else
+        {
             s_dropped++;
         }
     }
@@ -202,12 +218,14 @@ void Log::poll()
 {
 #if (PL_LOG_SINK == 0) || (PL_LOG_SINK == 2)
     /* 出环直接写 UART（任务上下文）；sink=2 时 RTT 已在 ISR 直写，避免双发 */
-    while (s_isr_tail != s_isr_head) {
+    while (s_isr_tail != s_isr_head)
+    {
         LogIsrEvt evt = s_isr_ring[s_isr_tail];
         char line[k_log_isr_line_max];
         std::uint32_t len = isr_line_build(line, evt.tag_id, evt.v1, evt.v2);
 
-        if (pl_uart_write(pl_uart_get(PL_UART1), line, len) != ERR_OK) {
+        if (hal::Usart<1>::instance().write(line, len) != ERR_OK)
+        {
             s_dropped++;
         }
         s_isr_tail = (s_isr_tail + 1U) % k_log_isr_ring_size;
@@ -219,7 +237,8 @@ void Log::poll()
 
 void Log::set_level(Level lvl)
 {
-    if (static_cast<std::uint8_t>(lvl) > static_cast<std::uint8_t>(Level::Dbg)) {
+    if (static_cast<std::uint8_t>(lvl) > static_cast<std::uint8_t>(Level::Dbg))
+    {
         lvl = Level::Dbg;
     }
 

@@ -10,26 +10,27 @@
 
 #include <cstring>
 
-#include "iap_session.hpp"
-#include "iap_proto.h"
 #include "hal_log.hpp"
-#include "pl_net.h"
 #include "hal_tick.hpp"
+#include "iap_proto.h"
+#include "iap_session.hpp"
 #include "svc_net.hpp"
 
-namespace rec {
+namespace rec
+{
 
-namespace {
+namespace
+{
 
 constexpr std::uint8_t k_bcast[4] = {255U, 255U, 255U, 255U};
 
 /** @brief UDP 传输实现：应答回源；广播请求 → 广播应答（docs/②架构契约/④远程升级协议.md §3.5）。 */
-class UdpTransport final : public iap::Transport {
-public:
+class UdpTransport final : public iap::Transport
+{
+  public:
     err_t send(const std::uint8_t *buf, std::uint32_t len) override
     {
-        const bool bcast = (s_src[0] == 255U) && (s_src[1] == 255U) && (s_src[2] == 255U) &&
-                           (s_src[3] == 255U);
+        const bool bcast = (s_src[0] == 255U) && (s_src[1] == 255U) && (s_src[2] == 255U) && (s_src[3] == 255U);
         const std::uint8_t *dst = bcast ? k_bcast : s_src;
 
         return svc::Net::instance().udp_sendto(dst, s_src_port, buf, (std::uint16_t)len);
@@ -50,8 +51,7 @@ std::uint16_t UdpTransport::s_src_port = IAP_UDP_PORT;
 iap::Session s_session;
 UdpTransport s_transport;
 
-void on_udp(void *ctx, const std::uint8_t src_ip[4], std::uint16_t src_port,
-            const void *buf, std::uint16_t len)
+void on_udp(void *ctx, const std::uint8_t src_ip[4], std::uint16_t src_port, const void *buf, std::uint16_t len)
 {
     (void)ctx;
 
@@ -62,7 +62,8 @@ void on_udp(void *ctx, const std::uint8_t src_ip[4], std::uint16_t src_port,
 
 void apply_ip(const std::uint8_t ip[4], const std::uint8_t mask[4], const std::uint8_t gw[4])
 {
-    if (pl_net_set_ip(ip, mask, gw) != ERR_OK) {
+    if (svc::Net::instance().set_ip(ip, mask, gw) != ERR_OK)
+    {
         hal::Log::write(hal::Log::Level::Err, "iap", "apply ip failed");
     }
 }
@@ -74,10 +75,12 @@ void rec_iap_init()
     s_session.init(iap::Role::Recovery, &s_transport);
     s_session.set_apply_ip(apply_ip);
 
-    if (!svc::Net::instance().udp_listen(IAP_UDP_PORT, on_udp, nullptr)) {
+    if (!svc::Net::instance().udp_listen(IAP_UDP_PORT, on_udp, nullptr))
+    {
         hal::Log::write(hal::Log::Level::Err, "iap", "udp listen %u failed", (unsigned)IAP_UDP_PORT);
     }
-    else {
+    else
+    {
         hal::Log::write(hal::Log::Level::Info, "iap", "udp %u listening", (unsigned)IAP_UDP_PORT);
     }
 }

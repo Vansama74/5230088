@@ -3,8 +3,8 @@
  * @brief   LwIP 2.2.1 工程配置：NO_SYS=1 轮询模式，静态 IP，仅 ICMP/ARP
  *
  * 取舍说明：
- *   - NO_SYS=1：无 TCPIP 线程，主循环 pl_net_poll() 里跑 ethernetif_input 与
- *     sys_check_timeouts()；sys_now() 由 pl_net_adapt.c 提供（pl_tick_ms）。
+ *   - NO_SYS=1：无 TCPIP 线程，主循环 svc::Net::poll() 里跑 ethernetif_input 与
+ *     sys_check_timeouts()；sys_now() 由 svc_net_lwip.cpp 提供（hal_tick_ms_c）。
  *   - 仅 IPv4 + ICMP + ARP：本轮目标只响应 ping；TCP/UDP/DHCP/DNS/IGMP 全部关闭，
  *     对应源文件未编入工程，待 TCP 业务阶段再开启并补文件。
  *   - 校验和：软件计算（CHECKSUM_GEN_* 全开）。CH32 以太网 MAC 有硬件校验和

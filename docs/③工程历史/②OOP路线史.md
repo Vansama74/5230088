@@ -1,8 +1,7 @@
 # 31 OOP 路线史
 
 > 状态：**v4 裁决落定版**（2026-12-04：五项裁决全部定案，§5；按本册实施 P0→M7）。
-> **P0 公共库基建已落地（2026-12-04）**：Common/ 建成、三工程 `../Common` 引用、
-> EIDE spike 通过、四目标构建全绿、check_sync 已改造（§1.3、§4）。
+> **P0→M11 全部实施完成（2026-12-05）**：Common/ 单一来源、四目标构建全绿、check_sync 全绿；M8~M11 路线与 29+4 条裁决在 docs/②架构契约/①架构与总规划.md（§2/§6，本册 §4 有 M8~M12 行）；**M12 pl_* 本体类化已排期待实施**（docs/②架构契约/①架构与总规划.md §4.16）。
 > 定位：本册是「以面向对象思想完成整个项目构建」的**对象模型、类契约与路线**的单一真源；后续设计以本册为准。
 > 背景一句话：M4/M5 翻译版已落地为可回滚基线；自审确认「翻译 ≠ OOP」，本册给出目标路线。历史细节不再保留。
 
@@ -24,8 +23,11 @@
 | L5 | `svc::Net` | ✅ 已实现（M4'） | docs/②架构契约/②接口契约.md（附录卷 II） §5.1 |
 | L6 | 五个 QP AO 类 | ✅ 已实现 | docs/②架构契约/①架构与总规划.md §4.13（原 docs/09 §4、docs/②架构契约/②接口契约.md（附录卷 II） §6 |
 | L6 | `app::Startup` / `ao::Stats` | ✅ 已实现（M8-c，2026-12-04） | docs/②架构契约/②接口契约.md（附录卷 II） §1.3、docs/②架构契约/①架构与总规划.md §4.15.2 |
+| L3 | `hal::Dma` / `hal::Adc` / `hal::LedBlinker` / `common::StartupBase` | ✅ 已实现（M9-a/b，2026-12-05） | docs/②架构契约/①架构与总规划.md §4.1~§4.3、§4.15.2（契约冻结入 ②接口契约 待办） |
+| L4 | `dev::Di` / `dev::Do` / `dev::Adc` / `dev::Dac` / `dev::Pwm` / `dev::SpiBus` / `dev::UartPort` / `dev::InputMonitor` / `dev::IEth` / `iap::Command` / `IUsart` / `HseMonitor` | ✅ 已实现（M9-b，2026-12-05） | docs/②架构契约/①架构与总规划.md §4.4~§4.10（契约冻结入 ②接口契约 待办） |
+| — | `RecordStore<T>` CRTP（BootMeta/Param 归一） | ✅ 已实现（M11，2026-12-05） | docs/②架构契约/①架构与总规划.md #24 |
 
-类化覆盖率口径：11 个模块（附录 B）；M6~M8 已完成六模块类化与角色层收尾，宽松口径 11/11（附录 B 注：UART 严格口径待测试件删除后复核）。
+类化覆盖率口径：11 个模块（附录 B）；M6~M8 已完成六模块类化与角色层收尾，宽松口径 11/11（附录 B 注：UART 严格口径待测试件删除后复核）；M9~M11 通道层与记录层全量类化（上两行），M12 pl_* 本体类化为余量（docs/②架构契约/①架构与总规划.md §4.16）。
 
 ### 1.2 三工程使用面矩阵（目标态）
 
@@ -175,18 +177,9 @@ public:
 
 | 约束 | 值 |
 |---|---|
-| App Flash / RAM 红线 | 50% / 78%（M4'/M5' + 清理后：app 55.16% / 67.12%——**超 50% 评审线，需评审**；物理上限 256KB 仍宽裕） |
-| Bootloader 分区 | 32KB（M4'/M5' + 清理后 **78.06%**：功能落地 + 兜底裁剪 -Os/去 RTT；**超 65% 门禁，收敛路径：M5' 后续把 Boot 翻译版 Platform 换 Common 类 + release 优化档**） |
-| Recovery | 无红线（M4'/M5' + 清理后 27.04% / 51.55%） |
-
-M4'/M5' 实测体积（2026-12-04 历史值；M6~M8 已收敛回门禁，见 §4 各行）：app 144,608 B（iap 会话/存储/
-传输新增）、boot 25,580 B（决策/安装/回滚/跳转 + dev::BootMeta/dev::Param）、
-recovery 44,308 B（0E 全命令集 + udp.c + 记录存储）。App 超 50% 评审线、
-Boot 超 65% 门禁，均按 §3 兜底口径记录；收敛路径：M6（App 垫片删除）与
-release 优化档 / Boot 换 Common 类。**板上验收已通过（2026-12-04）**：
-0E 升级全流程 + 连续两轮可重复；Flash 驱动在验收中修正三处平台事实
-（空白值 0xE339E339、FPEC 别名地址、256B 页编程时序），详见 docs/②架构契约/②接口契约.md §2.1
-与 docs/③工程历史/①工程规范与构建.md（附录卷 II） §6.1 烧录纪律。
+| App Flash / RAM 红线 | 50% / 78%（当前 M9 后：app 59.32% / RAM 67%——**超 50% 评审线，需评审**；物理上限 256KB 仍宽裕） |
+| Bootloader 分区 | 32KB（当前 M9 后 58.87%，65% 门禁内） |
+| Recovery | 无红线（当前 M9 后 28.24%） |
 | Boot OOP 子集成本 | 净增约 3.5~4.5KB text + 2KB bss（Usart\<1\> 使用面 + gc-sections 丢弃其余实例与 autobaud；实测据 App 对象级数据） |
 | OOP 体积税 | 无（App hal 类落地实测：RAM 总量不变、.data→.bss） |
 | Common 模型 | 单一来源无同步成本；Boot 只链接其引用类（使用面实例化） |
@@ -205,6 +198,10 @@ M5' 第一步为体积 spike：仅链接 Boot 使用面的最小工程实测，�
 | **M6 App 收尾类化** ✅（裁决 3=A；2026-12-04 完成） | Flash/Iwdg/Crc/Log/Rtt/Assert 六模块类化入 Common；App 消费面迁移（NetAO→svc::Net）；App 的 pl_* 全部删除；docs/②架构契约/②接口契约.md 过程式契约撤换；**Application 审查发现 C1~C10 处置（附录 C）** | 构建全绿；覆盖率 11/11（宽松口径，UART 严格口径待测试件删除后复核——附录 C C1/C2）；QK + M3 全回归；附录 C 全部勾销 |
 | **M7 收口** ✅（2026-12-04，除板上回归） | 三工程无自研副本、全引 Common；check_sync 新职责全绿；文档终审 | **已达成（静态）**：Boot 删除 9 个自研 pl_* 副本（仅保留 pl_sys HSI-only 特化），改链 Common 类与垫片；check_sync 三工程一致（Boot 精确集 16/16）；Boot 体积 27,680→18,164 B（84.5%→55.4%，回到 65% 门禁内）；App/Recovery 不变。板上回归待硬件恢复（HSE 间歇停振，串口/网络不可用） |
 | **M8 启动编排与角色层类化** ✅（2026-12-04，静态；规划册 docs/②架构契约/①架构与总规划.md） | M8-a `hal::Crc::selftest()` 内聚（三 main 调用点替换）；M8-b `hal::Fault` 三工程归一（HardFault 三 handler 统一 + Recovery 补齐 + QP 断言现场并入）；M8-c `app::Startup`（main 收缩至 4 行）+ `ao::Stats` 类化（C9 收尾）+ `app_ao_ready` 归 Startup。M8-d（Boot LED 服务、`rec::MainLoop`）后置 | **已达成（静态）**：check_sync 全绿；四目标构建全绿（app 145,896 B 55.65% / app_debug 146,320 B 55.82% / boot 18,580 B 56.70% / recovery 45,220 B 27.60%）；顺手修复 M6 遗留缺陷：hal_rtt.cpp RTT 使能分支 write 未类化（app_debug 自 M6 起链接失败） |
+| **M9 通道层 + 消费面收口** ✅（2026-12-05，静态；规划册 docs/②架构契约/①架构与总规划.md §4/§6） | M9-a hal::LedBlinker 六模式引擎 + common::StartupBase Template Method（三 main 收缩为 `s_startup.run()`）+ dev::Led 删除；M9-b 通道层骨架全量（hal::Dma Req 全表+ADC 循环扫描、hal::Adc、dev::Di/Do/Dac/Pwm/Adc、ChannelBank CRTP、输出注册表 18 项、dev::SpiBus 轮询+DMA 异步、dev::UartPort、dev::InputMonitor、iap::Command 对象表、IUsart+dev::IEth ChipBackend、HseMonitor）+ #29 力度升级（AO 骨架 CRTP、SPI DMA 异步、kernel::Result<T,Err>、EventSink 多订阅、dev::IEth）；M9-c eth/net 垫片销项、hal_usart 公开头去芯片化、dev::TestKey 类化、②接口契约 §12 物理删除、dev_eth 垫片删除、类文件命名统一（附录 C C1 销项）；M9-d rec::MainLoop 类化 | **已达成（静态）**：四目标构建全绿（app 155,500 B 59.32% / app_debug 155,920 B 59.48% / boot 19,292 B 58.87% / recovery 46,264 B 28.24%）+ check_sync 全绿；板上单通道验证待硬件恢复 |
+| **M10 Ports/ 目录重组** ✅（2026-12-05，静态；docs/②架构契约/①架构与总规划.md §6/§3.1.1 杠杆 3） | 自研 QP 端口移出 ThirdParty → 仓库根 Ports/riscv-wch/qk/（-w 覆盖消除，端口告警不再抑制） | **已达成（静态）**：三工程构建全绿 + check_sync 全绿 |
+| **M11 RecordStore 抽象** ✅（2026-12-05，静态；#24） | BootMeta/Param 归一为 RecordStore\<T\> CRTP（注入原语 read_valid/read_raw/erase/write_raw/is_active_b/compute_crc） | **已达成（静态）**：三工程构建全绿；板上 Boot 安装/Recovery 升级回归待硬件恢复 |
+| **M12 pl_* 本体类化** ⬜（已排期，待实施；docs/②架构契约/①架构与总规划.md §4.16，裁决 #30~#33，三批全静态） | a：pl_gpio/irq/rtc_bkp/uart 垫片吸收（纯减法）；b：hal::EthMac+EthPhy + svc::Net 全吸收 + dev::Eth 公开头去 pl_eth 类型；c：pl_sys 时钟树类化（739 行，**板上验证第一优先回归**） | 四目标构建全绿 + 全仓 pl_* 清零 + check_sync；板上回归清单入附录 A |
 
 ---
 
@@ -238,6 +235,7 @@ M5' 第一步为体积 spike：仅链接 Boot 使用面的最小工程实测，�
 2. M4' Recovery：网口 bring-up、ping、UDP 10011、复位原因日志、IWDG。
 3. M5' Bootloader：启动横幅、跳转 App、升级/回滚流程。
 4. 纪律：调试 halt 勿超 5s（IWDG 复位污染实验，既有教训）。
+5. **M9~M11（静态已验收，板上待 HSE 修复）**：LED 三工程模式比对（M9-a）；单通道验证（M9-b：DI 翻转/DO 输出/ADC 校准/DAC-PWM 波形/SPI 回环/串口收发）；0E 升级全链路回归（M11 RecordStore 动 Flash 路径）；M12-c pl_sys 时钟树类化后为第一优先回归。清单与顺序见 docs/③工程历史/③Agent交接说明.md §6 待办 1。
 
 ## 附录 B：类化覆盖率口径
 
@@ -250,7 +248,7 @@ M5' 第一步为体积 spike：仅链接 Boot 使用面的最小工程实测，�
 
 ## 附录 C：Application 层 OOP 审查发现（2026-12-04 登记）
 
-> 2026-12-04 按 cpp-oop-style / cpp-oop-design / SOLID 口径对 `App/Application`
+> 2026-12-04 按 cpp-oop-style / cpp-oop-design / SOLID 口径对 `App/Application`（2026-12-05 起基建层收纳为 `App/Application/Infra/`）
 > 审查。结构性债（pl_* 直消费、测试模块）与 M4'/M6 排程重合，此处登记全部
 > 发现与处置（编号 C1~C10），修复后勾销。已确认**不是**问题的部分（不登记）：
 > Q_STATE_DEF+switch 为 QP/QHsm 规范写法、ISR 桥只投事件、main 启动编排直调
@@ -259,14 +257,14 @@ M5' 第一步为体积 spike：仅链接 Boot 使用面的最小工程实测，�
 
 | # | 发现 | 位置 | 处置阶段 | 状态 |
 |---|---|---|---|---|
-| C1 | Application 直消费 pl_* 过程式面（≈130 调用点，L6→L3）；Supervisor 串口重同步绕开已实现的 hal::Usart | Application 全层、app_supervisor_ao.cpp:172-179 | M6（pl_* 全删） |
+| C1 | Application 直消费 pl_* 过程式面（≈130 调用点，L6→L3）；Supervisor 串口重同步绕开已实现的 hal::Usart | Application/Infra 全层、app_supervisor_ao.cpp:172-179 | M6（pl_* 全删） |
 | C1 补记 | **M8-c 机械搬运漏网（2026-12-05 补）**：app_main.cpp 不在 M6 审查范围，eth/net 垫片（dev_eth_get_mac/dev_eth_start/pl_net_get_ip）漏迁；M9-a 已在 app::Startup 换 dev::Eth/svc::Net 类接口销项 | app_startup.cpp | M9-a | **已销项（2026-12-05）** | **大部分完成（2026-12-04）**：Log/Tick/Gpio/Iwdg/Flash/Crc/Assert/Rtt/Net/Eth 消费面全部迁移；Supervisor 已完成；仅 app_uart_test 的 pl_uart（随 C2）与 app_net_test 的 pl_net_link_up 前置声明待 C2 处理 |
-| C2 | 临时测试件 app_net_test.cpp（1108 行）/app_uart_test.cpp（379 行）纯 C-in-C++：文件级 ctx struct + static 函数 + void 自由函数 API | Application/Src | 临时件生命周期评审（删除 vs 类化），M6 | **评审结论（2026-12-04）：保留**——两件是产品测试命令的实现（NetAO/TestAO 直接调用 set_mode/stop/poll），非纯调试件；类化成本高（~1500 行，且需与 lwIP C API 对接）。后续如需类化单独排期；pl_uart 垫片随之保留 |
+| C2 | 临时测试件 app_net_test.cpp（1108 行）/app_uart_test.cpp（379 行）纯 C-in-C++：文件级 ctx struct + static 函数 + void 自由函数 API | Application/Infra/Src | 临时件生命周期评审（删除 vs 类化），M6 | **评审结论（2026-12-04）：保留**——两件是产品测试命令的实现（NetAO/TestAO 直接调用 set_mode/stop/poll），非纯调试件；类化成本高（~1500 行，且需与 lwIP C API 对接）。后续如需类化单独排期；pl_uart 垫片随之保留 |
 | C3 | Supervisor 7 个文件级自由函数读 AO 自身状态（read_dip_mode/publish_*/route_mode，Feature Envy）；NetAO 的 post_heartbeat/health_name 同 | app_supervisor_ao.cpp:53-142 | M6 顺手改私有成员方法 | **已完成（2026-12-04）**：5 个自由函数改私有成员方法；NetAO 的均在类内 |
 | C4 | lwIP err_t 与 Kernel err_t 撞名，靠手抄 extern "C" 前置声明躲避（原型漂移无编译器兜底） | app_net_test.cpp:25-28 | **M4'**（svc::Net 契约定网络层错误类型，禁止手抄声明） | **已缓解（2026-12-04）**：hal_tick.hpp 提供 C 边界 hal_tick_ms_c()，lwIP 适配层不再手抄函数原型；err_t 类型撞名本身属 lwIP 集成约束，登记为已知限制 |
 | C5 | NetAO waiting_link/running 逐字重复 TCP/UDP/SET_IP/TEST_STOP 五个 case（restarting 第三份 defer 变体）；QAsm 扁平状态未用父状态复用 | app_net_ao.cpp:227-246、288-305 | M6（NetAO 消费面迁移同批：上移父状态或 cmd_dispatch） | **已完成（2026-12-04）**：handle_common_cmd（CmdResult 三值）上移两状态重复 case；restarting 的 defer 语义不同保留自处理 |
 | C6 | 模式魔法数跨模块裸传：Supervisor `mode<=6`、NetAO `set_mode(0/1)`；TestKind enum class 已存在未用，0=TCP/1=UDP 语义三处重复硬编码 | app_supervisor_ao.cpp:109、app_net_ao.cpp:230 | M6 | **已完成（2026-12-04）**：set_mode 复用 ao_evt::TestKind（NetTcp/NetUdp），APP_NET_TEST_MODE_TCP/UDP 宏删除 |
-| C7 | app_net_test.cpp 双引擎：net_test_* 与 net_bench_* 平行子系统，#if 二选一 | Application/Src | 随 C2（拆两文件 + 公共接口） | **随 C2 保留（2026-12-04）**：双引擎用于量产/压测构建切换，拆分收益低于风险，登记为已知结构 |
+| C7 | app_net_test.cpp 双引擎：net_test_* 与 net_bench_* 平行子系统，#if 二选一 | Application/Infra/Src | 随 C2（拆两文件 + 公共接口） | **随 C2 保留（2026-12-04）**：双引擎用于量产/压测构建切换，拆分收益低于风险，登记为已知结构 |
 | C8 | 死代码：NetAO::down_since_ms_ 从未引用；EvtHeartbeat::stack_free_words QK 单栈后恒 0（4 处写 0，与 docs/②架构契约/②接口契约.md（附录卷 II） §2.2 载荷契约漂移） | app_net_ao.h:54、ao_events.hpp | 随 C5 同批清理 | **已完成（2026-12-04）**：两处删除，docs/②架构契约/②接口契约.md（附录卷 II） §2.2 契约同步 |
 | C9 | ao_stats 全局对象+自由函数（s_ao/s_pool_drop/s_trace）；池尺寸阈值 16/48/160 与 ao_pool.cpp 重复硬编码（改池尺寸会静默漏一处） | ao_stats.cpp、ao_pool.cpp | M6（阈值提取为共享常量） | **已完成（2026-12-04）**：ao::pool::k_*_evt_size 单一定义，两处共用 |
 | C10 | 文档漂移：docs/②架构契约/②接口契约.md（附录卷 II） §1.3/§6.1「QHsm+QActive 多重继承」为 QP6/7 形态（8.1.6 实际 QActive:QAsm 自带状态机，**实现正确、文档过期**）；app_test_ao.h 契约①仍写 TestAO 驱动 app_net_test_poll（已迁 NetAO）；NetAO/DiagAO 头注释残留 FreeRTOS 时代「创建任务」 | docs/②架构契约/②接口契约.md（附录卷 II） §1.3/§6.1、app_test_ao.h 等 | docs/②架构契约/②接口契约.md（附录卷 II） 修订随 M6；头注释随对应阶段顺手改 | **已完成（2026-12-04）**：docs/②架构契约/②接口契约.md（附录卷 II） 两处修订为单一 QActive/QAsm 形态；三处头注释更新 |
