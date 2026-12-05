@@ -24,6 +24,7 @@
         "EIDE.RISCV.InstallDirectory": "${userRoot}/.eide/tools/wch-gcc12",
         "EIDE.RISCV.ToolPrefix": "riscv-wch-elf-",
         "EIDE.OpenOCD.ExePath": "${userRoot}/.eide/tools/wch-openocd/OpenOCD/bin/openocd.exe",
+        "clangd.path": "C:/Program Files/LLVM/bin/clangd.exe",
         "clangd.arguments": [
             "--query-driver=**/riscv-wch-elf-*"
         ],
