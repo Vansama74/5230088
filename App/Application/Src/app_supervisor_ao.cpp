@@ -19,6 +19,7 @@
 #include "hal_log.hpp"
 #include "pl_net.h"
 #include "pl_sys.h"
+#include "hal_hse_monitor.hpp"
 #include "hal_tick.hpp"
 #include "hal_usart.hpp"
 
@@ -208,7 +209,7 @@ Q_STATE_DEF(Supervisor, running)
             std::uint32_t events = 0U;
 
             /* 时钟服务：ISR 只检测；串口重同步非阻塞推进，超时才强制重建 */
-            pl_sys_clk_service();
+            hal::HseMonitor::instance().service(); /* #28 观测封装（内部转发 pl_sys_clk_service） */
             events = pl_sys_clk_events_take();
             if (events != 0U) {
                 pending_clk_events_ |= events;

@@ -242,6 +242,18 @@ void Session::on_datagram(const std::uint8_t *buf, std::uint32_t nbytes)
     (this->*s_handlers[n])(m_req_);
 }
 
+err_t Session::exec_cmd(std::uint8_t cmd)
+{
+    const std::uint8_t n = cmd & 0x7U;
+
+    if ((n == 0U) || (s_handlers[n] == nullptr)) {
+        return ERR_UNSUPPORTED;
+    }
+    (this->*s_handlers[n])(m_req_);
+
+    return ERR_OK;
+}
+
 void Session::h_report_ip(const Frame & /*req*/)
 {
     dev_param_t p = {};

@@ -61,6 +61,10 @@ public:
         return rx_frames_;
     }
 
+    /** @brief 公开命令处理入口（iap::Command 转发面，裁决 #27）：
+     *  按处理器表执行当前请求帧对应命令；无处理器返回 ERR_UNSUPPORTED。 */
+    err_t exec_cmd(std::uint8_t cmd);
+
 private:
     using HandlerFn = void (Session::*)(const Frame &req);
 

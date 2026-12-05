@@ -16,6 +16,15 @@
 #define BOARD_PORT_D            (3U)
 #define BOARD_PORT_E            (4U)
 
+
+/* CN1 12 路 DI（低有效；逻辑通道 1..12 → MCU 脚，docs/①硬件/①主控板硬件详情.md §7.1） */
+#define BOARD_DI_PORT(ch)   ((ch)==1U?BOARD_PORT_A:((ch)<=4U?BOARD_PORT_C:BOARD_PORT_D))
+#define BOARD_DI_PIN(ch)    ((ch)==1U?15U:((ch)==2U?10U:((ch)==3U?11U:((ch)==4U?12U:((ch)-5U)))))
+
+/* CN3 12 路 DO（高有效；10k 下拉端接，docs/①硬件/①主控板硬件详情.md §7.3） */
+#define BOARD_DO_PORT(ch)   ((ch)==6U?BOARD_PORT_D:((ch)==7U?BOARD_PORT_D:((ch)==5U?BOARD_PORT_D:((ch)==8U?BOARD_PORT_C:((ch)==4U?BOARD_PORT_D:((ch)==9U?BOARD_PORT_C:((ch)==3U?BOARD_PORT_D:((ch)==10U?BOARD_PORT_C:((ch)==2U?BOARD_PORT_D:((ch)==11U?BOARD_PORT_C:((ch)==1U?BOARD_PORT_D:BOARD_PORT_A)))))))))))
+#define BOARD_DO_PIN(ch)    ((ch)==1U?9U:((ch)==2U?10U:((ch)==3U?11U:((ch)==4U?12U:((ch)==5U?13U:((ch)==6U?14U:((ch)==7U?15U:((ch)==8U?6U:((ch)==9U?7U:((ch)==10U?8U:((ch)==11U?9U:8U)))))))))))
+
 /* USART1 = 日志/命令口，PA9=TX、PA10=RX，默认复用，无需重映射（11-03 网表无交叉） */
 #define BOARD_USART1_TX_PORT    BOARD_PORT_A
 #define BOARD_USART1_TX_PIN     (9U)
