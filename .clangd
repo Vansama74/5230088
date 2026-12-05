@@ -1,0 +1,75 @@
+# 仓库根 clangd 配置：Common/、Ports/ 等共享目录下的文件会向上找到本文件。
+# 按路径前缀选择对应工程的编译数据库（clangd fragment 机制，第一个命中生效）。
+If:
+  PathMatch: Bootloader/.*
+CompileFlags:
+  CompilationDatabase: ./build/Bootloader
+  Add:
+    - --target=riscv32-unknown-elf
+    - -Wno-unknown-attributes
+    - -Wno-unknown-warning-option
+    - -Wno-ignored-attributes
+    - -isystem
+    - C:/wch-gcc12/riscv-wch-elf/include
+    - -isystem
+    - C:/wch-gcc12/riscv-wch-elf/include/c++/12.2.0
+    - -isystem
+    - C:/wch-gcc12/riscv-wch-elf/include/c++/12.2.0/riscv-wch-elf
+    - -isystem
+    - C:/wch-gcc12/riscv-wch-elf/include/c++/12.2.0/backward
+    - -isystem
+    - C:/wch-gcc12/lib/gcc/riscv-wch-elf/12.2.0/include
+    - -isystem
+    - C:/wch-gcc12/lib/gcc/riscv-wch-elf/12.2.0/include-fixed
+  Remove:
+    - "-isystemc:.*"
+  Compiler: C:\Users\yy\.eide\tools\wch-gcc12\bin\riscv-wch-elf-gcc.exe
+---
+If:
+  PathMatch: Recovery/.*
+CompileFlags:
+  CompilationDatabase: ./build/Recovery
+  Add:
+    - --target=riscv32-unknown-elf
+    - -Wno-unknown-attributes
+    - -Wno-unknown-warning-option
+    - -Wno-ignored-attributes
+    - -isystem
+    - C:/wch-gcc12/riscv-wch-elf/include
+    - -isystem
+    - C:/wch-gcc12/riscv-wch-elf/include/c++/12.2.0
+    - -isystem
+    - C:/wch-gcc12/riscv-wch-elf/include/c++/12.2.0/riscv-wch-elf
+    - -isystem
+    - C:/wch-gcc12/riscv-wch-elf/include/c++/12.2.0/backward
+    - -isystem
+    - C:/wch-gcc12/lib/gcc/riscv-wch-elf/12.2.0/include
+    - -isystem
+    - C:/wch-gcc12/lib/gcc/riscv-wch-elf/12.2.0/include-fixed
+  Remove:
+    - "-isystemc:.*"
+  Compiler: C:\Users\yy\.eide\tools\wch-gcc12\bin\riscv-wch-elf-gcc.exe
+---
+# 默认（App/、Common/、Ports/、docs/ 等其余路径）：App 数据库
+CompileFlags:
+  CompilationDatabase: ./build/App
+  Add:
+    - --target=riscv32-unknown-elf
+    - -Wno-unknown-attributes
+    - -Wno-unknown-warning-option
+    - -Wno-ignored-attributes
+    - -isystem
+    - C:/wch-gcc12/riscv-wch-elf/include
+    - -isystem
+    - C:/wch-gcc12/riscv-wch-elf/include/c++/12.2.0
+    - -isystem
+    - C:/wch-gcc12/riscv-wch-elf/include/c++/12.2.0/riscv-wch-elf
+    - -isystem
+    - C:/wch-gcc12/riscv-wch-elf/include/c++/12.2.0/backward
+    - -isystem
+    - C:/wch-gcc12/lib/gcc/riscv-wch-elf/12.2.0/include
+    - -isystem
+    - C:/wch-gcc12/lib/gcc/riscv-wch-elf/12.2.0/include-fixed
+  Remove:
+    - "-isystemc:.*"
+  Compiler: C:\Users\yy\.eide\tools\wch-gcc12\bin\riscv-wch-elf-gcc.exe

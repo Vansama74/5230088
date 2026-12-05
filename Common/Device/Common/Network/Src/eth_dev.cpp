@@ -56,7 +56,7 @@ void Eth::link_changed(pl_eth_link_t link)
 
     if (up) {
         hal::Log::write(hal::Log::Level::Info, "eth",
-               "link up %luM %s", pl_eth_link_mbps(),
+               "link up %luM %s", (unsigned long)pl_eth_link_mbps(),
                pl_eth_link_full_duplex() ? "full" : "half");
     }
     else {
