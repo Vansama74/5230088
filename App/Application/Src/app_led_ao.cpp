@@ -9,7 +9,8 @@
 
 #include "ao_events.hpp"
 #include "app_diag_ao.h"
-#include "dev_led.h"
+#include "app_startup.h"
+#include "hal_led_blinker.hpp"
 
 namespace app {
 
@@ -44,8 +45,8 @@ Q_STATE_DEF(LedAO, initial)
 {
     (void)e;
 
-    dev::Led::stat().set(dev::LedMode::Solid);
-    dev::Led::run().set(dev::LedMode::Breath2s); /* 阶段指示：App 时 RUN 2s 一次呼吸 */
+    app::Startup::stat_led().set_mode(hal::LedBlinker::Mode::Solid);
+    app::Startup::run_led().set_mode(hal::LedBlinker::Mode::Breath3s); /* 阶段指示：RUN 3s 呼吸 */
     tick_.armX(k_tick_ms, k_tick_ms);
 
     return tran(Q_STATE_CAST(&LedAO::running));
@@ -61,13 +62,13 @@ Q_STATE_DEF(LedAO, running)
         case ao_evt::SIG_LED_SET: {
             auto const *ev = Q_EVT_CAST(ao_evt::EvtLed);
 
-            dev::Led::stat().set(static_cast<dev::LedMode>(ev->stat_mode));
-            dev::Led::run().set(static_cast<dev::LedMode>(ev->run_mode));
+            app::Startup::stat_led().set_mode(static_cast<hal::LedBlinker::Mode>(ev->stat_mode));
+            app::Startup::run_led().set_mode(static_cast<hal::LedBlinker::Mode>(ev->run_mode));
             return Q_RET_HANDLED;
         }
         case ao_evt::SIG_TIMEOUT: {
-            dev::Led::stat().poll();
-            dev::Led::run().poll();
+            app::Startup::stat_led().poll();
+            app::Startup::run_led().poll();
 
             if (++hb_ticks_ >= k_hb_ticks) {
                 hb_ticks_ = 0U;

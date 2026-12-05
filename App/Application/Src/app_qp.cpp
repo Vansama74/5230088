@@ -16,7 +16,7 @@
 #include "ao_pool.hpp"
 #include "app_diag_ao.h"
 #include "app_startup.h"
-#include "dev_led.h"
+#include "app_startup.h"
 #include "hal_fault.hpp"
 #include "hal_tick.hpp"
 
@@ -35,7 +35,8 @@ volatile std::uint32_t g_qk_idle_sp = 0U;
    不投事件——1ms 事件流会挤占 AO 队列导致心跳丢失/喂狗停（2026-12-04 实证）。 */
 static void qk_tick_cb(void)
 {
-    dev::Led::breath_tick_1ms();
+    app::Startup::run_led().tick_1ms();
+    app::Startup::stat_led().tick_1ms();
     QK_ISR_ENTRY();
     QP::QTimeEvt::tick(0U, nullptr);
     QK_ISR_EXIT();

@@ -88,8 +88,8 @@ struct EvtNetIp : QP::QEvt {
 };
 
 struct EvtLed : QP::QEvt {
-    std::uint8_t stat_mode; /**< dev::LedMode 数值 */
-    std::uint8_t run_mode;  /**< dev::LedMode 数值 */
+    std::uint8_t stat_mode; /**< hal::LedBlinker::Mode 数值（M9-a 起） */
+    std::uint8_t run_mode;  /**< hal::LedBlinker::Mode 数值（M9-a 起） */
 };
 
 struct EvtTest : QP::QEvt {
