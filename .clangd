@@ -9,6 +9,10 @@ CompileFlags:
     - -Wno-unknown-attributes
     - -Wno-unknown-warning-option
     - -Wno-ignored-attributes
+    - -Wno-unused-const-variable
+    - -Wno-sign-conversion
+    - -Wno-missing-designated-field-initializers
+    - -Wno-missing-field-initializers
     - -isystem
     - C:/wch-gcc12/riscv-wch-elf/include
     - -isystem
@@ -34,6 +38,10 @@ CompileFlags:
     - -Wno-unknown-attributes
     - -Wno-unknown-warning-option
     - -Wno-ignored-attributes
+    - -Wno-unused-const-variable
+    - -Wno-sign-conversion
+    - -Wno-missing-designated-field-initializers
+    - -Wno-missing-field-initializers
     - -isystem
     - C:/wch-gcc12/riscv-wch-elf/include
     - -isystem
@@ -58,6 +66,10 @@ CompileFlags:
     - -Wno-unknown-attributes
     - -Wno-unknown-warning-option
     - -Wno-ignored-attributes
+    - -Wno-unused-const-variable
+    - -Wno-sign-conversion
+    - -Wno-missing-designated-field-initializers
+    - -Wno-missing-field-initializers
     - -isystem
     - C:/wch-gcc12/riscv-wch-elf/include
     - -isystem

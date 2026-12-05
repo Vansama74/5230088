@@ -5,18 +5,23 @@ CompileFlags:
     - -Wno-unknown-attributes
     - -Wno-unknown-warning-option
     - -Wno-ignored-attributes
+    - -Wno-unused-const-variable
+    - -Wno-sign-conversion
+    - -Wno-missing-designated-field-initializers
+    - -Wno-missing-field-initializers
     - -isystem
     - C:/wch-gcc12/riscv-wch-elf/include
-    - -isystem
     - C:/wch-gcc12/riscv-wch-elf/include/c++/12.2.0
-    - -isystem
     - C:/wch-gcc12/riscv-wch-elf/include/c++/12.2.0/riscv-wch-elf
-    - -isystem
     - C:/wch-gcc12/riscv-wch-elf/include/c++/12.2.0/backward
-    - -isystem
     - C:/wch-gcc12/lib/gcc/riscv-wch-elf/12.2.0/include
-    - -isystem
     - C:/wch-gcc12/lib/gcc/riscv-wch-elf/12.2.0/include-fixed
+    - -isystemc:\users\yy\.eide\tools\wch-gcc12\riscv-wch-elf\include\c++\12.2.0
+    - -isystemc:\users\yy\.eide\tools\wch-gcc12\riscv-wch-elf\include\c++\12.2.0\riscv-wch-elf
+    - -isystemc:\users\yy\.eide\tools\wch-gcc12\riscv-wch-elf\include\c++\12.2.0\backward
+    - -isystemc:\users\yy\.eide\tools\wch-gcc12\lib\gcc\riscv-wch-elf\12.2.0\include
+    - -isystemc:\users\yy\.eide\tools\wch-gcc12\lib\gcc\riscv-wch-elf\12.2.0\include-fixed
+    - -isystemc:\users\yy\.eide\tools\wch-gcc12\riscv-wch-elf\include
   Remove:
-    - "-isystemc:.*"
+    - -isystemc:.*
   Compiler: C:\Users\yy\.eide\tools\wch-gcc12\bin\riscv-wch-elf-gcc.exe
