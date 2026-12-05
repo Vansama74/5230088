@@ -80,61 +80,62 @@ bool Param::any_valid() const
 
 err_t Param::load(dev_param_t &out) const
 {
-    dev_param_t a = {};
-    dev_param_t b = {};
-    const bool a_ok = (hal::Flash::read(k_slot_a, &a, sizeof(a)) == ERR_OK) && valid(a);
-    const bool b_ok = (hal::Flash::read(k_slot_b, &b, sizeof(b)) == ERR_OK) && valid(b);
-
-    if (!a_ok && !b_ok) {
-        defaults(out);
+    if (this->RecordStore<Param, dev_param_t, PARAM_BASE, PARAM_BASE + PARAM_SLOT_B_OFFSET>::load(out) == ERR_OK) {
         return ERR_OK;
     }
+    defaults(out); /* 双份无效：出厂默认（契约③，不写 Flash） */
 
-    const bool take_b = b_ok && (!a_ok || (static_cast<int32_t>(b.seq - a.seq) > 0));
-    out = take_b ? b : a;
     return ERR_OK;
 }
 
 err_t Param::save(const dev_param_t &rec)
 {
+    return this->RecordStore<Param, dev_param_t, PARAM_BASE, PARAM_BASE + PARAM_SLOT_B_OFFSET>::save(rec);
+}
+
+std::uint32_t Param::compute_crc(const dev_param_t &rec)
+{
+    return record_crc(&rec, PARAM_CRC_BYTES);
+}
+
+bool Param::read_valid(std::uint32_t addr)
+{
+    dev_param_t r = {};
+
+    return (hal::Flash::read(addr, &r, sizeof(r)) == ERR_OK) && valid(r);
+}
+
+void Param::read_raw(std::uint32_t addr, dev_param_t &out)
+{
+    (void)hal::Flash::read(addr, &out, sizeof(out));
+}
+
+err_t Param::erase(std::uint32_t addr)
+{
+    return hal::Flash::erase_sector(addr);
+}
+
+err_t Param::write_raw(std::uint32_t addr, const dev_param_t &rec)
+{
+    alignas(4) uint8_t buf[PARAM_REC_SIZE] = {};
+
+    memcpy(buf, &rec, PARAM_REC_SIZE);
+
+    return hal::Flash::write(addr, buf, PARAM_REC_SIZE);
+}
+
+bool Param::is_active_b()
+{
     dev_param_t a = {};
     dev_param_t b = {};
-    const bool a_ok = (hal::Flash::read(k_slot_a, &a, sizeof(a)) == ERR_OK) && valid(a);
-    const bool b_ok = (hal::Flash::read(k_slot_b, &b, sizeof(b)) == ERR_OK) && valid(b);
 
-    const bool active_is_b = b_ok && (!a_ok || (static_cast<int32_t>(b.seq - a.seq) > 0));
-    /* 目标 = 非活动副本：A 有效/B 无效写 B，B 有效/A 无效写 A，双有效写较旧者，
-       双无效写 A；绝不擦活动副本（docs/②架构契约/③Flash分区与Bootloader.md §5.1）。 */
-    uint32_t target = k_slot_a;
-    if (a_ok && !b_ok) {
-        target = k_slot_b;
-    }
-    else if (a_ok && b_ok) {
-        target = active_is_b ? k_slot_a : k_slot_b;
-    }
+    read_raw(PARAM_BASE, a);
+    read_raw(PARAM_BASE + PARAM_SLOT_B_OFFSET, b);
+    const bool a_ok = valid(a);
+    const bool b_ok = valid(b);
 
-    dev_param_t nxt = rec;
-    nxt.magic = PARAM_MAGIC;
-    if ((nxt.seq + 1U) != 0U) {
-        nxt.seq = nxt.seq + 1U;
-    }
-    nxt.crc32 = record_crc(&nxt, PARAM_CRC_BYTES);
-
-    err_t err = hal::Flash::erase(target, PARAM_SLOT_B_OFFSET);
-    if (err != ERR_OK) {
-        return err;
-    }
-    err = hal::Flash::write(target, &nxt, sizeof(nxt));
-    if (err != ERR_OK) {
-        return err;
-    }
-
-    dev_param_t back = {};
-    err = hal::Flash::read(target, &back, sizeof(back));
-    if ((err != ERR_OK) || !valid(back)) {
-        return ERR_VERIFY;
-    }
-    return ERR_OK;
+    return b_ok && (!a_ok || (static_cast<int32_t>(b.seq - a.seq) > 0));
 }
+
 
 } // namespace dev

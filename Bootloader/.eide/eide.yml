@@ -70,6 +70,7 @@ targets:
         - Device/Inc
         - ../Common/Device/Common/BootMeta/Inc
         - ../Common/Device/Common/Param/Inc
+        - ../Common/Device/Common/RecordStore/Inc
         - Firmware/Inc
         - ThirdParty/CH32V407_EVT
       libList: []

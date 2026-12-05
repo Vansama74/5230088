@@ -12,26 +12,37 @@
 #pragma once
 
 #include "boot_record.h"
+#include "flash_map.h"
 #include "err_code.h"
+#include "record_store.hpp"
 
 namespace dev {
 
-/** @brief BOOTMETA 存储服务（静态实例；hw initcall 前调用需自行保证 Flash 就绪）。 */
-class BootMeta {
+/** @brief BOOTMETA 存储服务（静态实例；RecordStore CRTP 骨架，M11 #24）。 */
+class BootMeta : public RecordStore<BootMeta, dev_bootmeta_t, BOOTMETA_BASE,
+                                    BOOTMETA_BASE + BOOTMETA_SLOT_B_OFFSET> {
 public:
     static BootMeta &instance();
 
-    /** @brief 读取：A/B 选有效且 seq 最大者；双份无效 → 填默认记录。 */
+    /** @brief 读取：A/B 选有效且 seq 最大者；双份无效 → 填默认记录（基类 load 包装）。 */
     err_t read(dev_bootmeta_t &out) const;
 
-    /** @brief 写入：内部 seq+1、算 CRC、擦非活动副本、回读校验；失败不破坏活动副本。 */
+    /** @brief 写入：基类 save（seq+1、CRC、擦非活动副本、回读校验）。 */
     err_t write(const dev_bootmeta_t &rec);
 
-    /** @brief 记录校验（magic/rec_ver/rec_size/CRC，覆盖 rec_size-4 字节）。 */
+    /** @brief 记录校验（magic/rec_ver/rec_size/CRC）。 */
     static bool valid(const dev_bootmeta_t &rec);
 
-    /** @brief 两份副本是否至少一份有效（Boot 决策树 C 分支判定）。 */
+    /** @brief 两份副本是否至少一份有效（基类 any_valid 转发）。 */
     bool any_valid() const;
+
+    /* ---- RecordStore 注入原语（chip access：hal::Flash 三平台事实不变） ---- */
+    static std::uint32_t compute_crc(const dev_bootmeta_t &rec);
+    static bool read_valid(std::uint32_t addr);
+    static void read_raw(std::uint32_t addr, dev_bootmeta_t &out);
+    static err_t erase(std::uint32_t addr);
+    static err_t write_raw(std::uint32_t addr, const dev_bootmeta_t &rec);
+    static bool is_active_b();
 
 private:
     BootMeta() = default;

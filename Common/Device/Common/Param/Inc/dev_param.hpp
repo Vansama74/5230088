@@ -12,19 +12,22 @@
 #pragma once
 
 #include "boot_record.h"
+#include "flash_map.h"
 #include "err_code.h"
+#include "record_store.hpp"
 
 namespace dev {
 
 /** @brief PARAM 存储服务。 */
-class Param {
+class Param : public RecordStore<Param, dev_param_t, PARAM_BASE,
+                                   PARAM_BASE + PARAM_SLOT_B_OFFSET> {
 public:
     static Param &instance();
 
     /** @brief 读取：A/B 选有效且 seq 最大者；双份无效 → 出厂默认（不写 Flash）。 */
     err_t load(dev_param_t &out) const;
 
-    /** @brief 写入：内部 seq+1、算 CRC、擦非活动副本、回读校验。 */
+    /** @brief 写入：基类 save（seq+1、CRC、擦非活动副本、回读校验）。 */
     err_t save(const dev_param_t &rec);
 
     /** @brief 记录校验（magic + CRC，覆盖 64B）。 */
@@ -32,6 +35,14 @@ public:
 
     /** @brief 两份副本是否至少一份有效（Boot 写默认判定）。 */
     bool any_valid() const;
+
+    /* ---- RecordStore 注入原语 ---- */
+    static std::uint32_t compute_crc(const dev_param_t &rec);
+    static bool read_valid(std::uint32_t addr);
+    static void read_raw(std::uint32_t addr, dev_param_t &out);
+    static err_t erase(std::uint32_t addr);
+    static err_t write_raw(std::uint32_t addr, const dev_param_t &rec);
+    static bool is_active_b();
 
 private:
     Param() = default;

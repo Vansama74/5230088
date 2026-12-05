@@ -106,6 +106,7 @@ targets:
         - ../Common/Device/Common/Network/Inc
         - ../Common/Device/Common/BootMeta/Inc
         - ../Common/Device/Common/Param/Inc
+        - ../Common/Device/Common/RecordStore/Inc
         - ../Common/Device/Common/Iap/Inc
         - Firmware/Inc
         - ThirdParty/CH32V407_EVT

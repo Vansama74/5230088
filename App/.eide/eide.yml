@@ -120,7 +120,7 @@ virtualFolder:
             - path: ThirdParty/QP/src/qf/qf_qact.cpp
             - path: ThirdParty/QP/src/qf/qf_qeq.cpp
             - path: ThirdParty/QP/src/qf/qf_time.cpp
-            - path: ThirdParty/QP/ports/riscv-wch/qk/qk_port.cpp
+            - path: ../Ports/riscv-wch/qk/qk_port.cpp
           folders: []
         - name: LwIP
           files: []
@@ -175,6 +175,7 @@ targets:
         - ../Common/Device/Common/TestKey/Inc
         - ../Common/Device/Common/BootMeta/Inc
         - ../Common/Device/Common/Param/Inc
+        - ../Common/Device/Common/RecordStore/Inc
         - ../Common/Device/Common/Iap/Inc
         - ../Common/Device/Common/ChannelBank/Inc
         - ../Common/Device/Common/Di/Inc
@@ -192,7 +193,7 @@ targets:
         - ThirdParty/LwIP/include
         - ThirdParty/QP
         - ThirdParty/QP/include
-        - ThirdParty/QP/ports/riscv-wch/qk
+        - ../Ports/riscv-wch/qk
       libList: []
     excludeList: []
     settings:
@@ -276,6 +277,7 @@ targets:
         - ../Common/Device/Common/TestKey/Inc
         - ../Common/Device/Common/BootMeta/Inc
         - ../Common/Device/Common/Param/Inc
+        - ../Common/Device/Common/RecordStore/Inc
         - ../Common/Device/Common/Iap/Inc
         - ../Common/Device/Common/ChannelBank/Inc
         - ../Common/Device/Common/Di/Inc
@@ -293,7 +295,7 @@ targets:
         - ThirdParty/LwIP/include
         - ThirdParty/QP
         - ThirdParty/QP/include
-        - ThirdParty/QP/ports/riscv-wch/qk
+        - ../Ports/riscv-wch/qk
       libList: []
     excludeList: []
     settings:
