@@ -140,7 +140,7 @@ void pl_eth_poll_link(void);
 /**
  * @brief  网络底层健康检查：RX/TX 描述符、DMA 错误位、PHY SMI。
  * @return PL_ETH_HEALTH_OK；非 OK 表示检测到损坏，由上层执行热重启
- *         （dev_eth_restart，不重启系统）。
+ *         （dev::Eth::restart，不重启系统）。
  * @note   任务上下文，1s 周期；不在 ISR 调用。
  */
 pl_eth_health_t pl_eth_health_poll(void);

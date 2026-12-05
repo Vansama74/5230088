@@ -60,8 +60,8 @@
 #endif
 
 /* 板级默认值 */
-/* IWDG 超时（docs/②架构契约/②接口契约.md §1.4）：主循环单次迭代最坏阻塞 ≈2.2s（dev_eth_restart 内
-   PHY 自协商等待），5s 留 ≈2.3 倍余量；启动路径（dev_eth_start 3s 链路等待 +
+/* IWDG 超时（docs/②架构契约/②接口契约.md §1.4）：主循环单次迭代最坏阻塞 ≈2.2s（dev::Eth::restart 内
+   PHY 自协商等待），5s 留 ≈2.3 倍余量；启动路径（dev::Eth::start 3s 链路等待 +
    失败自愈重建 2.2s）发生在 pl_iwdg_start() 之前，不受该超时约束（docs/②架构契约/②接口契约.md §1.0）。 */
 #define BOARD_IWDG_TIMEOUT_MS   (5000U)
 #define BOARD_DI_DEBOUNCE_MS    (10U)

@@ -50,7 +50,6 @@ virtualFolder:
       folders: []
     - name: Device
       files:
-        - path: ../Common/Device/Common/Network/Src/dev_eth.cpp
         - path: ../Common/Device/Common/Network/Src/eth_ch32v4x_impl.cpp
         - path: ../Common/Device/Common/Network/Src/eth_dev.cpp
         - path: ../Common/Device/Common/BootMeta/Src/dev_bootmeta.cpp

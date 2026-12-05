@@ -50,14 +50,12 @@ virtualFolder:
       files:
         - path: ../Common/Platform/Src/pl_eth.cpp
         - path: ../Common/Platform/Src/pl_eth_phy.cpp
-        - path: ../Common/Device/Common/Network/Src/dev_eth.cpp
         - path: ../Common/Device/Common/Network/Src/eth_ch32v4x_impl.cpp
-        - path: ../Common/Device/Common/Network/Inc/dev_eth.h
         - path: ../Common/Device/Common/Network/Src/eth_dev.cpp
-        - path: ../Common/Device/Common/DipSwitch/Src/dev_dipswitch.cpp
-        - path: ../Common/Device/Common/DipSwitch/Inc/dev_dipswitch.h
-        - path: ../Common/Device/Common/TestKey/Src/dev_testkey.cpp
-        - path: ../Common/Device/Common/TestKey/Inc/dev_testkey.h
+        - path: ../Common/Device/Common/DipSwitch/Src/dev_dip_switch.cpp
+        - path: ../Common/Device/Common/DipSwitch/Inc/dev_dip_switch.hpp
+        - path: ../Common/Device/Common/TestKey/Src/dev_test_key.cpp
+        - path: ../Common/Device/Common/TestKey/Inc/dev_test_key.hpp
         - path: ../Common/Device/Common/BootMeta/Src/dev_bootmeta.cpp
         - path: ../Common/Device/Common/Param/Src/dev_param.cpp
         - path: ../Common/Device/Common/Iap/Src/iap_parser_0e.cpp

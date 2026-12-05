@@ -32,7 +32,7 @@ err_t pl_net_up(void)
 {
     uint8_t mac[6] = {0};
 
-    /* MAC 由 dev_eth_init() 在 hw_dev 层写入 pl_eth；这里取回并交给 netif */
+    /* MAC 由 dev::Eth::init() 在 hw_dev 层写入 pl_eth；这里取回并交给 netif */
     if (pl_eth_get_mac(mac) != ERR_OK) {
         return ERR_STATE;
     }

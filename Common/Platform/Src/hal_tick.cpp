@@ -101,7 +101,7 @@ std::uint32_t Tick::us()
 
 /* mcycle 忙等兜底：TIM6 未初始化时使用（hw initcall 早期，如 ETH 的 initcall
    排在 hal_tick 之前却调用延时）。不依赖任何中断与 TIM6 状态。
-   2026-12-04 板上实证：initcall_run → dev_eth_init → pl_eth_setup → delay_ms
+   2026-12-04 板上实证：initcall_run → dev::Eth::init → pl_eth_setup → delay_ms
    因 TIM6 未初始化、s_ms 恒 0 而永久死等（QK 迁移移除 RTOS delegate 后暴露）。 */
 static void busy_wait_cycles(std::uint32_t cycles)
 {

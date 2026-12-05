@@ -1,12 +1,12 @@
 /**
- * @file    dev_testkey.cpp
- * @brief   dev::TestKey 实现：三键读取 + 去抖；契约见 dev_testkey.h
+ * @file    dev_test_key.cpp
+ * @brief   dev::TestKey 实现：三键读取 + 去抖；契约见 dev_test_key.hpp
  *
  * M9-c（2026-12-05）：空桩类化落地。TESTKEY1=PE6、TESTKEY2=PB9、TESTKEY3=PB8
  * （低有效；与丝印反序）。
  */
 
-#include "dev_testkey.h"
+#include "dev_test_key.hpp"
 
 #include "board_pins.h"
 #include "hal_gpio.hpp"
@@ -69,9 +69,9 @@ bool TestKey::pressed(std::uint8_t key) const
 
 } // namespace dev
 
-static void dev_testkey_initcall(void)
+static void dev_test_key_initcall(void)
 {
     dev::TestKey::instance().init_driver();
 }
 
-hw_dev_initcall(dev_testkey_initcall);
+hw_dev_initcall(dev_test_key_initcall);

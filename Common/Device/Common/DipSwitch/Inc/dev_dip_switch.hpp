@@ -1,5 +1,5 @@
 /**
- * @file    dev_dipswitch.h
+ * @file    dev_dip_switch.hpp
  * @brief   4 位拨码对象：上拉输入初始化与整端口读取（C++ 类接口）
  *
  * 契约（改错静默致现场故障）：① 只读、无写接口；② 开关 ON 端接 GND，取反后 ON=1；

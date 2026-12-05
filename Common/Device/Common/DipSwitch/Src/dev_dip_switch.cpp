@@ -1,11 +1,11 @@
 /**
- * @file    dev_dipswitch.cpp
- * @brief   dev::DipSwitch 实现；契约见 dev_dipswitch.h
+ * @file    dev_dip_switch.cpp
+ * @brief   dev::DipSwitch 实现；契约见 dev_dip_switch.hpp
  *
  * 详见 docs/②架构契约/②接口契约.md（附录卷 II） §4.2、docs/②架构契约/②接口契约.md §3.3
  */
 
-#include "dev_dipswitch.h"
+#include "dev_dip_switch.hpp"
 
 #include "board_pins.h"
 #include "hal_gpio.hpp"

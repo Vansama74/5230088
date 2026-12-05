@@ -15,7 +15,7 @@
 #include "app_net_test.h"
 #include "svc_net.hpp"
 #include "app_supervisor_ao.h"
-#include "dev_eth.h"
+#include "eth_dev.hpp"
 #include "eth_dev.hpp"
 #include "hal_tick.hpp"
 #include "hal_log.hpp"

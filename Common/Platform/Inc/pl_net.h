@@ -4,7 +4,7 @@
  *
  * 契约（改错静默致现场故障）：① 本头禁止 LwIP 类型；
  * ② 仅 pl_net_adapt.c 可含 lwip 头；③ Flash 擦写期间不调 pl_net_poll；
- * ④ MAC 在 init 前由 dev_eth_init 确定，不可改。
+ * ④ MAC 在 init 前由 dev::Eth::init 确定，不可改。
  * 详见 docs/②架构契约/②接口契约.md §6.2
  */
 

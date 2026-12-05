@@ -57,6 +57,13 @@ public:
 
 private:
     Eth() = default;
+
+    void mac_from_uid(std::uint8_t mac[6]);
+    void link_changed(pl_eth_link_t link);
+
+    std::uint8_t mac_[6] = {0U, 0U, 0U, 0U, 0U, 0U};
+    pl_eth_link_t link_ = PL_ETH_LINK_DOWN;
+    bool started_ = false;
 };
 
 } // namespace dev
