@@ -15,7 +15,7 @@
 #include "app_net_ao.h"
 #include "app_test_ao.h"
 #include "board_config.h"
-#include "dev_dipswitch.h"
+#include "dev_dip_switch.hpp"
 #include "hal_log.hpp"
 #include "pl_net.h"
 #include "pl_sys.h"
