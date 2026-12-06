@@ -34,9 +34,8 @@ P0 公共库基建（裁决 4=B，git 历史（原 31 册，2026-12-06 删除）
 5230088/                   ← 纯容器目录，本身不是任何工程
 ├── Common/                ← 自研公共类库（单一来源）：Kernel/ Platform/ Device/ Config/
 ├── App/                   ← EIDE 工程 5230088_app（target = App / AppDebug）
-│   ├── L6_Application_Infra/  ← 角色层（L6）：基建层 + 角色分支
-│   │   ├── Infra/         ← 通用基建层：Inc/ + Src/（AO、main、网络/串口测试）
-│   │   └── Roles/         ← 角色层分支：<产品>/（当前 guidance/indicator/restroom 占位；编译期按 excludeList 选择）
+│   ├── L6_Application_Infra/  ← 角色层（L6）：通用基建层，Inc/ + Src/（AO、main、网络/串口测试）；srcDirs 扫描区
+│   ├── L6_Application_Roles/  ← 角色层（L6）：产品分支 <产品>/（当前 guidance/indicator/restroom 占位）；srcDirs 扫描区，编译期按 excludeList 选择产品
 │   ├── Compiler/  Core/  ThirdParty/
 │   ├── App.code-workspace
 │   └── .eide/eide.yml     ← virtualFolder/incList 引用 ../Common/**
@@ -88,7 +87,7 @@ P0 公共库基建（裁决 4=B，git 历史（原 31 册，2026-12-06 删除）
 
 没有 `切换目标` 这一步：每个工程只有一个构建配置，构建哪个固件就是构建哪个工程。仓库不提供 `Makefile`，也没有以 make 为入口的脚本。
 
-工具链设置落在每个 `.code-workspace` 的 `settings` 里（三个子工程的 workspace 只保留这三项，保证单独打开也能构建烧录）：
+工具链设置落在每个 `.code-workspace` 的 `settings` 里（三个子工程的 workspace 保留这三项 EIDE 设置 + `clangd.arguments`，保证单独打开也能构建烧录）：
 
 | 设置项 | 值 |
 |---|---|
@@ -158,7 +157,7 @@ HSE 扰动→网口自动重建→链路恢复路径上板验证通过）。
 回调重算 CMP，tick 恒 1kHz）；`pl_delay_ms` 调度器运行后让出。上板验收（2026-11-04）：
 横幅单次、200MHz/CSS on、ping 56B/1472B 各 5/5、IWDG 5000ms 独立复位实证、10s 节拍
 打点 delta 恒 10000/10000、HSE 注入/自发失振期间 180MHz 兜底下 tick 仍 1kHz（±0.05%）、
-恢复后仍 1kHz、无复位循环。任务拆分（网络任务/周期维护任务）属下一阶段（docs/②架构契约/①架构与总规划.md §6）。
+恢复后仍 1kHz、无复位循环。
 详见 docs/②架构契约/①架构与总规划.md §4.13、docs/②架构契约/②接口契约.md §5.2、docs/③工程历史/①工程规范与构建.md（附录卷 II） §5.3。
 
 **App QK 单栈内核迁移（2026-12-03，移除 FreeRTOS/CMSIS）**：AO 内核由
@@ -172,7 +171,7 @@ kernel-aware ISR 统一 `QK_ISR_ENTRY/EXIT`；EXTI ISR 除清 INTFR 外必须清
 挂起位（WCH 手册要求）。上板验证（2026-12-03）：启动/四路心跳/喂狗、DMA 故障
 分段自愈、60s 长稳 ping 60/60、池/队列零丢弃；Flash 52.8%→**47.6%**、RAM
 73.8%→**68.5%**（text -13.2KB、bss -10.7KB）。待板复验：非阻塞 autobaud 完整
-链路、TCP/UDP 回归、24h 长稳（清单见 docs/②架构契约/①架构与总规划.md §4.13（原 docs/09 §QK 验证清单）。
+链路、TCP/UDP 回归、24h 长稳（并入板上回归执行单）。
 
 **M4/M5：Bootloader/Recovery C++ 化（2026-12-03）**：Recovery 与 App 共享层
 **逐字节一致**（Platform 全部 .cpp + hal 类 + Kernel + dev_eth，check_sync 恢复
@@ -231,7 +230,9 @@ recovery 46,600 B 28.44%）+ 全仓 pl_* 清零 + check_sync 全绿 + clangd 零
 （根 `.clangd` 三 fragment 按路径选编译数据库，LLVM clangd 23.1.7，
 四类方言差异告警抑制；gcc -Werror 仍为构建真源）。**板上验证待硬件恢复**
 （HSE 间歇停振未修）；M13 类化内化已实施（2026-12-06，专项全局重构七项，
-docs/②架构契约/①架构与总规划.md §6）。
+docs/②架构契约/①架构与总规划.md §6）；iap 归 L5 批次已实施（2026-12-06）。
+**现行四目标体积（2026-12-07 构建）**：app 155,632B/59.37%、app_debug 158,948B/60.63%、
+boot 19,896B/60.72%（65% 门禁内）、recovery 47,416B/28.94%。
 
 **App 板载 LED 封装已落地（2026-11-05；已随 M9-a 上收 hal::LedBlinker 并删除 dev_led，2026-12-05）**：`Device/Common/Led/{Inc,Src}/dev_led.{h,c}`
 （App 独有，boot/recovery 维持裸机主循环直驱，共源收口待用户裁决，check_sync 白名单
@@ -260,7 +261,7 @@ RX 环（上限一圈环深）、收包直接落 pbuf 池（省一次整帧拷�
 3428→**4000 pps / 44.8 Mbps**、UDP 回显 1000→**3000 pps / 30 Mbps**、连接风暴 330→**500 次/s**。
 新瓶颈是 CPU（`-O0` 下软件校验和 ~20–35 周期/字节，满载时 compat_task 忙时 79–84%），不是描述符或
 PHY。App RAM 69632→131488 B（34%→64%），Flash 102468 B（39.1%）。
-详见 `/tmp/5230088/网口批量优化_2026-11-09.md`（过程性报告）。
+详见 git 历史（过程性报告，/tmp 已清）。
 
 **lwIP / ETH DMA RAM 安全缩减（2026-11-09 第二轮）**：按六场景实测峰值 + ≥25% 余量重新定档——
 `MEM_SIZE` 32→**28KB**（峰值 22000B）、`PBUF_POOL_SIZE` 16→**8**（峰值 2，受 `TCP_WND` 校验下限）、
@@ -268,7 +269,7 @@ PHY。App RAM 69632→131488 B（34%→64%），Flash 102468 B（39.1%）。
 （不得小于 `TCP_SND_QUEUELEN`）；`PL_ETH_TX_DESC_COUNT` 16→**4**（TX 在途峰值 2，`tx busy` 全 0）。
 `TCP_WND`/`TCP_SND_BUF`/RX 环 16 不变（RX 缩到 12 时 UDP 回显 -6.3%）。结果：App RAM
 131488→**95840 B（64.2%→46.8%，-27.1%）**，Recovery 74740→**56112 B**；全部基准场景重测无劣化、
-`rx drop`=0，ping 56B/1472B 0% 丢包。详见 `/tmp/5230088/RAM安全缩减_2026-11-09.md`（过程性报告）。
+`rx drop`=0，ping 56B/1472B 0% 丢包。详见 git 历史（过程性报告，/tmp 已清）。
 
 设备头使用 WCH 官方 EVT（三个工程各自的 `ThirdParty/CH32V407_EVT/`，`ch32v4x7.h` V1.0.3），来源与版本见 `docs/③工程历史/①工程规范与构建.md（附录卷 II）` §14。
 
@@ -288,6 +289,10 @@ PHY。App RAM 69632→131488 B（34%→64%），Flash 102468 B（39.1%）。
 
 ## 工具链
 
+> **现行（Windows 本机，2026-12-02 起）**：`${userRoot}/.eide/tools/wch-gcc12`（junction → `C:\wch-gcc12`）与
+> `${userRoot}/.eide/tools/wch-openocd`（junction → `C:\wch-openocd`）；gcc `riscv-wch-elf-gcc 12.2.0`、
+> openocd `0.11.0+dev-snapshot (2026-03-12-15:20)`。下方 Linux 软链布置为**历史存档**。
+
 | 项 | 值 |
 |---|---|
 | 编译器（经软链） | `/opt/wch-gcc12/bin/riscv-wch-elf-gcc` |
@@ -297,7 +302,7 @@ PHY。App RAM 69632→131488 B（34%→64%），Flash 102468 B（39.1%）。
 | 调试器 | `/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/OpenOCD/OpenOCD/bin/openocd`，`0.11.0+dev-snapshot (2026-03-12-15:20)` |
 | 目标架构 | `-march=rv32imac -mabi=ilp32`（芯片无 F 扩展，禁用 `rv32imafc`/`ilp32f`，见 `docs/③工程历史/①工程规范与构建.md（附录卷 II）` §1.2） |
 
-**工具链目录名含空格，必须走无空格软链**：
+**历史存档（Linux 时代软链布置，本机现走 junction）**：
 
 ```bash
 sudo ln -sfn "/opt/MounRiver_Studio/MRS-linux-x64/resources/app/resources/linux/components/WCH/Toolchain/RISC-V Embedded GCC12" /opt/wch-gcc12
