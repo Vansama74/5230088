@@ -40,6 +40,7 @@
 #define IAP_ERR_TIMEOUT     (0x0108U) /**< 会话/等待超时 */
 #define IAP_ERR_ROLLBACK    (0x0109U) /**< 已执行 Golden 回滚 */
 #define IAP_ERR_PARAM       (0x010AU) /**< 0x02 端口高 16 位非 0 等参数错误 */
+#define IAP_ERR_FLASH       (0x010BU) /**< Flash 擦写失败（安装/回滚期间） */
 
 #define IAP_UDP_PORT   (10011U)  /**< 出厂默认 IAP 端口 */
 #define IAP_USART_BAUD (115200U) /**< USART1 救援口，8N1 */

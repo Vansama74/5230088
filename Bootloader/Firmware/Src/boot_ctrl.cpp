@@ -12,6 +12,7 @@
 #include "dev_bootmeta.hpp"
 #include "dev_param.hpp"
 #include "flash_map.h"
+#include "iap_proto.h"
 #include "hal_clock_tree.hpp"
 #include "hal_flash.hpp"
 #include "hal_iwdg.hpp"
@@ -26,12 +27,7 @@ namespace boot
 namespace
 {
 
-/* 内部错误码（docs/②架构契约/④远程升级协议.md §9.2，只落 last_error） */
-constexpr std::uint16_t k_err_app_crc = 0x0102U;
-constexpr std::uint16_t k_err_stg_crc = 0x0103U;
-constexpr std::uint16_t k_err_golden_crc = 0x0104U;
-constexpr std::uint16_t k_err_jump = 0x0105U;
-constexpr std::uint16_t k_err_rollback = 0x0109U;
+/* 内部错误码单一来源：iap_proto.h（IAP_ERR_*） */
 
 constexpr std::uint32_t k_copy_buf_bytes = PL_FLASH_PAGE_SIZE;
 
@@ -61,6 +57,26 @@ bool copy_sector(std::uint32_t dst, std::uint32_t src, std::uint32_t bytes)
         }
         done += chunk;
         hal::Iwdg::feed();
+    }
+    return true;
+}
+
+/** @brief 整镜像拷贝（安装/回滚共用）：整扇区段 + 尾部不足一扇区的一段。 */
+bool copy_image(std::uint32_t dst, std::uint32_t src, std::uint32_t total)
+{
+    const std::uint32_t full = total & ~(PL_FLASH_SECTOR_SIZE - 1U);
+    std::uint32_t off = 0U;
+
+    for (; off < full; off += PL_FLASH_SECTOR_SIZE)
+    {
+        if (!copy_sector(dst + off, src + off, PL_FLASH_SECTOR_SIZE))
+        {
+            return false;
+        }
+    }
+    if (off < total)
+    {
+        return copy_sector(dst + off, src + off, total - off);
     }
     return true;
 }
@@ -173,7 +189,7 @@ void Controller::run()
                 {
                     if (golden_ok(meta) && (meta.app_crc32 == meta.golden_crc32))
                     {
-                        mark_failed(meta, k_err_rollback); /* Golden 也起不来：不再重复回滚 */
+                        mark_failed(meta, IAP_ERR_ROLLBACK); /* Golden 也起不来：不再重复回滚 */
                         enter_recovery();
                     }
                     if (golden_ok(meta))
@@ -184,7 +200,7 @@ void Controller::run()
                         }
                         continue; /* rollback 失败已写 FAILED → 重新决策 */
                     }
-                    mark_failed(meta, k_err_rollback);
+                    mark_failed(meta, IAP_ERR_ROLLBACK);
                     enter_recovery();
                 }
             }
@@ -238,7 +254,7 @@ void Controller::run()
                 }
                 continue;
             }
-            mark_failed(meta, k_err_app_crc);
+            mark_failed(meta, IAP_ERR_APP_CRC);
             enter_recovery();
             break;
         }
@@ -251,7 +267,7 @@ bool Controller::install(dev_bootmeta_t &meta)
     if ((meta.stg_size == 0U) || (meta.stg_size > APP_SIZE) || ((meta.stg_size & 3U) != 0U))
     {
         hal::Log::write(hal::Log::Level::Err, "boot", "install: bad stg_size %lu", (unsigned long)meta.stg_size);
-        mark_failed(meta, k_err_stg_crc);
+        mark_failed(meta, IAP_ERR_STG_CRC);
         return false;
     }
 
@@ -262,7 +278,7 @@ bool Controller::install(dev_bootmeta_t &meta)
     {
         hal::Log::write(hal::Log::Level::Err, "boot", "install: stg crc %08lx != %08lx", (unsigned long)stg_crc,
                         (unsigned long)meta.stg_crc32);
-        mark_failed(meta, k_err_stg_crc);
+        mark_failed(meta, IAP_ERR_STG_CRC);
         return false;
     }
 
@@ -274,24 +290,11 @@ bool Controller::install(dev_bootmeta_t &meta)
     }
 
     /* 逐 4KB 扇区：擦 App 扇区 → 从 Staging 拷页 → 喂狗（docs/②架构契约/③Flash分区与Bootloader.md §6.3） */
-    const std::uint32_t full = meta.stg_size & ~(PL_FLASH_SECTOR_SIZE - 1U);
-    std::uint32_t off = 0U;
-    for (; off < full; off += PL_FLASH_SECTOR_SIZE)
+    if (!copy_image(APP_BASE, STAGING_BASE, meta.stg_size))
     {
-        if (!copy_sector(APP_BASE + off, STAGING_BASE + off, PL_FLASH_SECTOR_SIZE))
-        {
-            hal::Log::write(hal::Log::Level::Err, "boot", "install copy failed @%08lx", (unsigned long)off);
-            mark_failed(meta, 0x0009U); /* E_FLASH */
-            return false;
-        }
-    }
-    if (off < meta.stg_size)
-    {
-        if (!copy_sector(APP_BASE + off, STAGING_BASE + off, meta.stg_size - off))
-        {
-            mark_failed(meta, 0x0009U);
-            return false;
-        }
+        hal::Log::write(hal::Log::Level::Err, "boot", "install copy failed");
+        mark_failed(meta, IAP_ERR_FLASH);
+        return false;
     }
 
     /* 整片 CRC 复算 + 提交（docs/②架构契约/③Flash分区与Bootloader.md §6.3 步 4/5） */
@@ -300,7 +303,7 @@ bool Controller::install(dev_bootmeta_t &meta)
     if (app_crc != meta.stg_crc32)
     {
         hal::Log::write(hal::Log::Level::Err, "boot", "install verify crc %08lx", (unsigned long)app_crc);
-        mark_failed(meta, k_err_app_crc);
+        mark_failed(meta, IAP_ERR_APP_CRC);
         return false;
     }
 
@@ -328,7 +331,7 @@ bool Controller::rollback(dev_bootmeta_t &meta)
     if (!golden_ok(meta))
     {
         hal::Log::write(hal::Log::Level::Err, "boot", "rollback: golden invalid");
-        mark_failed(meta, k_err_golden_crc);
+        mark_failed(meta, IAP_ERR_GOLDEN_CRC);
         return false;
     }
 
@@ -342,23 +345,10 @@ bool Controller::rollback(dev_bootmeta_t &meta)
         return false;
     }
 
-    const std::uint32_t full = meta.golden_size & ~(PL_FLASH_SECTOR_SIZE - 1U);
-    std::uint32_t off = 0U;
-    for (; off < full; off += PL_FLASH_SECTOR_SIZE)
+    if (!copy_image(APP_BASE, GOLDEN_BASE, meta.golden_size))
     {
-        if (!copy_sector(APP_BASE + off, GOLDEN_BASE + off, PL_FLASH_SECTOR_SIZE))
-        {
-            mark_failed(meta, 0x0009U);
-            return false;
-        }
-    }
-    if (off < meta.golden_size)
-    {
-        if (!copy_sector(APP_BASE + off, GOLDEN_BASE + off, meta.golden_size - off))
-        {
-            mark_failed(meta, 0x0009U);
-            return false;
-        }
+        mark_failed(meta, IAP_ERR_FLASH);
+        return false;
     }
 
     hal::Iwdg::feed();
@@ -366,7 +356,7 @@ bool Controller::rollback(dev_bootmeta_t &meta)
         crc32_words_be(reinterpret_cast<const std::uint32_t *>(APP_BASE), meta.golden_size / 4U);
     if (app_crc != meta.golden_crc32)
     {
-        mark_failed(meta, k_err_app_crc);
+        mark_failed(meta, IAP_ERR_APP_CRC);
         return false;
     }
 
@@ -377,7 +367,7 @@ bool Controller::rollback(dev_bootmeta_t &meta)
     meta.fail_count = 0U;
     meta.flags |= BOOT_FLAG_ROLLED_BACK;
     meta.flags |= BOOT_FLAG_APP_UNCONFIRMED;
-    meta.last_error = k_err_rollback;
+    meta.last_error = IAP_ERR_ROLLBACK;
     if (dev::BootMeta::instance().write(meta) != ERR_OK)
     {
         return false;
@@ -392,13 +382,13 @@ void Controller::jump_app(dev_bootmeta_t &meta)
     /* 跳转前置检查（docs/②架构契约/③Flash分区与Bootloader.md §6.4） */
     if (!app_crc_ok(meta))
     {
-        mark_failed(meta, k_err_app_crc);
+        mark_failed(meta, IAP_ERR_APP_CRC);
         return; /* 重新决策（FAILED 分支） */
     }
     const std::uint32_t entry = *(const volatile std::uint32_t *)APP_BASE;
     if ((entry & 0x7FU) != 0x6FU)
     {
-        mark_failed(meta, k_err_jump);
+        mark_failed(meta, IAP_ERR_JUMP);
         return;
     }
 

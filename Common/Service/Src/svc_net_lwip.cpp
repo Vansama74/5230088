@@ -109,7 +109,7 @@ err_t NetLwipImpl::low_level_output(struct netif *netif, struct pbuf *p)
     /* 常见路径（TCP/UDP 头与载荷同块，lwIP 默认 TCP_OVERSIZE）：直接提交 */
     if (p->next == NULL)
     {
-        if (eth_mac_transmit_c(p->payload, (uint16_t)p->tot_len) != 0)
+        if (eth_mac_transmit_c(p->payload, static_cast<uint16_t>(p->tot_len)) != 0)
         {
             return ERR_IF;
         }
@@ -119,7 +119,7 @@ err_t NetLwipImpl::low_level_output(struct netif *netif, struct pbuf *p)
     /* 串接 pbuf 链到整帧缓冲（rv32imac 无 dcache，拷贝后可直接提交） */
     while (q != NULL)
     {
-        chunk = (uint16_t)q->len;
+        chunk = static_cast<uint16_t>(q->len);
         (void)memcpy(&impl.frame_buf_[offset], q->payload, (size_t)chunk);
         offset = (uint16_t)(offset + chunk);
         q = q->next;
@@ -157,6 +157,17 @@ void NetLwipImpl::rx_drop_note()
     {
         hal::Log::write(hal::Log::Level::Warn, "net", "rx drop %lu (pbuf pool/input)", (unsigned long)rx_drop_);
     }
+}
+
+/** @brief lwIP ip_addr_t → 4 字节数组；消除 get_ip 中 12 行重复移位表达式。 */
+static void ip4_to_bytes(const ip_addr_t *a, uint8_t out[4])
+{
+    const uint32_t w = ip4_addr_get_u32(ip_2_ip4(a));
+
+    out[0] = (uint8_t)(w & 0xFFU);
+    out[1] = (uint8_t)((w >> 8) & 0xFFU);
+    out[2] = (uint8_t)((w >> 16) & 0xFFU);
+    out[3] = (uint8_t)((w >> 24) & 0xFFU);
 }
 
 int32_t NetLwipImpl::create(const uint8_t mac[6], const uint8_t ip[4], const uint8_t mask[4], const uint8_t gw[4])
@@ -273,18 +284,9 @@ int32_t NetLwipImpl::get_ip(uint8_t ip[4], uint8_t mask[4], uint8_t gw[4])
         return SVCNET_ERR_STATE;
     }
 
-    ip[0] = (uint8_t)(ip4_addr_get_u32(ip_2_ip4(&netif_.ip_addr)) & 0xFFU);
-    ip[1] = (uint8_t)((ip4_addr_get_u32(ip_2_ip4(&netif_.ip_addr)) >> 8) & 0xFFU);
-    ip[2] = (uint8_t)((ip4_addr_get_u32(ip_2_ip4(&netif_.ip_addr)) >> 16) & 0xFFU);
-    ip[3] = (uint8_t)((ip4_addr_get_u32(ip_2_ip4(&netif_.ip_addr)) >> 24) & 0xFFU);
-    mask[0] = (uint8_t)(ip4_addr_get_u32(ip_2_ip4(&netif_.netmask)) & 0xFFU);
-    mask[1] = (uint8_t)((ip4_addr_get_u32(ip_2_ip4(&netif_.netmask)) >> 8) & 0xFFU);
-    mask[2] = (uint8_t)((ip4_addr_get_u32(ip_2_ip4(&netif_.netmask)) >> 16) & 0xFFU);
-    mask[3] = (uint8_t)((ip4_addr_get_u32(ip_2_ip4(&netif_.netmask)) >> 24) & 0xFFU);
-    gw[0] = (uint8_t)(ip4_addr_get_u32(ip_2_ip4(&netif_.gw)) & 0xFFU);
-    gw[1] = (uint8_t)((ip4_addr_get_u32(ip_2_ip4(&netif_.gw)) >> 8) & 0xFFU);
-    gw[2] = (uint8_t)((ip4_addr_get_u32(ip_2_ip4(&netif_.gw)) >> 16) & 0xFFU);
-    gw[3] = (uint8_t)((ip4_addr_get_u32(ip_2_ip4(&netif_.gw)) >> 24) & 0xFFU);
+    ip4_to_bytes(&netif_.ip_addr, ip);
+    ip4_to_bytes(&netif_.netmask, mask);
+    ip4_to_bytes(&netif_.gw, gw);
 
     return 0;
 }
@@ -341,7 +343,7 @@ void NetLwipImpl::udp_recv_cb(void *arg, struct udp_pcb *pcb, struct pbuf *p, co
         src[2] = (uint8_t)((ipw >> 16) & 0xFFU);
         src[3] = (uint8_t)((ipw >> 24) & 0xFFU);
     }
-    const uint16_t len = (uint16_t)pbuf_copy_partial(p, impl.udp_buf_, sizeof(impl.udp_buf_), 0U);
+    const uint16_t len = static_cast<uint16_t>(pbuf_copy_partial(p, impl.udp_buf_, sizeof(impl.udp_buf_), 0U));
 
     pbuf_free(p);
     impl.udp_cb_(impl.udp_ctx_, src, port, impl.udp_buf_, len);

@@ -144,7 +144,7 @@ static void flash_unlock(void)
     FLASH->MODEKEYR = FLASH_KEY2;
 }
 
-/* 擦除后回读抽样校验：首 word、中间 word、末 word 必须全为 0xFF（docs/②架构契约/②接口契约.md §2.1） */
+/* 擦除后回读抽样校验：首 word、中间 word、末 word 必须全为空白值（§2.1） */
 static err_t verify_blank_samples(std::uint32_t addr)
 {
     static const std::uint32_t s_offsets[FLASH_VERIFY_SAMPLES] = {
@@ -157,6 +157,70 @@ static err_t verify_blank_samples(std::uint32_t addr)
     for (i = 0U; i < FLASH_VERIFY_SAMPLES; i++)
     {
         if (*(const volatile std::uint32_t *)(addr + s_offsets[i]) != FLASH_BLANK_WORD)
+        {
+            return ERR_VERIFY;
+        }
+    }
+
+    return ERR_OK;
+}
+
+/** @brief 向已解锁、已退出增强读的 Flash 写入一页（256B）；调用方持有 IRQ 临界区。
+ *  @param page_addr  页首地址（256B 对齐，调用方已校验）。
+ *  @param src        数据来源字节指针（相对页首，偏移已由调用方计算）。
+ *  @param chunk      有效字节数（≤ PL_FLASH_PAGE_SIZE），剩余位置补 0xFFFFFFFF。
+ *  @return ERR_OK / ERR_FLASH（写入超时）/ ERR_VERIFY（回读不符）。
+ */
+static err_t write_page_fast(std::uint32_t page_addr, const std::uint8_t *src, std::uint32_t chunk)
+{
+    std::uint32_t i = 0U;
+    err_t ret = ERR_OK;
+
+    /* 组一整页：有效数据 + 0xFF 补尾 */
+    for (i = 0U; i < (PL_FLASH_PAGE_SIZE / 4U); i++)
+    {
+        s_page_buf[i] = 0xFFFFFFFFU;
+    }
+    for (i = 0U; i < chunk; i++)
+    {
+        reinterpret_cast<std::uint8_t *>(s_page_buf)[i] = src[i];
+    }
+
+    FLASH->CTLR |= FLASH_CTLR_PAGE_PG;
+    ret = wait_ready();
+    if (ret == ERR_OK)
+    {
+        ret = wait_wr_ready();
+    }
+    if (ret == ERR_OK)
+    {
+        /* EVT FLASH_ProgramPage_Fast：逐字写真实 Flash 地址，每字后等 WRBSY=0 */
+        for (i = 0U; i < (PL_FLASH_PAGE_SIZE / 4U); i++)
+        {
+            *(volatile std::uint32_t *)((page_addr | FLASH_ALIAS_BASE) + i * 4U) = s_page_buf[i];
+            ret = wait_wr_ready();
+            if (ret != ERR_OK)
+            {
+                break;
+            }
+        }
+    }
+    if (ret == ERR_OK)
+    {
+        FLASH->CTLR |= FLASH_CTLR_PG_STRT;
+        ret = wait_ready();
+    }
+    FLASH->CTLR &= ~FLASH_CTLR_PAGE_PG;
+
+    if (ret != ERR_OK)
+    {
+        return ret;
+    }
+
+    /* 回读校验 */
+    for (i = 0U; i < chunk; i++)
+    {
+        if (*(const volatile std::uint8_t *)(page_addr + i) != src[i])
         {
             return ERR_VERIFY;
         }
@@ -263,11 +327,10 @@ err_t Flash::erase(std::uint32_t addr, std::uint32_t len)
 
 err_t Flash::write(std::uint32_t addr, const void *buf, std::uint32_t len)
 {
-    const std::uint8_t *src = (const std::uint8_t *)buf;
+    const std::uint8_t *src = reinterpret_cast<const std::uint8_t *>(buf);
     err_t ret = ERR_OK;
     std::uint32_t irq_state = 0U;
     std::uint32_t offset = 0U;
-    std::uint32_t i = 0U;
 
     if (((addr % 4U) != 0U) || ((len % 4U) != 0U) || (buf == NULL) || (len == 0U))
     {
@@ -292,54 +355,7 @@ err_t Flash::write(std::uint32_t addr, const void *buf, std::uint32_t len)
     {
         const std::uint32_t chunk = ((len - offset) > PL_FLASH_PAGE_SIZE) ? PL_FLASH_PAGE_SIZE : (len - offset);
 
-        /* 组一整页：数据 + 0xFF 补尾 */
-        for (i = 0U; i < (PL_FLASH_PAGE_SIZE / 4U); i++)
-        {
-            s_page_buf[i] = 0xFFFFFFFFU;
-        }
-        for (i = 0U; i < chunk; i++)
-        {
-            ((std::uint8_t *)s_page_buf)[i] = src[offset + i];
-        }
-
-        FLASH->CTLR |= FLASH_CTLR_PAGE_PG;
-        ret = wait_ready();
-        if (ret == ERR_OK)
-        {
-            ret = wait_wr_ready();
-        }
-        if (ret == ERR_OK)
-        {
-            /* EVT FLASH_ProgramPage_Fast：逐字写真实 Flash 地址，每字后等 WRBSY=0 */
-            for (i = 0U; i < (PL_FLASH_PAGE_SIZE / 4U); i++)
-            {
-                *(volatile std::uint32_t *)((addr | FLASH_ALIAS_BASE) + offset + i * 4U) = s_page_buf[i];
-                ret = wait_wr_ready();
-                if (ret != ERR_OK)
-                {
-                    break;
-                }
-            }
-        }
-        if (ret == ERR_OK)
-        {
-            FLASH->CTLR |= FLASH_CTLR_PG_STRT;
-            ret = wait_ready();
-        }
-        FLASH->CTLR &= ~FLASH_CTLR_PAGE_PG;
-        if (ret != ERR_OK)
-        {
-            break;
-        }
-
-        for (i = 0U; i < chunk; i++)
-        {
-            if (*(const volatile std::uint8_t *)(addr + offset + i) != src[offset + i])
-            {
-                ret = ERR_VERIFY;
-                break;
-            }
-        }
+        ret = write_page_fast(addr + offset, src + offset, chunk);
         if (ret != ERR_OK)
         {
             break;

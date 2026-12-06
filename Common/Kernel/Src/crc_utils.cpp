@@ -19,7 +19,7 @@ static uint32_t crc32_byte(uint32_t crc, uint8_t byte)
 {
     uint32_t i = 0U;
 
-    crc ^= (uint32_t)byte << 24;
+    crc ^= static_cast<uint32_t>(byte) << 24;
     for (i = 0U; i < CRC32_BITS; i++) {
         if ((crc & CRC32_MSB) != 0U) {
             crc = (crc << 1) ^ CRC32_POLY;

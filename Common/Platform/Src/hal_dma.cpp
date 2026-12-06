@@ -60,7 +60,7 @@ void dma_irq_handler(std::uint8_t idx)
     {
         return;
     }
-    m.ch->CFGR &= ~(uint32_t)DMA_CFGR1_TCIE;
+    m.ch->CFGR &= ~static_cast<uint32_t>(DMA_CFGR1_TCIE);
     if (s.cb != nullptr)
     {
         s.cb(s.ctx);
@@ -126,7 +126,7 @@ err_t Dma::start(Req req)
         return ERR_STATE;
     }
 
-    m.ch->CFGR &= ~(uint32_t)DMA_CFGR1_EN;
+    m.ch->CFGR &= ~static_cast<uint32_t>(DMA_CFGR1_EN);
     m.ch->CNTR = s.len;
     m.ch->MADDR = reinterpret_cast<std::uint32_t>(s.buf);
     m.ch->PADDR = reinterpret_cast<std::uint32_t>(m.periph_addr);
@@ -176,7 +176,7 @@ err_t Dma::set_irq(Req req, void (*cb)(void *ctx), void *ctx)
     }
     else
     {
-        m.ch->CFGR &= ~(uint32_t)DMA_CFGR1_TCIE;
+        m.ch->CFGR &= ~static_cast<uint32_t>(DMA_CFGR1_TCIE);
     }
 
     return ERR_OK;

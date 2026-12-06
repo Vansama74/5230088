@@ -233,12 +233,12 @@ targets:
     uploadConfigMap:
       Custom:
         bin: ""
-        commandLine: '"%USERPROFILE%\.eide\tools\wch-openocd\OpenOCD\bin\openocd.exe" -f "%USERPROFILE%\.eide\tools\wch-openocd\OpenOCD\bin\wch-riscv.cfg" -c "two_wires" -c "adapter speed 1000" -c "program {${OutDir}/${ProjectName}.elf} verify reset exit"'
+        commandLine: '"%USERPROFILE%\.eide\tools\wch-openocd\OpenOCD\bin\openocd.exe" -f "%USERPROFILE%\.eide\tools\wch-openocd\OpenOCD\bin\wch-riscv.cfg" -c "two_wires" -c "adapter speed 8000" -c "program {${OutDir}/${ProjectName}.elf} verify reset exit"'
         eraseChipCommand: ""
       OpenOCD:
         baseAddr: "0x00034000"
         bin: ""
-        interface: ""
+        interface: wch2pin
         target: ""
       probe-rs:
         allowEraseAll: false

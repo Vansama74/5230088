@@ -79,7 +79,7 @@ void MainLoop::run()
                 run_last_ms_ = now;
                 hal::gpio_detail::write(BOARD_LED_RUN_PORT, BOARD_LED_RUN_PIN, run_on_);
             }
-            else if (run_blink_ && ((int32_t)(now - run_last_ms_) >= (int32_t)k_run_revert_ms))
+            else if (run_blink_ && (static_cast<int32_t>(now - run_last_ms_) >= static_cast<int32_t>(k_run_revert_ms)))
             {
                 run_blink_ = false;
                 run_on_ = true;

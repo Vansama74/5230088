@@ -135,7 +135,7 @@ std::uint32_t Rtt::write(const void *buf, std::uint32_t len)
     }
     for (i = 0U; i < len; i++)
     {
-        ring->p_buffer[wr] = (char)src[i];
+        ring->p_buffer[wr] = static_cast<char>(src[i]);
         wr++;
         if (wr >= ring->size_of_buffer)
         {
