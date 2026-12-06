@@ -6,7 +6,7 @@
  * GPIO；② 描述符与缓冲全部放 .bss 且 4 字节对齐，禁止放 Flash；③ ISR 内不分
  * 配 pbuf、不调 LwIP、不打印日志；④ transmit 不阻塞，无空闲描述符返回
  * ERR_BUSY；⑤ receive/transmit 只在任务上下文调用。
- * 详见 docs/②架构契约/②接口契约.md §6.1
+ * 详见 docs/②架构契约/②接口契约.md §2.9
  */
 
 #pragma once
@@ -40,7 +40,7 @@ enum class HealthFault : std::uint8_t
 
 struct HealthInfo
 {
-    std::uint8_t fault; /**< HealthFault 取值 */
+    HealthFault fault; /**< 契约升级：定宽 enum class 直入（sizeof 不变） */
     std::uint32_t count;
 };
 
@@ -118,10 +118,10 @@ class EthMac
     /**
      * @brief  主循环调用：扫描描述符环取走一帧到 buf，并把描述符归还 DMA。
      * @param  buf  接收缓冲，至少 k_frame_buf_size 字节。
-     * @param  len  输出帧长。
-     * @return 帧字节数；无帧 ERR_NOT_FOUND；参数非法 ERR_PARAM；未 setup ERR_STATE。
+     * @param  len  输出帧长（仅成功时写入）。
+     * @return ERR_OK（len 输出帧长）/ERR_NOT_FOUND（无帧）/ERR_PARAM/ERR_STATE（未 setup）。
      */
-    std::int32_t receive(void *buf, std::uint16_t *len);
+    err_t receive(void *buf, std::uint16_t &len);
 
     /**
      * @brief  非阻塞发送一帧（不含 FCS）。

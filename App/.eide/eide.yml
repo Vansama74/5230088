@@ -3,14 +3,15 @@ name: 5230088_app
 type: RISC-V
 deviceName: null
 packDir: null
-srcDirs: []
+srcDirs:
+  - L6_Application_Infra
+  - L6_Application_Roles
 virtualFolder:
   name: <virtual_root>
   files: []
   folders:
     - name: L1_Kernel
       files:
-        - path: Application/Infra/Src/app_qp.cpp
         - path: ../Common/Kernel/Src/initcall.cpp
         - path: ../Common/Kernel/Src/crc_utils.cpp
         - path: ../Common/Kernel/Src/new_delete.cpp
@@ -30,6 +31,7 @@ virtualFolder:
         - path: ../Common/Platform/Src/hal_clock_tree.cpp
         - path: ../Common/Platform/Src/hal_clock_tree_impl.cpp
         - path: ../Common/Platform/Src/hal_usart.cpp
+        - path: ../Common/Platform/Src/hal_usart_autobaud.cpp
         - path: ../Common/Platform/Src/hal_log.cpp
         - path: ../Common/Platform/Src/hal_assert.cpp
         - path: ../Common/Platform/Src/hal_crc.cpp
@@ -57,9 +59,6 @@ virtualFolder:
         - path: ../Common/Device/Common/TestKey/Inc/dev_test_key.hpp
         - path: ../Common/Device/Common/BootMeta/Src/dev_bootmeta.cpp
         - path: ../Common/Device/Common/Param/Src/dev_param.cpp
-        - path: ../Common/Device/Common/Iap/Src/iap_parser_0e.cpp
-        - path: ../Common/Device/Common/Iap/Src/iap_session.cpp
-        - path: ../Common/Device/Common/Iap/Src/iap_command.cpp
         - path: ../Common/Device/Common/Di/Src/dev_di.cpp
         - path: ../Common/Device/Common/Do/Src/dev_do.cpp
         - path: ../Common/Device/Common/Dac/Src/dev_dac.cpp
@@ -71,34 +70,12 @@ virtualFolder:
       folders: []
     - name: L5_Services
       files:
-        - path: ../Common/Platform/Src/svc_net.cpp
-        - path: ../Common/Platform/Src/svc_net_lwip.cpp
+        - path: ../Common/Service/Src/svc_net.cpp
+        - path: ../Common/Service/Src/svc_net_lwip.cpp
+        - path: ../Common/Service/Iap/Src/svc_iap_frame.cpp
+        - path: ../Common/Service/Iap/Src/svc_iap_session.cpp
+        - path: ../Common/Service/Iap/Src/svc_iap_udp.cpp
       folders: []
-    - name: L6_Application
-      files: []
-      folders:
-        - name: Infra
-          files:
-            - path: Application/Infra/Src/app_main.cpp
-            - path: Application/Infra/Src/app_startup.cpp
-            - path: Application/Infra/Src/app_net_test.cpp
-            - path: Application/Infra/Src/app_uart_test.cpp
-            - path: Application/Infra/Src/app_iap.cpp
-            - path: Application/Infra/Src/ao_pool.cpp
-            - path: Application/Infra/Src/ao_stats.cpp
-            - path: Application/Infra/Src/app_led_ao.cpp
-            - path: Application/Infra/Src/app_supervisor_ao.cpp
-            - path: Application/Infra/Src/app_net_ao.cpp
-            - path: Application/Infra/Src/app_test_ao.cpp
-            - path: Application/Infra/Src/app_diag_ao.cpp
-            - path: Application/Infra/Src/app_ao_start.cpp
-          folders: []
-        - name: Roles
-          files: []
-          folders:
-            - name: lane
-              files: []
-              folders: []
     - name: Config
       files:
         - path: ../Common/Config/board_config.h
@@ -175,13 +152,14 @@ targets:
         - Core/Inc
         - ../Common/Kernel/Inc
         - ../Common/Platform/Inc
+        - ../Common/Service/Inc
+        - ../Common/Service/Iap/Inc
         - ../Common/Device/Common/Network/Inc
         - ../Common/Device/Common/DipSwitch/Inc
         - ../Common/Device/Common/TestKey/Inc
         - ../Common/Device/Common/BootMeta/Inc
         - ../Common/Device/Common/Param/Inc
         - ../Common/Device/Common/RecordStore/Inc
-        - ../Common/Device/Common/Iap/Inc
         - ../Common/Device/Common/ChannelBank/Inc
         - ../Common/Device/Common/Di/Inc
         - ../Common/Device/Common/Do/Inc
@@ -191,7 +169,7 @@ targets:
         - ../Common/Device/Common/SpiBus/Inc
         - ../Common/Device/Common/UartPort/Inc
         - ../Common/Device/Common/InputMonitor/Inc
-        - Application/Infra/Inc
+        - L6_Application_Infra/Inc
         - ThirdParty/CH32V407_EVT
         - ThirdParty/LwIP
         - ThirdParty/LwIP/arch
@@ -200,7 +178,9 @@ targets:
         - ThirdParty/QP/include
         - ../Ports/riscv-wch/qk
       libList: []
-    excludeList: []
+    excludeList:
+      - L6_Application_Roles/restroom
+      - L6_Application_Roles/guidance
     settings:
       debugger: cortex-debug
     toolchain: RISCV_GCC
@@ -277,13 +257,14 @@ targets:
         - Core/Inc
         - ../Common/Kernel/Inc
         - ../Common/Platform/Inc
+        - ../Common/Service/Inc
+        - ../Common/Service/Iap/Inc
         - ../Common/Device/Common/Network/Inc
         - ../Common/Device/Common/DipSwitch/Inc
         - ../Common/Device/Common/TestKey/Inc
         - ../Common/Device/Common/BootMeta/Inc
         - ../Common/Device/Common/Param/Inc
         - ../Common/Device/Common/RecordStore/Inc
-        - ../Common/Device/Common/Iap/Inc
         - ../Common/Device/Common/ChannelBank/Inc
         - ../Common/Device/Common/Di/Inc
         - ../Common/Device/Common/Do/Inc
@@ -293,7 +274,7 @@ targets:
         - ../Common/Device/Common/SpiBus/Inc
         - ../Common/Device/Common/UartPort/Inc
         - ../Common/Device/Common/InputMonitor/Inc
-        - Application/Infra/Inc
+        - L6_Application_Infra/Inc
         - ThirdParty/CH32V407_EVT
         - ThirdParty/LwIP
         - ThirdParty/LwIP/arch

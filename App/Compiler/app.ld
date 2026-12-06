@@ -51,32 +51,12 @@ SECTIONS
         PROVIDE(__sw_initcall_end = .);
         . = ALIGN(4);
     } > APP
-    /* C++ 全局/静态构造（QP AO 静态实例）：__libc_init_array 遍历这两个数组。
-       段必须位于可执行区（APP），且符号为 HIDDEN 避免被应用引用。 */
-    .preinit_array :
+    .test_app :
     {
         . = ALIGN(4);
-        PROVIDE_HIDDEN(__preinit_array_start = .);
-        KEEP(*(.preinit_array))
-        PROVIDE_HIDDEN(__preinit_array_end = .);
-        . = ALIGN(4);
-    } > APP
-    .init_array :
-    {
-        . = ALIGN(4);
-        PROVIDE_HIDDEN(__init_array_start = .);
-        KEEP(*(SORT(.init_array.*)))
-        KEEP(*(.init_array))
-        PROVIDE_HIDDEN(__init_array_end = .);
-        . = ALIGN(4);
-    } > APP
-    .fini_array :
-    {
-        . = ALIGN(4);
-        PROVIDE_HIDDEN(__fini_array_start = .);
-        KEEP(*(SORT(.fini_array.*)))
-        KEEP(*(.fini_array))
-        PROVIDE_HIDDEN(__fini_array_end = .);
+        PROVIDE(__test_app_start = .);
+        KEEP(*(.test_app))
+        PROVIDE(__test_app_end = .);
         . = ALIGN(4);
     } > APP
     .data :
@@ -128,11 +108,6 @@ SECTIONS
     end = .;
     _eusrstack = ORIGIN(RAM) + LENGTH(RAM);
     _susrstack = _eusrstack - (4 * 1024);
-    /* FreeRTOS WCH RISC-V port：调度器启动后把 main 栈（顶部 4KB）复用为中断栈
-       （port.c 的 xISRStackTop），mscratch 指向其顶-512（portASM.S 预留 C 中断
-       序言压栈）；仅 App 引用 */
-    /* QK 单栈：main 栈即全部 AO/ISR 运行栈（自 _eusrstack 向下）；
-       栈水位由 QK::onIdle 采样 SP，DiagAO 10s 汇总（docs/09 §QK） */
     _Min_Heap_Size = 0;
     _Min_Stack_Size = (4 * 1024);
     ASSERT(_end <= _susrstack, "RAM overflow: .bss/.noinit overlaps stack")

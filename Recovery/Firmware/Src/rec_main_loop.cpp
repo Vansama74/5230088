@@ -18,6 +18,7 @@
 #include "hal_led_blinker.hpp"
 #include "hal_log.hpp"
 #include "hal_tick.hpp"
+#include "iap_proto.h"
 #include "rec_iap.h"
 #include "svc_net.hpp"
 
@@ -27,9 +28,8 @@ namespace
 {
 
 constexpr std::uint32_t k_loop_ms = 1U;
-constexpr std::uint32_t k_run_revert_ms = 500U;  /* 数据停 500ms 后 RUN 回常亮 */
-constexpr std::uint32_t k_wait_04_ms = 60000U;   /* 等待 0x04（docs/②架构契约/③Flash分区与Bootloader.md §7.2） */
-constexpr std::uint16_t k_err_timeout = 0x0108U; /* E_TIMEOUT */
+constexpr std::uint32_t k_run_revert_ms = 500U; /* 数据停 500ms 后 RUN 回常亮 */
+constexpr std::uint32_t k_wait_04_ms = 60000U;  /* 等待 0x04（docs/②架构契约/③Flash分区与Bootloader.md §7.2） */
 
 } // namespace
 
@@ -55,6 +55,13 @@ void MainLoop::run()
     {
         svc::Net::instance().poll(0U);
         dev::Eth::instance().poll_link();
+        /* 链路变化由 L6 主循环同步 netif（§4.1 约束⑧：dev::Eth 不感知 svc::Net） */
+        const bool link_up = dev::Eth::instance().link_up();
+        if (link_up != link_up_)
+        {
+            link_up_ = link_up;
+            svc::Net::instance().set_link(link_up);
+        }
         rec_iap_poll();
         hal::Iwdg::feed();
 
@@ -86,7 +93,7 @@ void MainLoop::run()
             if (wait_for_04)
             {
                 meta.update_sta = BOOT_STATE_FAILED;
-                meta.last_error = k_err_timeout;
+                meta.last_error = IAP_ERR_TIMEOUT;
                 (void)dev::BootMeta::instance().write(meta);
                 hal::Log::write(hal::Log::Level::Warn, "rec", "wait 0x04 timeout, reset");
                 hal::ClockTree::instance().reset();

@@ -28,7 +28,7 @@ void banner()
 {
     hal::Log::write(hal::Log::Level::Info, BUILD_TARGET_NAME, "%s %s v%s", PRODUCT_CODE, BUILD_TARGET_NAME, FW_VERSION);
     hal::Log::write(hal::Log::Level::Info, "clk", "sysclk %lu Hz pclk %lu css %s", (unsigned long)hal::Clock::hclk_hz(),
-                    (unsigned long)hal::Clock::pclk_hz(0U), hal::Clock::css_enabled() ? "on" : "off");
+                    (unsigned long)hal::Clock::pclk_hz(hal::Bus::Apb1), hal::Clock::css_enabled() ? "on" : "off");
 }
 
 void crc_selftest()

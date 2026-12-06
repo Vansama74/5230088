@@ -5,43 +5,44 @@ CH32V407VET6（青稞 RISC-V3V，200MHz，992KB CodeFlash / 200KB SRAM）的底�
 ## 文档索引
 
 > 2026-12-05 重构：三层编号——**1x 硬件层 / 2x 架构契约层 / 3x 工程历史层**。
-> 退役册（01/04/09/10）已删除，git 历史可溯。
+> 退役册（01/04/09/10、31 路线史、32 交接说明）已删除，git 历史可溯。
 
 | 文档 | 职责 |
 |---|---|
 | [`docs/①硬件/①主控板硬件详情.md`](docs/①硬件/①主控板硬件详情.md) | **硬件事实源（demo7，网表 2026-11-09）**：电源树、89 个已用 MCU 脚、8 个连接器逐脚线序、电气约束、上电默认电平、固件硬约束；附录 A 开工引导、附录 B 规则 |
 | [`docs/①硬件/②车道指示器功能子板硬件详情.md`](docs/①硬件/②车道指示器功能子板硬件详情.md) | 车道指示器功能子板（J-26）硬件事实源与连接表 |
-| [`docs/②架构契约/①架构与总规划.md`](docs/②架构契约/①架构与总规划.md) | **架构与总规划（前瞻真源）**：分层与依赖、可移植性边界与移植手册、对象模型与类清单、类契约规划（§4）、调度/事件池/优先级、M9~M12 路线、29+4 条裁决 |
-| [`docs/②架构契约/②接口契约.md`](docs/②架构契约/②接口契约.md) | **接口契约（单一真源）**：HAL/DEV/SVC/AO 各模块职责、API 原型、中断与 DMA、错误码、使用约束；附录卷 II = AO 架构层间契约 |
+| [`docs/②架构契约/①架构与总规划.md`](docs/②架构契约/①架构与总规划.md) | **架构与总规划（前瞻真源）**：分层与依赖、可移植性边界与移植手册、对象模型与类清单、类契约规划（§4）、调度/事件池/优先级、M9~M13 路线、29+4 条裁决 |
+| [`docs/②架构契约/②接口契约.md`](docs/②架构契约/②接口契约.md) | **接口契约（单一真源，现行册）**：HAL/DEV/SVC/AO 各模块职责、API 原型、中断与 DMA、错误码、使用约束（§0 通用约定、§1/§2 L3 HAL、§3 L4、§4 L5、§5 AO 层间契约、§6 变更记录） |
+| [`docs/②架构契约/②接口契约（历史备份·2026-12-06）.md`](docs/②架构契约/②接口契约（历史备份·2026-12-06）.md) | 接口契约历史备份（旧「21 接口契约」主卷 + 附录卷 II）；**备份不再更新**，细节按需查阅 |
 | [`docs/②架构契约/③Flash分区与Bootloader.md`](docs/②架构契约/③Flash分区与Bootloader.md) | Flash 分区表、BOOTMETA/PARAM 记录格式、Bootloader 决策与安装/回滚、Golden、IWDG、版本兼容 |
 | [`docs/②架构契约/④远程升级协议.md`](docs/②架构契约/④远程升级协议.md) | 0E 协议帧格式、命令表、升级时序、分片补发、校验、错误码、上位机对接 |
 | [`docs/③工程历史/①工程规范与构建.md`](docs/③工程历史/①工程规范与构建.md) | **规范与工程**：命名、注释模板、禁止事项、C++ 保守档；附录卷 II = EIDE 构建、工具链、链接脚本、烧录调试、跨分区同步 |
-| [`docs/③工程历史/②OOP路线史.md`](docs/③工程历史/②OOP路线史.md) | **OOP 路线史**：P0→M12 里程碑、裁决记录、附录（回归清单/覆盖率口径/审查发现）、3833024 参考基准声明 |
-| [`docs/③工程历史/③Agent交接说明.md`](docs/③工程历史/③Agent交接说明.md) | Agent 交接上下文：硬件状态、调试纪律、命令速查、待办 |
+| [`docs/③工程历史/②项目要求.md`](docs/③工程历史/②项目要求.md) | 会话问题提炼：项目要求（简要 + 示例，后续 agent 必读） |
 
 
 ## 工程组织：三个角色工程 + Common/ 公共类库
 
 `App`、`Bootloader`、`Recovery` 是**三个平级的 EIDE 工程**，互不包含。2026-12-04
-P0 公共库基建（docs/③工程历史/②OOP路线史.md 裁决 4=B）起，自研公共层（`Kernel`/`Platform`/`Device`/
+P0 公共库基建（裁决 4=B，git 历史（原 31 册，2026-12-06 删除））起，自研公共层（`Kernel`/`Platform`/`Device`/
 `Config`）从「三副本实体拷贝」改为**仓库根 `Common/` 单一来源**：三工程
 `eide.yml` 经 `../Common` 相对路径引用（EIDE 对该路径形态的兼容性已 spike 实测，
 四目标构建全绿）；`Compiler`/`Core`/`ThirdParty` 仍为工程内实体拷贝（启动文件与
-链接脚本为工程特有，vendor 拷贝纪律不变，docs/③工程历史/②OOP路线史.md §1.3）。Bootloader 的
+链接脚本为工程特有，vendor 拷贝纪律不变，git 历史（原 31 册，2026-12-06 删除）§1.3）。Bootloader 的
 `Platform`（自包含翻译版 pl_*）为过渡例外，M5' 换用 Common 类后删除：
 
 ```
 5230088/                   ← 纯容器目录，本身不是任何工程
 ├── Common/                ← 自研公共类库（单一来源）：Kernel/ Platform/ Device/ Config/
 ├── App/                   ← EIDE 工程 5230088_app（target = App / AppDebug）
-│   ├── Application/       ← 角色层（L6）：基建层 + 角色分支
+│   ├── L6_Application_Infra/  ← 角色层（L6）：基建层 + 角色分支
 │   │   ├── Infra/         ← 通用基建层：Inc/ + Src/（AO、main、网络/串口测试）
-│   │   └── Roles/lane/    ← 角色层分支：<产品>/（如 lane/，编译期按 excludeList 选择）
+│   │   └── Roles/         ← 角色层分支：<产品>/（当前 guidance/indicator/restroom 占位；编译期按 excludeList 选择）
 │   ├── Compiler/  Core/  ThirdParty/
 │   ├── App.code-workspace
 │   └── .eide/eide.yml     ← virtualFolder/incList 引用 ../Common/**
 ├── Bootloader/            ← EIDE 工程 5230088_boot（target = Bootloader），角色层 Firmware/；
-│   │                        Platform/ 为翻译版过渡例外（M5' 退役）
+│   │                        Platform/ 本地翻译副本已退役（M7 删 pl_* 副本、M12-c pl_sys 类化入 hal::ClockTree，
+│   │                        目录已空，过渡例外登记见 check_sync）
 ├── Recovery/              ← EIDE 工程 5230088_recovery（target = Recovery），角色层 Firmware/
 ├── build/                 ← App/ AppDebug/ Bootloader/ Recovery/：三个工程的产物全部在这里
 ├── docs/
@@ -50,12 +51,12 @@ P0 公共库基建（docs/③工程历史/②OOP路线史.md 裁决 4=B）起，
 ```
 
 **为什么单一来源**：三副本模型下同一处修改要人工同步三份、靠哈希比对事后报漂移；
-`Common/` 让三工程共享同一份自研代码（docs/③工程历史/②OOP路线史.md 裁决 4=B，P0 落地）。三个工程仍可
-单独打开、单独构建、单独烧录。改公共层前先确认受影响工程（docs/③工程历史/②OOP路线史.md §1.2 使用面
+`Common/` 让三工程共享同一份自研代码（裁决 4=B，git 历史（原 31 册，2026-12-06 删除），P0 落地）。三个工程仍可
+单独打开、单独构建、单独烧录。改公共层前先确认受影响工程（git 历史（原 31 册，2026-12-06 删除）§1.2 使用面
 矩阵），改完跑 `python3 tool/check_sync.py` 验证引用一致、无残留副本（docs/③工程历史/①工程规范与构建.md（附录卷 II） §5.7）。
 
-> ⚠️ **自研公共层已单一来源**：改 `Common/Platform/Src/pl_uart.cpp` 即对三工程
-> 生效（按 docs/③工程历史/②OOP路线史.md §1.2 使用面矩阵裁剪，Boot 的翻译版 Platform 暂不受影响）。
+> ⚠️ **自研公共层已单一来源**：改 `Common/Platform/Src/hal_usart.cpp` 即对三工程
+> 生效（按 git 历史（原 31 册，2026-12-06 删除）§1.2 使用面矩阵裁剪）。
 > `Compiler`/`Core`/`ThirdParty` 仍为三份实体拷贝（`flash_map.ld.in` + 三份 `.ld`、
 > `startup_ch32v407.c`、`ThirdParty/CH32V407_EVT/` 等），哪些必须三处一起改、
 > 哪些允许短期漂移，见 [`docs/③工程历史/①工程规范与构建.md（附录卷 II）` §5.6](docs/③工程历史/①工程规范与构建.md（附录卷 II）)。
@@ -75,12 +76,12 @@ P0 公共库基建（docs/③工程历史/②OOP路线史.md 裁决 4=B）起，
 
    同目录还有 `.obj/`（逐文件 `.o` / `.d`）、`builder.params`、`compile_commands.json`、`compiler.log`、`.lnp`、`.objlist`。要清理就直接删 `build/`，工程目录不受影响。
 
-   构建成功后，各工程 target 的 `afterBuildTasks` 会把 hex 另存一份到仓库根，便于直接取用：
+   构建成功后，各工程 target 的 `afterBuildTasks` 会把 hex 与 bin 各另存一份到仓库根，便于直接取用：
 
    ```
-   build/5230088_boot.hex
-   build/5230088_recovery.hex
-   build/5230088_app.hex
+   build/5230088_boot.hex / 5230088_boot.bin
+   build/5230088_recovery.hex / 5230088_recovery.bin
+   build/5230088_app.hex / 5230088_app.bin
    ```
 
    根下这份是**副本**（= 该工程最后一次构建），要锁定具体构建配置时仍以 `build/<target>/` 里的原文件为准。
@@ -108,31 +109,34 @@ python3 tool/check_sync.py --json          # 机器可读输出
 
 只读脚本，不是构建入口。职责（docs/③工程历史/①工程规范与构建.md（附录卷 II） §5.7）：三工程 `eide.yml` 均引用 `../Common`、
 引用路径有效、Common 编译单元按角色期望集全量登记（防漏登记）、工程内无已迁层的
-残留副本。过渡例外已登记：Bootloader 的 `Platform`（自包含翻译版 pl_*，M5' 退役）
-与 `Device`（空占位）。`Compiler/ Core/ ThirdParty/` 仍为三份实体拷贝，其同步纪律
-见 docs/③工程历史/①工程规范与构建.md（附录卷 II） §5.6。
+残留副本。过渡例外已登记：Bootloader 的 `Platform`（原 pl_sys HSI-only 特化，
+M12-c 类化入 hal::ClockTree 后目录已空）与 `Device`（空占位）。`Compiler/ Core/
+ThirdParty/` 仍为三份实体拷贝，其同步纪律见 docs/③工程历史/①工程规范与构建.md（附录卷 II） §5.6。
 
 ## 当前阶段
 
 **可编译的工程骨架已落地**：三个自包含子工程各自配置完成，并用 EIDE 的 builder 实跑验证——三个 ELF 均通过 `-Wall -Wextra -Werror`（零告警），`.text` 起始地址分别为 `0x00000000` / `0x0000C000` / `0x00034000`（2026-10-27 起为 0x0000_0000 系主映射，此前 0x0800_0000 系为 alias region 属架构错误，已修复）。
 
-已实现（仅骨架所需的最小子集）：
+已实现（2026-10-27 骨架时点的最小集，其中 pl_* 已随 M12 全量类化为 hal:: 类，现行实现见下文 M8~M12 段落）：
 
-- 启动链：`Compiler/startup_ch32v407.c`（C 向量表 + 复位入口）、`Core/Src/system_ch32v407.c`、`Platform/Src/pl_sys.c`（25MHz HSE → 200MHz）。
+- 启动链：`Compiler/startup_ch32v407.c`（C 向量表 + 复位入口）、`Core/Src/system_ch32v407.c`、时钟树（25MHz HSE → 200MHz，现为 `hal::ClockTree`）。
 - Kernel：`err_code.h`、`initcall`（`hw_*` 自注册）、`crc_utils`（word / 字节两种口径 + 固定向量自检）。
-- Platform：`pl_sys`、`pl_tick`（TIM6 1kHz + 微秒延时）、`pl_gpio`、`pl_uart`（USART1，发送中断环形缓冲）、`pl_flash`（4KB 扇区擦 / 逐字写 / 回读校验）、`pl_log`。
+- Platform（现为 `hal::` 类）：`hal::ClockTree`、`hal::Tick`（TIM6 1kHz + 微秒延时）、`hal::Gpio`、`hal::Usart`（USART1，发送中断环形缓冲）、`hal::Flash`（4KB 扇区擦 / 逐字写 / 回读校验）、`hal::Log`。
 - 配置：分区表、引脚、板级默认值、版本号；`docs/②架构契约/③Flash分区与Bootloader.md`、`docs/②架构契约/④远程升级协议.md` 的常量已落成 `Config/boot_record.h`、`Config/iap_proto.h`。
 - 链接：`Compiler/{boot,recovery,app}.ld` 由 `Config/flash_map.h` + `Compiler/flash_map.ld.in` 预处理生成。
 
-已实现（2026-12-05，代码侧设计文档全实现；M8~M11 段落见下文）：0E 升级链路、
+已实现（2026-12-06，代码侧设计文档全实现；M8~M12 段落见下文）：0E 升级链路、
 boot 决策/安装/回滚/跳转、recovery 收包与 Staging 写入（板上验收，M4'/M5' 段落）；
 启动编排类化、通道层骨架（hal::Dma/Adc/LedBlinker、dev::Di/Do/Adc/Dac/Pwm/SpiBus/
 UartPort/InputMonitor、输出注册表）、StartupBase 三工程统一启动骨架、RecordStore
-记录归一、自研 QP 端口迁 `Ports/riscv-wch/qk/`（docs/②架构契约/①架构与总规划.md §6）。
+记录归一、自研 QP 端口迁 `Ports/riscv-wch/qk/`、**pl_* 本体类化清零（M12：hal::Rtc/
+EthMac/EthPhy/ClockTree 落地、svc::Net 全吸收、HseMonitor 状态机归一，全仓 pl_* 删除）**
+（docs/②架构契约/①架构与总规划.md §6）。
 
 尚未实现：App 业务协议（通道骨架已备，语义/互锁等协议到达后落地）、DI/DO/ADC/
 DAC/PWM 子板接入的**板上验证**（类已落地，验证待 HSE 硬件修复）、USART1 救援通道
-（0E 只定义 UDP，另行评审）、M12 pl_* 本体类化（已排期，docs/②架构契约/①架构与总规划.md §4.16）。
+（0E 只定义 UDP，另行评审）、M13 类化内化（专项全局重构七项，已排期，docs/②架构契约/①架构与总规划.md §6，
+代码侧审查后实施）。
 
 **App 工程已落地网口最小闭环（2026-10-27；2026-11-03 lwIP 2.2.1 重构并上板验证 ping 通；同日完成第一阶段深度审计与修复）**：内置 MAC+PHY 驱动
 （`Platform/Src/pl_eth.c`，逐项对齐官方 EVT `eth_driver.c`；审计修正 MMC 中断掩码值、
@@ -145,7 +149,7 @@ HSE 扰动→网口自动重建→链路恢复路径上板验证通过）。
 验证 0% 丢包；`rec_iap_poll` 仍为空桩，UDP 10011 帧协议待 iap_core 落地）；
 **Bootloader 按设计不编入网口**（docs/②架构契约/③Flash分区与Bootloader.md §6.1，boot 只走 USART1）。两工程网口缺位差异
 由 `tool/check_sync.py` 白名单豁免（docs/③工程历史/①工程规范与构建.md（附录卷 II） §5.6）。
-（docs/②架构契约/②接口契约.md §6.3 的 `dev_param` MAC 优先逻辑待 dev_param 落地，当前 MAC 一律由 MCU UID 派生。）
+（MAC 来源现为 PARAM mac 优先 + UID 派生，docs/②架构契约/②接口契约.md §3.1。）
 
 **App 工程 RTOS 骨架已落地（2026-11-04）**：FreeRTOS V10.4.6（WCH EVT CH32V407 例程
 移植改版 port：无 mtime、SysTick 节拍、SW 上下文切换）+ CMSIS-RTOS V2 包装（3833024
@@ -156,7 +160,7 @@ HSE 扰动→网口自动重建→链路恢复路径上板验证通过）。
 横幅单次、200MHz/CSS on、ping 56B/1472B 各 5/5、IWDG 5000ms 独立复位实证、10s 节拍
 打点 delta 恒 10000/10000、HSE 注入/自发失振期间 180MHz 兜底下 tick 仍 1kHz（±0.05%）、
 恢复后仍 1kHz、无复位循环。任务拆分（网络任务/周期维护任务）属下一阶段（docs/②架构契约/①架构与总规划.md §6）。
-详见 docs/②架构契约/①架构与总规划.md §4.13、docs/②架构契约/②接口契约.md §12.10、docs/③工程历史/①工程规范与构建.md（附录卷 II） §5.3。
+详见 docs/②架构契约/①架构与总规划.md §4.13、docs/②架构契约/②接口契约.md §5.2、docs/③工程历史/①工程规范与构建.md（附录卷 II） §5.3。
 
 **App QK 单栈内核迁移（2026-12-03，移除 FreeRTOS/CMSIS）**：AO 内核由
 QP+FreeRTOS 切换为 **QP/C++ 8.1.6 + QK 单栈抢占内核**——QP 官方无 RISC-V QK
@@ -175,11 +179,11 @@ kernel-aware ISR 统一 `QK_ISR_ENTRY/EXIT`；EXTI ISR 除清 INTFR 外必须清
 **逐字节一致**（Platform 全部 .cpp + hal 类 + Kernel + dev_eth，check_sync 恢复
 全绿），角色层 `rec_main.cpp` 纯翻译——Recovery Flash 21.53%→**17.07%**；Bootloader
 按 32KB 分区约束走**最小 C++ 化**（纯翻译、自包含完整实现、不引入 hal 模板层——
-hal_usart 一项即 8.6KB text，docs/③工程历史/②OOP路线史.md §2.3 实测论证），Flash 57.84% 持平。
+hal_usart 一项即 8.6KB text，git 历史（原 31 册，2026-12-06 删除）§2.3 实测论证），Flash 57.84% 持平。
 startup/app.ld 三副本同步（含 `__libc_init_array` 与 `.init_array` 段，空表零开销）。
-方案与验收见 docs/③工程历史/②OOP路线史.md；上板功能回归待板子接回后执行。
+方案与验收见 git 历史（原 31 册，2026-12-06 删除）；上板功能回归待板子接回后执行。
 
-**P0 公共库基建（2026-12-04，docs/③工程历史/②OOP路线史.md 裁决 4=B）**：自研公共层迁入仓库根
+**P0 公共库基建（2026-12-04，裁决 4=B，git 历史（原 31 册，2026-12-06 删除））**：自研公共层迁入仓库根
 `Common/{Kernel,Platform,Device,Config}`（App 基线 git mv，单一来源）；三工程
 `eide.yml` 改 `../Common` 引用并删除本地副本（Boot 翻译版 Platform/空 Device 为
 过渡例外）；**EIDE 对 `../Common` 相对路径 spike 实测兼容**（reload 不回写、
@@ -191,18 +195,19 @@ boot 持平）；`tool/check_sync.py` 改造为「Common 引用一致性 + 残�
 
 **M4'/M5'：0E 远程升级已落地并板上验收（2026-12-04）**：按 0E 第一版
 （`J:\产品协议文档\0E远程升级协议（第一版）.docx`）实现升级全链路——
-`Common/Device/Common/Iap/` 提供可替换的 `iap::Parser`（0E 解析器）+ `iap::Session`
-（0x01~0x07、bitmap 缺帧重传、会话超时）+ 处理器表；`svc::Net`/`dev::Eth` 类化
-落地 Common；`dev::BootMeta`/`dev::Param`/`pl_rtc_bkp` 双份记录；Boot 决策树/
+`Common/Service/Iap/`（2026-12-06 自 Common/Device/Common/Iap 归层 L5）提供可替换的
+`svc::Iap` Parser（0E 解析器）+ Session（0x01~0x07、bitmap 缺帧重传、会话超时）
++ 处理器表；`svc::Net`/`dev::Eth` 类化
+落地 Common；`dev::BootMeta`/`dev::Param`/`hal::Rtc` 双份记录；Boot 决策树/
 安装/跳转/回滚；App 侧 `app_ota_confirm`。上位机工具 `tool/pack_ota.py` +
 `tool/ota_upgrade.py`。**板上验收**：0x03→0x06→0x04→0x05（142 帧零缺帧）
 →0x07→Boot 安装→App 确认→0x03 复核 0.1.1 全流程通过，连续两轮可重复。
 Flash 驱动在验收中修正三处 CH32V407 平台事实（空白字 0xE339E339、FPEC 别名
 地址、256B 页编程 WRBSY 时序，docs/②架构契约/②接口契约.md §2.1），并固化 WCH-LinkE 合并烧录纪律
 （`tool/flash_combined.py` + `wlink_reset_resume`，docs/③工程历史/①工程规范与构建.md（附录卷 II） §6.1）。
-体积（M4'/M5' 时点）：app 55.16%/67.12%、boot 78.06%、recovery 27.04%——超限项已于 M6~M8 收敛回门禁，历史口径按 docs/③工程历史/②OOP路线史.md §3 记录，收敛路径见 M6 与 release 优化档。
+体积（M4'/M5' 时点）：app 55.16%/67.12%、boot 78.06%、recovery 27.04%——超限项已于 M6~M8 收敛回门禁，历史口径按 git 历史（原 31 册，2026-12-06 删除）§3 记录，收敛路径见 M6 与 release 优化档。
 
-**M8~M11 类化实施完成（2026-12-04/05，静态；规划册 docs/②架构契约/①架构与总规划.md）**：
+**M8~M12 类化实施完成（2026-12-04/06，静态；规划册 docs/②架构契约/①架构与总规划.md）**：
 **M8** 启动编排类化——`hal::Crc::selftest()` 内聚、`hal::Fault` 三工程 HardFault
 归一（跨复位故障记录：App/Recovery=.noinit 变量、Boot=固定地址 0x20022000）、
 `app::Startup` 编排类化、`ao::Stats` 类化（并修复 M6 遗留 hal_rtt 使能分支缺陷）。
@@ -212,17 +217,22 @@ Breath3s，多实例，poll+tick_1ms）+ `common::StartupBase` Template Method�
 （Req 12 项全表 + ADC 循环扫描）、`hal::Adc`（PC0..PC3 四路）、`dev::Di/Do/Dac/
 Pwm/Adc`（PARAM 参数化 + 输出映射 CH1/CH4/CH2/3/5/6）、`ChannelBank` CRTP、编译期
 输出注册表（18 项）、`dev::SpiBus`（轮询 + DMA 异步）、`dev::UartPort`（USART3/7/8）、
-`dev::InputMonitor`（多订阅 sink）、`iap::Command` 对象注册表、`IUsart`/`dev::IEth`
-ChipBackend 接口+impl、`HseMonitor` 观测封装；#29 力度升级（AO 骨架 CRTP、
+`dev::InputMonitor`（多订阅 sink）、Command 对象注册表（已随 2026-12-06 iap 归层批次按死 API 清理删除）、`IUsart`/`dev::IEth`
+ChipBackend 接口+impl、`hal::HseMonitor` 观测封装；#29 力度升级（AO 骨架 CRTP、
 `kernel::Result<T,Err>`、EventSink 多订阅）。**M9-c** eth/net 垫片销项（dev_eth
 删除、逻辑并入 `dev::Eth`）、`hal_usart.hpp` 公开头去芯片化、`dev::TestKey` 类化、
 类文件命名统一。**M9-d** `rec::MainLoop` 类化。**M10** 自研 QP 端口迁
 `Ports/riscv-wch/qk/`（-w 覆盖消除）。**M11** `RecordStore<T>` CRTP（BootMeta/Param
-双份记录归一）。验收：四目标构建全绿（app 155,500 B 59.32% / app_debug 155,920 B
-59.48% / boot 19,292 B 58.87% / recovery 46,264 B 28.24%）+ check_sync 全绿 +
-clangd 零诊断（根 `.clangd` 三 fragment 按路径选编译数据库，LLVM clangd 23.1.7，
+双份记录归一）。**M12**（2026-12-06）pl_* 本体类化：a 垫片吸收（pl_gpio/irq/
+rtc_bkp/uart 纯减法，app_uart_test 迁 `hal::Usart`）；b `hal::EthMac`+`hal::EthPhy`
+落地、`svc::Net` 全吸收、`dev::Eth` 公开头去 pl_eth 类型；c pl_sys 时钟树类化
+（`hal::ClockTree`，`hal::HseMonitor` 状态机归一）。验收：四目标构建全绿
+（app 155,872 B 59.46% / app_debug 156,240 B 59.60% / boot 19,948 B 60.88% /
+recovery 46,600 B 28.44%）+ 全仓 pl_* 清零 + check_sync 全绿 + clangd 零诊断
+（根 `.clangd` 三 fragment 按路径选编译数据库，LLVM clangd 23.1.7，
 四类方言差异告警抑制；gcc -Werror 仍为构建真源）。**板上验证待硬件恢复**
-（HSE 间歇停振未修）；M12 pl_* 本体类化已排期（docs/②架构契约/①架构与总规划.md §4.16）。
+（HSE 间歇停振未修）；M13 类化内化已排期（docs/②架构契约/①架构与总规划.md §6，
+代码侧审查后实施）。
 
 **App 板载 LED 封装已落地（2026-11-05；已随 M9-a 上收 hal::LedBlinker 并删除 dev_led，2026-12-05）**：`Device/Common/Led/{Inc,Src}/dev_led.{h,c}`
 （App 独有，boot/recovery 维持裸机主循环直驱，共源收口待用户裁决，check_sync 白名单
@@ -237,7 +247,7 @@ RUN 1s 心跳；模式在 init_task 一次性段设置、翻转由 compat_task �
 会断开旧 TCP 连接并重建。模块挂在 compat_task 循环体内非阻塞轮询（`app_net_test_poll()`，
 `pl_net_poll()` 之后）。为它仅在 App 开启 LwIP TCP/UDP（`core/tcp*.c`、`udp.c` 补入，
 `MEM_SIZE` 28KB、`PBUF_POOL_SIZE` 8、`TCP_SND_BUF=16×MSS`）；Recovery 仍 ICMP-only。
-详见 `docs/②架构契约/②接口契约.md` §6.4、`docs/③工程历史/①工程规范与构建.md（附录卷 II）` §14.4。
+信号表见 `docs/②架构契约/②接口契约.md` §5.3。
 
 **App 测试模块的编译期开关（2026-11-09）**：`app_net_test.h` 新增两个 `#ifndef` 宏，默认值等于原行为——
 `APP_NET_TEST_MODE_OVERRIDE`（`0xFF`=拨码，`0..15`=强制 mode；用于拨码未焊接的板子，启动日志打印
@@ -250,7 +260,7 @@ RX 环（上限一圈环深）、收包直接落 pbuf 池（省一次整帧拷�
 返回 bool 供批量循环。实测极限：TCP 单向 11.7→**31.1 Mbps**、TCP 回显 11.5→**27.6 Mbps**、UDP 发送
 3428→**4000 pps / 44.8 Mbps**、UDP 回显 1000→**3000 pps / 30 Mbps**、连接风暴 330→**500 次/s**。
 新瓶颈是 CPU（`-O0` 下软件校验和 ~20–35 周期/字节，满载时 compat_task 忙时 79–84%），不是描述符或
-PHY；后续路径见 `docs/②架构契约/②接口契约.md` §6.4 末段。App RAM 69632→131488 B（34%→64%），Flash 102468 B（39.1%）。
+PHY。App RAM 69632→131488 B（34%→64%），Flash 102468 B（39.1%）。
 详见 `/tmp/5230088/网口批量优化_2026-11-09.md`（过程性报告）。
 
 **lwIP / ETH DMA RAM 安全缩减（2026-11-09 第二轮）**：按六场景实测峰值 + ≥25% 余量重新定档——
@@ -259,10 +269,9 @@ PHY；后续路径见 `docs/②架构契约/②接口契约.md` §6.4 末段。A
 （不得小于 `TCP_SND_QUEUELEN`）；`PL_ETH_TX_DESC_COUNT` 16→**4**（TX 在途峰值 2，`tx busy` 全 0）。
 `TCP_WND`/`TCP_SND_BUF`/RX 环 16 不变（RX 缩到 12 时 UDP 回显 -6.3%）。结果：App RAM
 131488→**95840 B（64.2%→46.8%，-27.1%）**，Recovery 74740→**56112 B**；全部基准场景重测无劣化、
-`rx drop`=0，ping 56B/1472B 0% 丢包。详见 `docs/②架构契约/②接口契约.md` §6.2、`docs/③工程历史/①工程规范与构建.md（附录卷 II）` §14.4 与
-`/tmp/5230088/RAM安全缩减_2026-11-09.md`。
+`rx drop`=0，ping 56B/1472B 0% 丢包。详见 `/tmp/5230088/RAM安全缩减_2026-11-09.md`（过程性报告）。
 
-设备头使用 WCH 官方 EVT（三个工程各自的 `ThirdParty/CH32V407_EVT/`，`ch32v4x7.h` V1.0.3），来源与待验证项见 `docs/③工程历史/①工程规范与构建.md（附录卷 II）` §14。
+设备头使用 WCH 官方 EVT（三个工程各自的 `ThirdParty/CH32V407_EVT/`，`ch32v4x7.h` V1.0.3），来源与版本见 `docs/③工程历史/①工程规范与构建.md（附录卷 II）` §14。
 
 ## 硬件关键信息
 

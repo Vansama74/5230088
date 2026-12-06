@@ -17,7 +17,7 @@ std::uint32_t Clock::hclk_hz()
     return ClockTree::instance().hclk_hz();
 }
 
-std::uint32_t Clock::pclk_hz(std::uint8_t bus)
+std::uint32_t Clock::pclk_hz(Bus bus)
 {
     return ClockTree::instance().pclk_hz(bus);
 }
@@ -30,7 +30,7 @@ std::uint32_t Clock::cycles()
     return cycles;
 }
 
-std::uint32_t Clock::events_take()
+ClkEvents Clock::events_take()
 {
     return HseMonitor::instance().events_take();
 }

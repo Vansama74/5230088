@@ -27,6 +27,7 @@ private:
     void poll_led_run();
 
     std::uint32_t run_last_ms_ = 0U;
+    bool link_up_ = false; /**< 链路状态镜像：变化时同步 svc::Net::set_link（§4.1 约束⑧） */
     std::uint32_t run_rx_seen_ = 0U;
     bool run_blink_ = false;
     bool run_on_ = true;

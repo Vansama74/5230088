@@ -12,11 +12,13 @@
 
 #include "err_code.h"
 
-namespace dev {
+namespace dev
+{
 
 /** @brief 业务串口通道（port 0..2 = USART3/7/8）。 */
-class UartPort final {
-public:
+class UartPort final
+{
+  public:
     static UartPort &instance();
 
     /** @brief hw_dev：读 PARAM baud[3] 配置 hal::Usart<3/7/8>。 */
@@ -25,13 +27,13 @@ public:
     /** @brief 写（非阻塞语义由 hal::Usart 保证）。 */
     err_t write(std::uint8_t port, const void *buf, std::uint32_t len);
 
-    /** @brief 读（≥0 字节数）。 */
-    std::int32_t read(std::uint8_t port, void *buf, std::uint32_t len);
+    /** @brief 读（读入字节数经 out_len 返回）。 */
+    err_t read(std::uint8_t port, void *buf, std::uint32_t len, std::uint32_t &out_len);
 
     /** @brief 注册 RX 通知（ISR：只投事件）。 */
     err_t set_rx_notify(std::uint8_t port, void (*cb)(void *ctx), void *ctx);
 
-private:
+  private:
     UartPort() = default;
 
     bool inited_ = false;

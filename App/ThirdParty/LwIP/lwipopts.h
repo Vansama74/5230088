@@ -98,6 +98,11 @@
    打空，扩到 16 吸收更多在途帧（RAM +12KB）。 */
 #define PBUF_POOL_SIZE                  16
 #define PBUF_POOL_BUFSIZE               1536
+/* 帧尺寸对偶（docs/②架构契约/②接口契约.md §2.9 约束⑦）：与 hal_eth_mac.hpp
+   k_frame_buf_size=1536 同源，任一侧改动须同步本断言 */
+#if PBUF_POOL_BUFSIZE < 1536
+#error "PBUF_POOL_BUFSIZE 必须 >= ETH 帧缓冲 1536（hal_eth_mac.hpp k_frame_buf_size，对偶常量）"
+#endif
 
 /* TCP：窗口/发送缓冲各 8×MSS（11680B）。批量收包后一轮可处理多个 ACK，
    2×MSS 的发送缓冲会成为吞吐上限（2026-11-09 实测：2×MSS 时 1 MSS/ms，

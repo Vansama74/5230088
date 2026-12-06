@@ -76,6 +76,15 @@ SECTIONS
         . = ALIGN(4);
     } > IMAGE_MEM
 
+    .test_app :
+    {
+        . = ALIGN(4);
+        PROVIDE(__test_app_start = .);
+        KEEP(*(.test_app))
+        PROVIDE(__test_app_end = .);
+        . = ALIGN(4);
+    } > IMAGE_MEM
+
     .data :
     {
         . = ALIGN(4);

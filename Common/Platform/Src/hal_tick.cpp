@@ -44,7 +44,7 @@ void Tick::init()
         return;
     }
 
-    pclk = Clock::pclk_hz(0U);
+    pclk = Clock::pclk_hz(Bus::Apb1);
     if (pclk < k_timer_hz)
     {
         return;
@@ -220,7 +220,7 @@ void Tick::reconfig()
         return;
     }
 
-    pclk = Clock::pclk_hz(0U);
+    pclk = Clock::pclk_hz(Bus::Apb1);
     if (pclk < k_timer_hz)
     {
         return;

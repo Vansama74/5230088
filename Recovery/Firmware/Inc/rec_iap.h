@@ -1,10 +1,10 @@
 /**
  * @file    rec_iap.h
- * @brief   Recovery 0E 升级服务：iap::Session（Common）+ UDP 10011 传输（svc::Net）
+ * @brief   Recovery 0E 升级服务：Common svc::Iap::UdpIap（会话 + UDP 10011 传输）
  *
  * 契约（改错静默致现场故障）：① 本模块不得擦写 APP 与 GOLDEN（只写
- * BOOTMETA/PARAM/STAGING，docs/②架构契约/③Flash分区与Bootloader.md §7.6）；② 会话/帧层在 Common
- * （iap::Session/Parser，解析器可替换，docs/③工程历史/②OOP路线史.md §1.5）；
+ * BOOTMETA/PARAM/STAGING，docs/②架构契约/③Flash分区与Bootloader.md §7.6）；② 会话/帧层/传输在 Common
+ * （svc::Iap 的 UdpIap/Session/Parser，解析器可替换，git 历史（原 31 册，已删除）§1.5）；
  * ③ 不得引用 Bootloader 与 Application。
  * 详见 docs/②架构契约/③Flash分区与Bootloader.md §7、docs/②架构契约/④远程升级协议.md
  */
@@ -13,7 +13,8 @@
 
 #include <cstdint>
 
-namespace rec {
+namespace rec
+{
 
 /** @brief 会话初始化 + UDP 10011 监听（svc::Net）；主循环前调用一次。 */
 void rec_iap_init();

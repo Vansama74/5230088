@@ -5,6 +5,8 @@
  * M9-b：pl_dma 纸面契约类化（docs/②架构契约/①架构与总规划.md §4.1）。
  * 通道映射按 CH32V407 RM 的 DMA1/DMA2 请求表填写——**映射待板上验证校对**
  * （本轮验收不含板上验证，docs/②架构契约/①架构与总规划.md §6 M9-b 验收口径）。
+ * M13 ① 类壳收归：s_slots 收归类私有静态成员。
+ * ISR 锁存豁免清单：无 ISR 写入成员；DMA1_Channel1 ISR 仅读 s_slots[AdcScan].cb/ctx。
  * 详见 docs/②架构契约/②接口契约.md §1.5
  */
 
@@ -44,21 +46,14 @@ constexpr ChanMap k_map[] = {
     /* EthTx   */ {nullptr, nullptr},
 };
 
-struct Slot
-{
-    void *buf = nullptr;
-    std::uint32_t len = 0U;
-    Dma::Dir dir = Dma::Dir::M2P;
-    void (*cb)(void *ctx) = nullptr;
-    void *ctx = nullptr;
-    bool bound = false;
-};
+} // namespace
 
-Slot s_slots[static_cast<std::uint8_t>(Dma::Req::Max)];
+Dma::Slot Dma::s_slots[static_cast<std::uint8_t>(Dma::Req::Max)];
 
+/* DMA 通道完成入口（ISR 转发）：清 TCIE 后调绑定回调（只清标志/置位）。 */
 void dma_irq_handler(std::uint8_t idx)
 {
-    Slot &s = s_slots[idx];
+    Dma::Slot &s = Dma::s_slots[idx];
     const ChanMap &m = k_map[idx];
 
     if (m.ch == nullptr)
@@ -71,8 +66,6 @@ void dma_irq_handler(std::uint8_t idx)
         s.cb(s.ctx);
     }
 }
-
-} // namespace
 
 Dma &Dma::instance()
 {

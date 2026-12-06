@@ -85,6 +85,11 @@
 #define MEMP_NUM_SYS_TIMEOUT            8
 #define PBUF_POOL_SIZE                  16
 #define PBUF_POOL_BUFSIZE               1536
+/* 帧尺寸对偶（docs/②架构契约/②接口契约.md §2.9 约束⑦）：与 hal_eth_mac.hpp
+   k_frame_buf_size=1536 同源，任一侧改动须同步本断言 */
+#if PBUF_POOL_BUFSIZE < 1536
+#error "PBUF_POOL_BUFSIZE 必须 >= ETH 帧缓冲 1536（hal_eth_mac.hpp k_frame_buf_size，对偶常量）"
+#endif
 
 /* ARP 表：最小 4 条足够 ping 单台主机 */
 #define ARP_TABLE_SIZE                  8

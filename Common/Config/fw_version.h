@@ -10,10 +10,15 @@
 
 #pragma once
 
-#define FW_VERSION_MAJOR        (0U)
-#define FW_VERSION_MINOR        (1U)
-#define FW_VERSION_PATCH        (1U)
+#define FW_VERSION_MAJOR (0U)
+#define FW_VERSION_MINOR (1U)
+#define FW_VERSION_PATCH (1U)
 
-#define FW_VERSION_STR          "0.1.1"
-#define FW_VERSION              FW_VERSION_STR
-#define PRODUCT_CODE            "5230088"
+#define FW_VERSION_STR "0.1.1"
+#define FW_VERSION     FW_VERSION_STR
+#define PRODUCT_CODE   "5230088"
+
+#ifdef __cplusplus
+/* 版本串 ≤15 字符（写 BOOTMETA 时 NUL 填充，本文件头契约②），编译期兜底 */
+static_assert(sizeof(FW_VERSION_STR) <= 16U, "版本串 ≤15 字符");
+#endif

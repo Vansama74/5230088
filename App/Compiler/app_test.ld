@@ -63,6 +63,14 @@ SECTIONS
         PROVIDE(__sw_initcall_end = .);
         . = ALIGN(4);
     } > APP
+    .test_app :
+    {
+        . = ALIGN(4);
+        PROVIDE(__test_app_start = .);
+        KEEP(*(.test_app))
+        PROVIDE(__test_app_end = .);
+        . = ALIGN(4);
+    } > APP
     /* C++ 全局/静态构造（QP AO 静态实例）：__libc_init_array 遍历这两个数组。
        段必须位于可执行区（APP），且符号为 HIDDEN 避免被应用引用。 */
     .preinit_array :

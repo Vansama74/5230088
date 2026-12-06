@@ -192,20 +192,5 @@ std::uint16_t read_port(std::uint8_t port)
     return static_cast<std::uint16_t>(k_gpio[port]->INDR & 0xFFFFU);
 }
 
-void write_mask(std::uint8_t port, std::uint16_t value, std::uint16_t mask)
-{
-    std::uint32_t set_bits = 0U;
-    std::uint32_t reset_bits = 0U;
-
-    if (port >= 5U)
-    {
-        return;
-    }
-
-    set_bits = static_cast<std::uint32_t>(value) & static_cast<std::uint32_t>(mask);
-    reset_bits = static_cast<std::uint32_t>(static_cast<std::uint16_t>(~value)) & static_cast<std::uint32_t>(mask);
-    k_gpio[port]->BSHR = set_bits | (reset_bits << 16);
-}
-
 } // namespace gpio_detail
 } // namespace hal

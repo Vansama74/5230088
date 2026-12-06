@@ -6,18 +6,28 @@
  * ② 按网络名对脚：TESTKEY1=PE6、TESTKEY2=PB9、TESTKEY3=PB8（与丝印
  * TEST3/TEST2/TEST1 反序）；③ poll 由周期上下文驱动（测试命令语义等协议
  * 一并评审，docs/②架构契约/①架构与总规划.md §5）。
- * 详见 docs/②架构契约/②接口契约.md §3.4
+ * 详见 docs/②架构契约/②接口契约.md §3.11
  */
 
 #pragma once
 
 #include <cstdint>
 
-namespace dev {
+namespace dev
+{
 
 /** @brief 三个测试键（单例）。 */
-class TestKey final {
-public:
+class TestKey final
+{
+  public:
+    /** @brief 键位（与网络名同序：TESTKEY1/2/3）。 */
+    enum class Key : std::uint8_t
+    {
+        Key1 = 0U,
+        Key2,
+        Key3
+    };
+
     static TestKey &instance();
 
     /** @brief hw_dev initcall：三键 GPIO 输入上拉配置。 */
@@ -26,10 +36,10 @@ public:
     /** @brief 去抖状态机推进（周期上下文）。 */
     void poll();
 
-    /** @brief 按键当前是否按下（去抖后）。key 0..2。 */
-    bool pressed(std::uint8_t key) const;
+    /** @brief 按键当前是否按下（去抖后）。 */
+    bool pressed(Key key) const;
 
-private:
+  private:
     TestKey() = default;
 
     std::uint8_t stable_ = 0U;

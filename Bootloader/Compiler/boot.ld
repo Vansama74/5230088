@@ -51,6 +51,14 @@ SECTIONS
         PROVIDE(__sw_initcall_end = .);
         . = ALIGN(4);
     } > BOOT
+    .test_app :
+    {
+        . = ALIGN(4);
+        PROVIDE(__test_app_start = .);
+        KEEP(*(.test_app))
+        PROVIDE(__test_app_end = .);
+        . = ALIGN(4);
+    } > BOOT
     .data :
     {
         . = ALIGN(4);

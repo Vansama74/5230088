@@ -4,24 +4,29 @@
 
 背景
 ----
-2026-12-04 P0 公共库基建（docs/③工程历史/②OOP路线史.md 裁决 4=B）落地后，自研公共层
-（Kernel/Platform/Device/Config）从「三工程实体拷贝、哈希比对」的三副本模型
+2026-12-04 P0 公共库基建（裁决 4=B，git 历史（原 31 册，2026-12-06 删除））落地后，自研公共层
+（Kernel/Platform/Device/Config/Service）从「三工程实体拷贝、哈希比对」的三副本模型
 改为仓库根 `Common/` **单一来源**：三工程 `eide.yml` 经 `../Common` 相对路径
 引用，工程内不再保留副本。三副本哈希比对随之退役。
+Service 层为 2026-12-06 iap 归 L5 批次新增（svc::Net 与 svc::Iap 迁入）。
 
-本脚本新职责（docs/③工程历史/②OOP路线史.md §1.3、P0 验收）：
-1. **公共库存在性**：`Common/{Kernel,Platform,Device,Config}` 均存在且含源文件；
+本脚本新职责（P0 验收）：
+1. **公共库存在性**：`Common/{Kernel,Platform,Device,Config,Service}` 均存在且含源文件；
 2. **引用接入**：三个工程的 `eide.yml` 均引用 `../Common`（任一工程未接入即漂移）；
 3. **引用有效性**：`eide.yml` 中每个 `../Common` 路径（virtualFolder 文件登记 +
    incList 目录）必须对应 Common 下的真实文件/目录；
 4. **引用一致性（防漏登记）**：Common 的每个编译单元（.c/.cpp/.S）必须被其
-   「期望工程集」登记（App=全量、Recovery=除 Led/DipSwitch/TestKey、
-   Boot=Kernel）；头文件覆盖经各工程 incList 的期望目录清单校验；
+   「期望工程集」登记（App=全量、Recovery=Kernel/Platform/Service 全量 +
+   Device/Common/Network、Boot=Kernel 精确集）；头文件覆盖经各工程 incList
+   的期望目录清单校验；
 5. **残留副本检查**：工程内不得残留已迁 Common 的层目录。过渡例外登记：
    Boot 的 `Platform`（自包含翻译版 pl_*，M5' 退役）与 `Device`（空占位）。
+6. **校验器（2026-12-06 批次）**：依赖方向（注释/字符串剥离后匹配）、
+   目录-层映射（前缀即层）、角色层隔离、App 本地文件登记完整性、
+   excludeList 配置陷阱；存量违规走白名单（与技术债表联动），只拦新增。
 
 范围说明：`ThirdParty/Compiler/Core` 仍为三工程实体拷贝（vendor 拷贝纪律与
-工程特有文件，docs/③工程历史/②OOP路线史.md §1.3），不在本脚本检查范围内。
+工程特有文件），不在本脚本检查范围内。
 
 用法
 ----
@@ -46,7 +51,7 @@ import sys
 
 PROJECTS = ("App", "Bootloader", "Recovery")
 COMMON = "Common"
-COMMON_LAYERS = ("Kernel", "Platform", "Device", "Config")
+COMMON_LAYERS = ("Kernel", "Platform", "Device", "Config", "Service")
 COMPILE_UNIT_SUFFIXES = (".c", ".cpp", ".s", ".S")
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -62,9 +67,10 @@ EXPECTED_SOURCE_ONLY_APP = frozenset({"Kernel/Src/new_delete.cpp",
 
 # 每工程应引用的 Common 编译单元子树（相对 Common/ 的前缀；全量登记校验）。
 # Config 只有头文件（经 incList 覆盖），无编译单元。
+# Service 为 L5（svc::Net/svc::Iap），App/Recovery 全量、Boot 不编入（无网口）。
 EXPECTED_SOURCE_PREFIXES = {
-    "App": ("Kernel/", "Platform/", "Device/"),
-    "Recovery": ("Kernel/", "Platform/", "Device/Common/Network/"),
+    "App": ("Kernel/", "Platform/", "Device/", "Service/"),
+    "Recovery": ("Kernel/", "Platform/", "Device/Common/Network/", "Service/"),
     "Bootloader": ("Kernel/",),
 }
 
@@ -101,6 +107,8 @@ EXPECTED_INC_DIRS = {
         "../Common/Config",
         "../Common/Kernel/Inc",
         "../Common/Platform/Inc",
+        "../Common/Service/Inc",
+        "../Common/Service/Iap/Inc",
         "../Common/Device/Common/Network/Inc",
         "../Common/Device/Common/DipSwitch/Inc",
         "../Common/Device/Common/TestKey/Inc",
@@ -109,6 +117,8 @@ EXPECTED_INC_DIRS = {
         "../Common/Config",
         "../Common/Kernel/Inc",
         "../Common/Platform/Inc",
+        "../Common/Service/Inc",
+        "../Common/Service/Iap/Inc",
         "../Common/Device/Common/Network/Inc",
     ),
     "Bootloader": (
@@ -120,13 +130,210 @@ EXPECTED_INC_DIRS = {
     ),
 }
 
-# 过渡例外（M7 后仅剩 Boot 的 pl_sys 特化，docs/③工程历史/②OOP路线史.md §4）：
-# Boot 的 Platform 目录仅保留 pl_sys.cpp（HSI-only 特化，与 Common 版行为
-# 不同，正式登记为设计差异）；Device 为空占位目录（incList 的 Device/Inc
-# 保留）。其余 pl_* 翻译副本已于 M7（2026-12-04）删除。
+# 过渡例外：Boot 的 Platform/Device 目录已空（M12-c 起 pl_sys 特化并入
+# Common 的 hal::ClockTree），作为历史目录占位保留（incList 的 Platform/Inc、
+# Device/Inc 仍在）。其余 pl_* 翻译副本已于 M7（2026-12-04）删除。
 TRANSITIONAL_EXCEPTIONS = {
     "Bootloader": frozenset({"Platform", "Device"}),
 }
+
+# =====================================================================
+# 校验器（2026-12-06 批次，契约 §0.10/§5.7、规范 §12 #7 五命令承载）
+# 职责：依赖方向、目录-层映射（前缀即层）、App 本地文件登记完整性、
+# excludeList 只对扫描件生效的配置陷阱审计。存量违规走白名单（与技术债表
+# 联动，只拦新增），白名单条目注释注明债项。
+# =====================================================================
+
+# 目录-层映射（前缀即层）：Common 各层目录内的文件名必须匹配对应前缀；
+# 显式白名单为有文档依据的例外（如 hal 命名空间但不同前缀名）。
+LAYER_PREFIX = {
+    "Platform": ("hal_", "iusart", "startup_base", "usart_ch32v4x_impl"),
+    "Device": ("dev_", "channel_bank", "record_store", "eth_interface", "eth_"),
+    "Service": ("svc_",),
+}
+LAYER_PREFIX_BASE = {
+    "Platform": "Common/Platform",
+    "Device": "Common/Device",
+    "Service": "Common/Service",
+}
+
+# 依赖方向规则：(scope 目录, 禁止 include 前缀集合, 存量白名单相对路径)
+# 依据：契约 §5.7 目录 include 白名单（L3 禁含 L4/L5/L6；L4 禁含 L5/L6；
+# L5 禁含 L6；Kernel 仅标准头）。白名单 = pre-existing 违规，与技术债表联动。
+DEPENDENCY_RULES = [
+    ("Common/Platform", ("dev_", "svc_", "ao_"), frozenset()),
+    ("Common/Device", ("svc_", "ao_"), frozenset()),
+    ("Common/Kernel", ("dev_", "svc_", "ao_", "hal_"), frozenset(
+        {"Common/Kernel/Src/crc_utils.cpp"})),  # 技术债：Kernel 断言依赖（PL_ASSERT 前置条件，修复批次待排）
+    ("Common/Service", ("ao_",), frozenset()),
+    ("Common/Service", ("svc_net.hpp",), frozenset(
+        {"Common/Service/Src/svc_net.cpp",        # 自包含（含自身公开头）
+         "Common/Service/Iap/Src/svc_iap_udp.cpp"})),  # L5 同层白名单边：svc::Iap → svc::Net
+    ("Common/Device", ("ch32",), frozenset(       # B.1：Device 不 include ch32*
+        {"Common/Device/Common/Dac/Src/dev_dac.cpp",   # 技术债：dev 层芯片访问收敛
+         "Common/Device/Common/Pwm/Src/dev_pwm.cpp",   # 技术债：同上
+         "Common/Device/Common/SpiBus/Src/dev_spi_bus.cpp"})),  # 技术债：同上
+]
+
+# 角色层不得依赖另两个子工程（①§3.1 分层表）。
+# 按另两子工程角色层头文件的实际文件名精确匹配（前缀匹配会误伤
+# Common/Config 的 boot_record.h 等共享记录头）。
+ROLE_HEADERS = {
+    "App": ("boot.h", "rec_iap.h", "rec_main_loop.h"),
+    "Bootloader": ("rec_iap.h", "rec_main_loop.h"),
+    "Recovery": ("boot.h",),
+}
+# App 头（Boot/Recovery 不得包含；Common 无 app_ 前缀头，前缀匹配安全）
+APP_ROLE_PREFIXES = ("app_", "ao_", "eth_bridge")
+
+
+def strip_c_comments(text):
+    """剥除 C/C++ 注释（//、/* */）。
+
+    字符串/字符字面量原样保留（include 目标依赖它们），仅跟踪引号状态
+    避免字面量内的注释标记被误判。返回注释已替换为空白的文本，行号不变。
+    """
+    out = []
+    i, n = 0, len(text)
+    in_block = False
+    while i < n:
+        if in_block:
+            if text.startswith("*/", i):
+                out.append("  ")
+                i += 2
+                in_block = False
+            else:
+                out.append(" " if text[i] != "\n" else "\n")
+                i += 1
+        else:
+            if text.startswith("//", i):
+                while i < n and text[i] != "\n":
+                    out.append(" ")
+                    i += 1
+            elif text.startswith("/*", i):
+                out.append("  ")
+                i += 2
+                in_block = True
+            elif text[i] in ('"', "'"):
+                quote = text[i]
+                out.append(text[i])
+                i += 1
+                while i < n:
+                    if text[i] == "\\":
+                        out.append(text[i:i + 2])
+                        i += 2
+                        continue
+                    out.append(text[i])
+                    if text[i] == quote:
+                        i += 1
+                        break
+                    i += 1
+            else:
+                out.append(text[i])
+                i += 1
+    return "".join(out)
+
+
+def collect_lint_problems():
+    """依赖方向 + 目录-层映射 + 登记完整性 + 配置陷阱审计。
+
+    返回 (problems, lint_info)；problems 元素为 (类别, 描述)。
+    """
+    problems = []
+
+    def walk_files(root, suffixes):
+        for dirpath, _dirnames, filenames in os.walk(root):
+            for name in filenames:
+                if name.endswith(suffixes):
+                    yield os.path.join(dirpath, name)
+
+    def rel(path):
+        return norm(os.path.relpath(path, REPO_ROOT))
+
+    # ---- 1. 目录-层映射（前缀即层） ----
+    for layer, prefixes in LAYER_PREFIX.items():
+        base = os.path.join(REPO_ROOT, LAYER_PREFIX_BASE[layer])
+        if not os.path.isdir(base):
+            continue
+        for path in walk_files(base, (".h", ".hpp", ".c", ".cpp")):
+            name = os.path.basename(path)
+            if not any(name.startswith(p) for p in prefixes):
+                problems.append(("目录-层映射", "%s 文件名不符合层前缀（%s）" % (rel(path), "/".join(prefixes))))
+
+    # ---- 2. 依赖方向 ----
+    for scope, forbidden, whitelist in DEPENDENCY_RULES:
+        scope_dir = os.path.join(REPO_ROOT, scope)
+        if not os.path.isdir(scope_dir):
+            continue
+        for path in walk_files(scope_dir, (".h", ".hpp", ".c", ".cpp")):
+            r = rel(path)
+            if r in whitelist:
+                continue
+            try:
+                with open(path, "r", encoding="utf-8", errors="replace") as f:
+                    code = strip_c_comments(f.read())
+            except OSError:
+                continue
+            for lineno, line in enumerate(code.splitlines(), 1):
+                m = re.match(r"\s*#\s*include\s*[<\"]([^>\"]+)[>\"]", line)
+                if m and m.group(1).startswith(forbidden):
+                    problems.append(("依赖方向", "%s:%d 包含 %s（%s 禁含）" % (r, lineno, m.group(1), scope)))
+
+    # ---- 3. 角色层隔离 ----
+    for proj in PROJECTS:
+        forbidden = ROLE_HEADERS.get(proj, ())
+        proj_root = os.path.join(REPO_ROOT, proj)
+        for path in walk_files(proj_root, (".h", ".hpp", ".c", ".cpp")):
+            if ".eide" in rel(path) or os.sep + "build" + os.sep in path:
+                continue
+            try:
+                with open(path, "r", encoding="utf-8", errors="replace") as f:
+                    code = strip_c_comments(f.read())
+            except OSError:
+                continue
+            for line in code.splitlines():
+                m = re.match(r"\s*#\s*include\s*[<\"]([^>\"]+)[>\"]", line)
+                if not m:
+                    continue
+                inc = m.group(1)
+                if inc in forbidden or (proj != "App" and inc.startswith(APP_ROLE_PREFIXES)):
+                    problems.append(("角色层隔离", "%s 包含另子工程头：%s" % (rel(path), inc)))
+
+    # ---- 4. App 本地文件登记完整性（磁盘 vs eide.yml，双向） ----
+    for proj in PROJECTS:
+        eide = os.path.join(REPO_ROOT, proj, ".eide", "eide.yml")
+        parsed = parse_eide(eide)
+        if parsed is None:
+            continue
+        files, inc_dirs = parsed
+        proj_root = os.path.join(REPO_ROOT, proj)
+        # 4a. virtualFolder 登记的文件必须存在
+        for p in files:
+            full = os.path.join(proj_root, norm(p).replace("/", os.sep))
+            if not os.path.exists(full):
+                problems.append(("登记完整性", "%s 登记的文件不存在：%s" % (proj, p)))
+        # 4b. srcDirs 扫描区必须存在
+        with open(eide, "r", encoding="utf-8") as f:
+            raw = f.read()
+        for m in re.finditer(r"^srcDirs:.*?^virtualFolder:", raw, re.M | re.S):
+            for d in re.findall(r"-\s+(\S+)\s*$", m.group(0), re.M):
+                if not os.path.isdir(os.path.join(proj_root, d.replace("/", os.sep))):
+                    problems.append(("登记完整性", "%s 的 srcDirs 目录不存在：%s" % (proj, d)))
+        # 4c. excludeList 配置陷阱：条目同时被 virtualFolder 登记 = 排除不生效
+        for m in re.finditer(r"^excludeList:.*?(?=\n\s+\w[\w-]*:|\n\S)", raw, re.M | re.S):
+            for e in re.findall(r"-\s+(\S+)\s*$", m.group(0), re.M):
+                en = norm(e)
+                for p in files:
+                    if norm(p) == en or norm(p).startswith(en.rstrip("/") + "/"):
+                        problems.append(("配置陷阱", "%s 的 excludeList 条目 %s 与 virtualFolder 登记重叠（排除不生效）" % (proj, e)))
+                        break
+
+    return problems
+
+
+def run_lint():
+    """校验器入口：返回问题列表；零问题 = 通过。"""
+    return collect_lint_problems()
 
 
 def norm(rel):
@@ -322,6 +529,9 @@ def collect_problems(layers):
             problems.append(("残留副本", "%s 工程内残留已迁 Common 的层：%s"
                              % (proj, ", ".join(residual))))
 
+    # 6. 校验器（依赖方向/目录-层映射/登记完整性/配置陷阱；2026-12-06 批次）
+    problems.extend(collect_lint_problems())
+
     return problems, info
 
 
@@ -347,7 +557,7 @@ def main(argv=None):
         return 1 if problems else 0
 
     print("仓库根: %s" % REPO_ROOT)
-    print("公共库: Common/%s（docs/③工程历史/②OOP路线史.md 裁决 4=B，单一来源）" % "/".join(COMMON_LAYERS))
+    print("公共库: Common/%s（裁决 4=B，单一来源）" % "/".join(COMMON_LAYERS))
     print("")
     for proj in PROJECTS:
         d = info[proj]

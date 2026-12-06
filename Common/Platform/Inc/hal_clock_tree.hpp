@@ -6,7 +6,7 @@
  * ② hclk_hz 返回实测值（按寄存器解码），非宏常量；③ HSE 停振状态机唯一归
  * hal::HseMonitor（裁决 #28），本类只执行受控寄存器操作、不做状态迁移；
  * ④ jump/deinit 的寄存器顺序是板上实证的救命逻辑，不得改动。
- * 详见 docs/②架构契约/②接口契约.md §1.1、docs/②架构契约/①架构与总规划.md §4.16.4
+ * M13 ① 类壳收归：状态收归实例成员；ISR 锁存豁免清单见 hal_clock_tree.cpp 文件头。详见 docs/②架构契约/②接口契约.md §2.11。
  */
 
 #pragma once
@@ -14,9 +14,15 @@
 #include <cstdint>
 
 #include "err_code.h"
+#include "hal_clock.hpp" /* Bus 定义（§1.4） */
 
 namespace hal
 {
+
+namespace clock_detail
+{
+class Access; /**< 内部桥访问器（hal_clock_tree_internal.h 定义；本类 friend） */
+} // namespace clock_detail
 
 /** @brief 复位原因（RSTSCKR 解码，纯读不清标志）。 */
 struct ResetCause
@@ -70,8 +76,8 @@ class ClockTree final
     /** @brief 当前 HCLK，Hz（实测缓存值）。 */
     std::uint32_t hclk_hz() const;
 
-    /** @brief 外设总线时钟：bus 0=APB1、1=APB2，其余返回 0。 */
-    std::uint32_t pclk_hz(std::uint8_t bus) const;
+    /** @brief 外设总线时钟，Hz。 */
+    std::uint32_t pclk_hz(Bus bus) const;
 
     /** @brief 最近一次时钟配置结果；HSE 失败或停振失效期间为 ERR_IO。 */
     err_t last_error() const;
@@ -118,7 +124,18 @@ class ClockTree final
     bool hse_pll_healthy() const;
 
   private:
-    ClockTree() = default;
+    ClockTree(); /* 定义于 hal_clock_tree_impl.cpp：频率缓存初值 CORE_HSI_HZ */
+
+    friend class clock_detail::Access;
+
+    Config config_{Config::HsePll200};
+    bool initialized_{false};
+    err_t last_error_{ERR_OK};
+    std::uint32_t hclk_hz_{0U}; /**< HCLK 频率缓存（初值由构造函数置 CORE_HSI_HZ） */
+    std::uint32_t pclk1_hz_{0U};
+    std::uint32_t pclk2_hz_{0U};
+    std::uint32_t sig0_{0U}; /**< 已采纳的 CFGR0 时钟字段快照（ISR 读，豁免见文件头） */
+    std::uint32_t sig1_{0U}; /**< 已采纳的 CFGR2+CTLR 时钟字段快照（ISR 读） */
 };
 
 } // namespace hal

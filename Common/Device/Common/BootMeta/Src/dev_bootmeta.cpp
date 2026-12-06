@@ -14,9 +14,11 @@
 #include "flash_map.h"
 #include "hal_flash.hpp"
 
-namespace dev {
+namespace dev
+{
 
-namespace {
+namespace
+{
 constexpr uint32_t k_slot_a = BOOTMETA_BASE;
 constexpr uint32_t k_slot_b = BOOTMETA_BASE + BOOTMETA_SLOT_B_OFFSET;
 
@@ -52,8 +54,12 @@ BootMeta &BootMeta::instance()
 
 bool BootMeta::valid(const dev_bootmeta_t &rec)
 {
-    if ((rec.magic != BOOTMETA_MAGIC) || (rec.rec_ver > BOOTMETA_REC_VER) ||
-        (rec.rec_size < BOOTMETA_REC_SIZE)) {
+    /* 来自 Flash 的 rec_size 必须先上界校验再参与 CRC/memcpy 长度计算
+       （撕写致 rec_size=0xFFFF 时按 64KB 越界拷贝——docs/②架构契约/③Flash分区与Bootloader.md
+       §5.1 有效判定：rec_size ∈ [160, sizeof(dev_bootmeta_t)]） */
+    if ((rec.magic != BOOTMETA_MAGIC) || (rec.rec_ver > BOOTMETA_REC_VER) || (rec.rec_size < BOOTMETA_REC_SIZE) ||
+        (rec.rec_size > static_cast<std::uint16_t>(sizeof(dev_bootmeta_t))))
+    {
         return false;
     }
     return record_crc(&rec, rec.rec_size - 4U) == rec.crc32;
@@ -70,7 +76,9 @@ bool BootMeta::any_valid() const
 
 err_t BootMeta::read(dev_bootmeta_t &out) const
 {
-    if (this->RecordStore<BootMeta, dev_bootmeta_t, BOOTMETA_BASE, BOOTMETA_BASE + BOOTMETA_SLOT_B_OFFSET>::load(out) == ERR_OK) {
+    if (this->RecordStore<BootMeta, dev_bootmeta_t, BOOTMETA_BASE, BOOTMETA_BASE + BOOTMETA_SLOT_B_OFFSET>::load(out) ==
+        ERR_OK)
+    {
         return ERR_OK;
     }
     default_record(out);
@@ -126,6 +134,5 @@ bool BootMeta::is_active_b()
 
     return b_ok && (!a_ok || (static_cast<int32_t>(b.seq - a.seq) > 0));
 }
-
 
 } // namespace dev

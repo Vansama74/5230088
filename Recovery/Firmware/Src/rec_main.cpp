@@ -35,9 +35,8 @@ namespace
 {
 
 constexpr std::uint32_t k_loop_ms = 1U;
-constexpr std::uint32_t k_run_revert_ms = 500U;  /* 数据停 500ms 后 RUN 回常亮 */
-constexpr std::uint32_t k_wait_04_ms = 60000U;   /* docs/②架构契约/③Flash分区与Bootloader.md §7.2 等待 0x04 */
-constexpr std::uint16_t k_err_timeout = 0x0108U; /* E_TIMEOUT（docs/②架构契约/④远程升级协议.md §9.2） */
+constexpr std::uint32_t k_run_revert_ms = 500U; /* 数据停 500ms 后 RUN 回常亮 */
+constexpr std::uint32_t k_wait_04_ms = 60000U;  /* docs/②架构契约/③Flash分区与Bootloader.md §7.2 等待 0x04 */
 
 /* STAT 灯引擎（Blink 500ms：一秒两闪）；RUN 灯保持直接 GPIO（数据同步闪烁
    为业务语义，M9-d MainLoop 类化时收编） */
@@ -85,6 +84,11 @@ class RecoveryStartup final : public common::StartupBase
         }
         else
         {
+            /* netif 创建由 L6 启动编排执行（§4.1 约束⑧：dev::Eth 不感知 svc::Net） */
+            if (svc::Net::instance().up() != ERR_OK)
+            {
+                hal::Log::write(hal::Log::Level::Err, "net", "up failed after bring-up");
+            }
             std::uint8_t ip[4] = {0U, 0U, 0U, 0U};
             std::uint8_t mask[4] = {0U, 0U, 0U, 0U};
             std::uint8_t gw[4] = {0U, 0U, 0U, 0U};

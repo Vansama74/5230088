@@ -140,12 +140,12 @@ err_t EthMac::dma_start()
     return ERR_OK;
 }
 
-std::int32_t EthMac::receive(void *buf, std::uint16_t *len)
+err_t EthMac::receive(void *buf, std::uint16_t &len)
 {
     std::uint32_t status = 0U;
     std::uint32_t frame_len = 0U;
 
-    if ((buf == nullptr) || (len == nullptr))
+    if (buf == nullptr)
     {
         return ERR_PARAM;
     }
@@ -190,7 +190,7 @@ std::int32_t EthMac::receive(void *buf, std::uint16_t *len)
     if (frame_len >= 60U)
     {
         (void)memcpy(buf, reinterpret_cast<const void *>(rx_cur_->buf1_addr), frame_len);
-        *len = static_cast<std::uint16_t>(frame_len);
+        len = static_cast<std::uint16_t>(frame_len);
     }
 
     rx_cur_->status = k_desc_own;
@@ -203,7 +203,7 @@ std::int32_t EthMac::receive(void *buf, std::uint16_t *len)
         return ERR_IO; /* 已归还描述符：按错误帧处理，批量继续 */
     }
     rx_resume_after_reclaim();
-    return static_cast<std::int32_t>(frame_len);
+    return ERR_OK;
 }
 
 err_t EthMac::transmit(const void *buf, std::uint16_t len)
@@ -273,13 +273,13 @@ HealthInfo EthMac::health_poll()
 
     if (!setup_done_ || !started_)
     {
-        return HealthInfo{static_cast<std::uint8_t>(HealthFault::Ok), 0U};
+        return HealthInfo{HealthFault::Ok, 0U};
     }
 
     if (dma_fatal_)
     {
         dma_fatal_ = false;
-        return HealthInfo{static_cast<std::uint8_t>(HealthFault::DmaFatal), 0U};
+        return HealthInfo{HealthFault::DmaFatal, 0U};
     }
 
     now = hal::Tick::ms();
@@ -287,7 +287,7 @@ HealthInfo EthMac::health_poll()
 
     if ((ETH->DMASR & (k_dmasr_fbes | k_dmasr_ebs | k_dmasr_rpss | k_dmasr_tpss)) != 0U)
     {
-        return HealthInfo{static_cast<std::uint8_t>(HealthFault::DmaFatal), 0U};
+        return HealthInfo{HealthFault::DmaFatal, 0U};
     }
 
     for (i = 0U; i < k_tx_desc_count; i++)
@@ -305,7 +305,7 @@ HealthInfo EthMac::health_poll()
         }
         else if (static_cast<std::int32_t>(now - tx_stall_since_) >= static_cast<std::int32_t>(k_tx_stall_ms))
         {
-            return HealthInfo{static_cast<std::uint8_t>(HealthFault::TxStall), 0U};
+            return HealthInfo{HealthFault::TxStall, 0U};
         }
     }
     else
@@ -326,7 +326,7 @@ HealthInfo EthMac::health_poll()
         }
         else if (static_cast<std::int32_t>(now - rx_stall_since_) >= static_cast<std::int32_t>(k_rx_stall_ms))
         {
-            return HealthInfo{static_cast<std::uint8_t>(HealthFault::RxStall), 0U};
+            return HealthInfo{HealthFault::RxStall, 0U};
         }
     }
     else
@@ -336,10 +336,10 @@ HealthInfo EthMac::health_poll()
 
     if (!EthPhy::instance().smi_ok())
     {
-        return HealthInfo{static_cast<std::uint8_t>(HealthFault::Phy), 0U};
+        return HealthInfo{HealthFault::Phy, 0U};
     }
 
-    return HealthInfo{static_cast<std::uint8_t>(HealthFault::Ok), 0U};
+    return HealthInfo{HealthFault::Ok, 0U};
 }
 
 /* ---------------------------------------------------------------------------
@@ -405,10 +405,23 @@ extern "C" void ETH_WKUP_IRQHandler(void)
     /* 唤醒中断不启用，空实现覆盖 weak Default_Handler */
 }
 
-/* ---- C 桥（lwIP 适配层用，见 hal_eth_mac.hpp 尾部声明） ---- */
+/* ---- C 桥（lwIP 适配层用，见 hal_eth_mac.hpp 尾部声明） ----
+   有意保留 std::int32_t 字节数语义（err_t 冲突边界）：错误码 <0 原样返回，
+   成功返回帧长。 */
 extern "C" std::int32_t eth_mac_receive_c(void *buf, std::uint16_t *len)
 {
-    return hal::EthMac::instance().receive(buf, len);
+    std::uint16_t out = 0U;
+    const err_t err = hal::EthMac::instance().receive(buf, out);
+
+    if (err != ERR_OK)
+    {
+        return static_cast<std::int32_t>(err);
+    }
+    if (len != nullptr)
+    {
+        *len = out;
+    }
+    return static_cast<std::int32_t>(out);
 }
 
 extern "C" std::int32_t eth_mac_transmit_c(const void *buf, std::uint16_t len)

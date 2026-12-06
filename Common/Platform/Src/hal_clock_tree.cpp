@@ -5,6 +5,9 @@
  * 初始化形态：HsiOnly（Boot：SW=HSI → 关 PLL → 修 mux → 关 HSE）与
  * HsePll200（App/Recovery：EVT 顺序建立，失败兜底 HSI）。deinit/jump 采用
  * Boot 版救命序列（板上实证：跳转前必须把时钟稳定落到 HSI）。
+ * M13 ① 类壳收归：形态/初始化/错误状态收归实例成员。
+ * ISR 锁存豁免清单：无 ISR 写入成员；sig0_/sig1_ 被 ISR（TIM6 监测回调经
+ * sig_matches）读取、仅任务上下文整写，保持原非 volatile 语义。
  */
 
 #include "hal_clock_tree.hpp"
@@ -23,10 +26,6 @@ namespace
 
 constexpr std::uint32_t k_uid_base = 0x1FFFF7E8U; /**< UID 基址按 CH32V307 惯例，待 RM 复核 */
 
-err_t s_last_error = ERR_OK;
-bool s_initialized = false;
-ClockTree::Config s_config = ClockTree::Config::HsePll200;
-
 } // namespace
 
 ClockTree &ClockTree::instance()
@@ -37,11 +36,11 @@ ClockTree &ClockTree::instance()
 
 void ClockTree::init(Config cfg)
 {
-    if (s_initialized)
+    if (initialized_)
     {
         return;
     }
-    s_config = cfg;
+    config_ = cfg;
 
     clock_detail::sdi_printf_enable();
 
@@ -53,8 +52,8 @@ void ClockTree::init(Config cfg)
         clock_detail::switch_hsi();
         clock_detail::pll_off_repair();
         RCC->CTLR &= ~RCC_HSEON; /* 不驱动不稳定的 HSE 晶振 */
-        clock_detail::cache_set_hsi();
-        s_last_error = ERR_OK;
+        clock_detail::Access::cache_set_hsi();
+        last_error_ = ERR_OK;
     }
     else
     {
@@ -65,17 +64,17 @@ void ClockTree::init(Config cfg)
         if (!clock_detail::enter_hse_pll())
         {
             clock_detail::force_hsi();
-            s_last_error = ERR_IO;
-            s_initialized = true;
-            clock_detail::sig_capture();
+            last_error_ = ERR_IO;
+            initialized_ = true;
+            clock_detail::Access::sig_capture();
             return;
         }
-        clock_detail::cache_set_200();
+        clock_detail::Access::cache_set_200();
         clock_detail::css_on(); /* HSE/PLL 已稳定，开启硬件级停振兜底 */
     }
 
-    s_initialized = true;
-    clock_detail::sig_capture();
+    initialized_ = true;
+    clock_detail::Access::sig_capture();
 }
 
 void ClockTree::deinit()
@@ -92,7 +91,7 @@ void ClockTree::deinit()
     {
         clock_detail::switch_hsi();
         clock_detail::pll_off_repair();
-        clock_detail::cache_set_hsi();
+        clock_detail::Access::cache_set_hsi();
         if (((RCC->CFGR0 & RCC_SWS) == RCC_SWS_HSI) && ((RCC->CTLR & RCC_PLLON) == 0U))
         {
             break;
@@ -100,8 +99,8 @@ void ClockTree::deinit()
     }
     RCC->CTLR &= ~RCC_HSEON;
 
-    s_initialized = false;
-    s_last_error = ERR_OK;
+    initialized_ = false;
+    last_error_ = ERR_OK;
 }
 
 void ClockTree::reset()
@@ -173,32 +172,32 @@ void ClockTree::uid(std::uint8_t out[12])
 
 std::uint32_t ClockTree::hclk_hz() const
 {
-    return clock_detail::cached_hclk();
+    return clock_detail::Access::cached_hclk();
 }
 
-std::uint32_t ClockTree::pclk_hz(std::uint8_t bus) const
+std::uint32_t ClockTree::pclk_hz(Bus bus) const
 {
-    return clock_detail::cached_pclk(bus);
+    return clock_detail::Access::cached_pclk(bus);
 }
 
 err_t ClockTree::last_error() const
 {
-    return s_last_error;
+    return last_error_;
 }
 
 void ClockTree::set_last_error(err_t error)
 {
-    s_last_error = error;
+    last_error_ = error;
 }
 
 bool ClockTree::initialized() const
 {
-    return s_initialized;
+    return initialized_;
 }
 
 ClockTree::Config ClockTree::config() const
 {
-    return s_config;
+    return config_;
 }
 
 bool ClockTree::css_enabled() const
@@ -214,8 +213,8 @@ bool ClockTree::rebuild_hse_pll()
     if (!clock_detail::enter_hse_pll())
     {
         clock_detail::force_hsi();
-        clock_detail::sig_capture();
-        s_last_error = ERR_IO;
+        clock_detail::Access::sig_capture();
+        last_error_ = ERR_IO;
         return false;
     }
     return true;
@@ -223,10 +222,10 @@ bool ClockTree::rebuild_hse_pll()
 
 void ClockTree::apply_hse_pll_200()
 {
-    clock_detail::cache_set_200();
+    clock_detail::Access::cache_set_200();
     Tick::reconfig(); /* 时基与频率状态在同一次动作内对齐 */
-    clock_detail::sig_capture();
-    if (s_config == Config::HsePll200)
+    clock_detail::Access::sig_capture();
+    if (config_ == Config::HsePll200)
     {
         /* 回到 HSE-PLL 后重新武装 CSS（幂等；Boot 的 HSI-only 形态不武装，
            其无停振恢复链，CSS 反复进 NMI 会卡死启动流程）。 */
@@ -246,7 +245,7 @@ ClockTree::AdoptResult ClockTree::adopt_actual()
     std::uint32_t hclk = 0U;
     std::uint32_t pclk1 = 0U;
     std::uint32_t pclk2 = 0U;
-    AdoptResult result{clock_detail::cached_hclk(), false};
+    AdoptResult result{clock_detail::Access::cached_hclk(), false};
 
     result.hse_pll_healthy = clock_detail::hse_pll_healthy();
     if (!clock_detail::decode_hz(hclk, pclk1, pclk2))
@@ -256,10 +255,10 @@ ClockTree::AdoptResult ClockTree::adopt_actual()
     }
     else
     {
-        clock_detail::cache_set(hclk, pclk1, pclk2);
+        clock_detail::Access::cache_set(hclk, pclk1, pclk2);
     }
     Tick::reconfig();
-    clock_detail::sig_capture();
+    clock_detail::Access::sig_capture();
 
     return result;
 }
@@ -276,7 +275,7 @@ bool ClockTree::state_ok() const
 
 bool ClockTree::sig_matches() const
 {
-    return clock_detail::sig_matches();
+    return clock_detail::Access::sig_matches();
 }
 
 bool ClockTree::sws_pll() const

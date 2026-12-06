@@ -31,6 +31,7 @@ virtualFolder:
         - path: ../Common/Platform/Src/hal_clock_tree_impl.cpp
         - path: ../Common/Platform/Src/hal_hse_monitor.cpp
         - path: ../Common/Platform/Src/hal_usart.cpp
+        - path: ../Common/Platform/Src/hal_usart_autobaud.cpp
         - path: ../Common/Platform/Src/hal_iwdg.cpp
         - path: ../Common/Platform/Src/hal_flash.cpp
         - path: ../Common/Platform/Src/hal_crc.cpp
@@ -44,8 +45,6 @@ virtualFolder:
         - path: ../Common/Platform/Src/hal_eth_phy.cpp
         - path: ../Common/Platform/Src/hal_rtt.cpp
         - path: ../Common/Platform/Src/hal_rtc.cpp
-        - path: ../Common/Platform/Src/svc_net.cpp
-        - path: ../Common/Platform/Src/svc_net_lwip.cpp
       folders: []
     - name: Device
       files:
@@ -53,8 +52,14 @@ virtualFolder:
         - path: ../Common/Device/Common/Network/Src/eth_dev.cpp
         - path: ../Common/Device/Common/BootMeta/Src/dev_bootmeta.cpp
         - path: ../Common/Device/Common/Param/Src/dev_param.cpp
-        - path: ../Common/Device/Common/Iap/Src/iap_parser_0e.cpp
-        - path: ../Common/Device/Common/Iap/Src/iap_session.cpp
+      folders: []
+    - name: Service
+      files:
+        - path: ../Common/Service/Src/svc_net.cpp
+        - path: ../Common/Service/Src/svc_net_lwip.cpp
+        - path: ../Common/Service/Iap/Src/svc_iap_frame.cpp
+        - path: ../Common/Service/Iap/Src/svc_iap_session.cpp
+        - path: ../Common/Service/Iap/Src/svc_iap_udp.cpp
       folders: []
     - name: ThirdParty
       files: []
@@ -101,11 +106,12 @@ targets:
         - Core/Inc
         - ../Common/Kernel/Inc
         - ../Common/Platform/Inc
+        - ../Common/Service/Inc
+        - ../Common/Service/Iap/Inc
         - ../Common/Device/Common/Network/Inc
         - ../Common/Device/Common/BootMeta/Inc
         - ../Common/Device/Common/Param/Inc
         - ../Common/Device/Common/RecordStore/Inc
-        - ../Common/Device/Common/Iap/Inc
         - Firmware/Inc
         - ThirdParty/CH32V407_EVT
         - ThirdParty/LwIP
@@ -134,7 +140,6 @@ targets:
             - name: copy bin to build root
               abortAfterFailed: false
               command: cmd /c if exist "${OutDirRoot}\${ConfigName}\${ProjectName}.bin" copy /y "${OutDirRoot}\${ConfigName}\${ProjectName}.bin" "${OutDirRoot}\${ProjectName}.bin"
-
           asm-compiler:
             ASM_FLAGS: ""
           beforeBuildTasks: []

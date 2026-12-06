@@ -5,6 +5,8 @@
  * MAC 优先级（docs/②架构契约/②接口契约.md §6.3）：PARAM mac 非全 0 优先
  * （dev::Param 已落地）；否则 UID 派生 mac[0]=(uid[0]&0xFC)|0x02。
  * 启动/分段重建/链路轮询语义沿用原 dev_eth 实现（M4'/M6 板上验收）。
+ * M13 ① 类壳收归：链路回调收归私有静态成员。
+ * ISR 锁存豁免清单：无——链路回调只在任务上下文触发（ISR 内不调本类）。
  */
 
 #include "eth_dev.hpp"
@@ -17,7 +19,6 @@
 #include "hal_log.hpp"
 #include "hal_tick.hpp"
 #include "initcall.h"
-#include "svc_net.hpp"
 
 namespace dev
 {
@@ -26,36 +27,21 @@ namespace
 
 constexpr std::uint32_t k_link_poll_period_ms = 1000U;
 
+} // namespace
+
 /* 用户链路回调（set_link_cb 登记，单槽覆盖）；EthMac 回调只留一个槽，
    内部统一走 Eth::link_cb_trampoline：先驱动板级策略再转发用户回调。 */
-LinkCb s_link_cb = nullptr;
-void *s_link_cb_ctx = nullptr;
-
-LinkState to_dev_link(hal::LinkState link)
-{
-    switch (link)
-    {
-    case hal::LinkState::Down:
-        return LinkState::Down;
-    case hal::LinkState::Up10:
-        return LinkState::Up10;
-    case hal::LinkState::Up100:
-        return LinkState::Up100;
-    default:
-        return LinkState::Down;
-    }
-}
-
-} // namespace
+LinkCb Eth::link_cb_ = nullptr;
+void *Eth::link_cb_ctx_ = nullptr;
 
 void Eth::link_cb_trampoline(hal::LinkState link, void *ctx)
 {
     (void)ctx;
 
-    Eth::instance().link_changed(to_dev_link(link));
-    if (s_link_cb != nullptr)
+    Eth::instance().link_changed(link); /* LinkState 收口 hal 单一来源，同型直传 */
+    if (link_cb_ != nullptr)
     {
-        s_link_cb(to_dev_link(link), s_link_cb_ctx);
+        link_cb_(link, link_cb_ctx_);
     }
 }
 
@@ -84,7 +70,9 @@ void Eth::link_changed(LinkState link)
     const bool up = (link != LinkState::Down);
 
     link_ = link;
-    svc::Net::instance().set_link(up);
+    /* netif 同步不在 L4 执行：链路变化经 link_cb → app::EthBridge 投
+       SIG_LINK_UP/DOWN，由 NetAO RTC 调 svc::Net::set_link（§5.7 层级数据流
+       不变量、§4.1 约束⑧） */
 
     if (up)
     {
@@ -145,15 +133,9 @@ err_t Eth::start()
 
     hal::Log::write(hal::Log::Level::Info, "eth", "link up at boot");
 
-    err = svc::Net::instance().up();
-    if (err != ERR_OK)
-    {
-        hal::Log::write(hal::Log::Level::Err, "net", "up failed %d", (int)err);
-        return err;
-    }
-
+    /* netif 创建由调用方编排（App：启动编排/NetAO RTC；Recovery：主循环）——§4.1 约束⑧ */
     /* 对齐缓存状态（启动超时场景下回调可能早于 netif 创建） */
-    link_changed(to_dev_link(hal::EthMac::instance().link_state()));
+    link_changed(hal::EthMac::instance().link_state()); /* LinkState 收口 hal 单一来源，同型直传 */
 
     started_ = true;
 
@@ -191,7 +173,7 @@ err_t Eth::restart_begin()
 
     err = hal::EthMac::instance().restart_begin();
     link_ = LinkState::Down;
-    svc::Net::instance().set_link(false);
+    /* 链路 down 由 EthMac 重启路径的 link_cb(Down) 通知（§4.1 约束⑧） */
 
     if (err != ERR_OK)
     {
@@ -216,11 +198,7 @@ err_t Eth::restart_step()
     }
 
     started_ = true;
-    if (svc::Net::instance().up() != ERR_OK)
-    { /* 启动阶段 setup 失败时 netif 还没建 */
-        hal::Log::write(hal::Log::Level::Err, "net", "up failed after eth restart");
-        return ERR_STATE;
-    }
+    /* netif 重建由调用方编排（NetAO RTC/Recovery 主循环）——§4.1 约束⑧ */
 
     hal::Log::write(hal::Log::Level::Info, "eth", "restart done, waiting link");
 
@@ -256,29 +234,7 @@ bool Eth::link_up() const
 
 HealthInfo Eth::health_poll()
 {
-    const hal::HealthInfo h = hal::EthMac::instance().health_poll();
-    HealthFault fault = HealthFault::Ok;
-
-    switch (static_cast<hal::HealthFault>(h.fault))
-    {
-    case hal::HealthFault::RxStall:
-        fault = HealthFault::RxStall;
-        break;
-    case hal::HealthFault::TxStall:
-        fault = HealthFault::TxStall;
-        break;
-    case hal::HealthFault::Phy:
-        fault = HealthFault::Phy;
-        break;
-    case hal::HealthFault::DmaFatal:
-        fault = HealthFault::DmaFatal;
-        break;
-    case hal::HealthFault::Ok:
-    default:
-        break;
-    }
-
-    return HealthInfo{static_cast<std::uint8_t>(fault), h.count};
+    return hal::EthMac::instance().health_poll(); /* HealthInfo 收口 hal 单一来源，同型直传 */
 }
 
 void Eth::poll_link()
@@ -292,7 +248,7 @@ void Eth::poll_link()
     hal::EthMac::instance().poll_link();
 }
 
-std::int32_t Eth::receive(void *buf, std::uint16_t *len)
+err_t Eth::receive(void *buf, std::uint16_t &len)
 {
     return hal::EthMac::instance().receive(buf, len);
 }
@@ -309,13 +265,13 @@ std::uint32_t Eth::rx_pending() const
 
 err_t Eth::set_link_cb(LinkCb cb, void *ctx)
 {
-    s_link_cb = cb;
-    s_link_cb_ctx = ctx;
+    link_cb_ = cb;
+    link_cb_ctx_ = ctx;
     hal::EthMac::instance().set_link_cb(Eth::link_cb_trampoline, nullptr);
     return ERR_OK;
 }
 
-err_t Eth::set_rx_cb(RxReadyCb cb, void *ctx)
+err_t Eth::set_rx_ready_cb(RxReadyCb cb, void *ctx)
 {
     hal::EthMac::instance().set_rx_ready_cb(cb, ctx);
     return ERR_OK;

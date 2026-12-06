@@ -5,6 +5,9 @@
  * 本文件是 pl_sys.cpp 时钟树寄存器层的逐段迁移：所有寄存器时序（SW/SWS、
  * PLLON/PLLRDY、Flash SCKMOD、HPRE、SYSPLL_GATE、CSSON）与现场实证的兜底
  * 顺序保持原样；频率缓存与 SystemCoreClock 同步在此维护。
+ * M13 ① 类壳收归：频率缓存/签名收归 ClockTree 实例成员，经 Access 访问。
+ * ISR 锁存豁免清单：无 ISR 写入成员；sig0_/sig1_ 被 ISR 读、仅 task 整写，
+ * 保持原非 volatile 语义。
  */
 
 #include "hal_clock_tree_internal.h"
@@ -17,6 +20,11 @@
 
 namespace hal
 {
+
+ClockTree::ClockTree() : hclk_hz_(CORE_HSI_HZ), pclk1_hz_(CORE_HSI_HZ), pclk2_hz_(CORE_HSI_HZ)
+{
+}
+
 namespace clock_detail
 {
 
@@ -43,12 +51,6 @@ constexpr std::uint16_t k_pll_mull_x2[32] = {
     36U, 37U, 38U, 39U, 40U, 42U, 44U, 48U, 52U, 56U, 60U, 64U, 68U, 72U, 76U, 80U,
 };
 
-std::uint32_t s_hclk_hz = CORE_HSI_HZ;
-std::uint32_t s_pclk1_hz = CORE_HSI_HZ;
-std::uint32_t s_pclk2_hz = CORE_HSI_HZ;
-std::uint32_t s_sig0 = 0U; /**< 已采纳的 CFGR0 时钟字段快照 */
-std::uint32_t s_sig1 = 0U; /**< 已采纳的 CFGR2+CTLR 时钟字段快照 */
-
 bool wait_set(volatile std::uint32_t *reg, std::uint32_t mask, std::uint32_t value, std::uint32_t loops)
 {
     while (loops > 0U)
@@ -64,39 +66,46 @@ bool wait_set(volatile std::uint32_t *reg, std::uint32_t mask, std::uint32_t val
 
 } // namespace
 
-std::uint32_t cached_hclk()
+ClockTree &Access::ctree()
 {
-    return s_hclk_hz;
+    return ClockTree::instance();
 }
 
-std::uint32_t cached_pclk(std::uint8_t bus)
+std::uint32_t Access::cached_hclk()
 {
-    if (bus == 0U)
+    return ctree().hclk_hz_;
+}
+
+std::uint32_t Access::cached_pclk(Bus bus)
+{
+    switch (bus)
     {
-        return s_pclk1_hz;
+    case Bus::Apb1:
+        return ctree().pclk1_hz_;
+    case Bus::Apb2:
+        return ctree().pclk2_hz_;
+    default:
+        return 0U;
     }
-    if (bus == 1U)
-    {
-        return s_pclk2_hz;
-    }
-    return 0U;
 }
 
-void cache_set_hsi()
+void Access::cache_set_hsi()
 {
-    cache_set(CORE_HSI_HZ, CORE_HSI_HZ, CORE_HSI_HZ);
+    Access::cache_set(CORE_HSI_HZ, CORE_HSI_HZ, CORE_HSI_HZ);
 }
 
-void cache_set_200()
+void Access::cache_set_200()
 {
-    cache_set(CORE_SYSCLK_HZ, CORE_SYSCLK_HZ, CORE_SYSCLK_HZ);
+    Access::cache_set(CORE_SYSCLK_HZ, CORE_SYSCLK_HZ, CORE_SYSCLK_HZ);
 }
 
-void cache_set(std::uint32_t hclk, std::uint32_t pclk1, std::uint32_t pclk2)
+void Access::cache_set(std::uint32_t hclk, std::uint32_t pclk1, std::uint32_t pclk2)
 {
-    s_hclk_hz = hclk;
-    s_pclk1_hz = pclk1;
-    s_pclk2_hz = pclk2;
+    ClockTree &tree = ctree();
+
+    tree.hclk_hz_ = hclk;
+    tree.pclk1_hz_ = pclk1;
+    tree.pclk2_hz_ = pclk2;
     SystemCoreClock = hclk;
 }
 
@@ -124,7 +133,7 @@ void force_hsi()
 {
     switch_hsi();
     pll_off_repair();
-    cache_set_hsi();
+    Access::cache_set_hsi();
 }
 
 bool enter_hse_pll()
@@ -252,21 +261,24 @@ bool decode_hz(std::uint32_t &hclk, std::uint32_t &pclk1, std::uint32_t &pclk2)
     return true;
 }
 
-void sig_capture()
+void Access::sig_capture()
 {
     /* 时钟树签名：CFGR0 时钟字段 + CFGR2 SYSPLL 字段 + CTLR 的 HSE/PLL 就绪位。
        两组位域互不重叠；这是变化检测，不追求唯一编码。 */
-    s_sig0 = RCC->CFGR0 & (RCC_SWS | RCC_HPRE | RCC_PPRE1 | RCC_PPRE2 | RCC_PLLSRC | RCC_PLLMULL);
-    s_sig1 = (RCC->CFGR2 & (RCC_SYSPLLSRC | RCC_SYSPLLDIV | RCC_SYSPLL_GATE)) |
-             (RCC->CTLR & (RCC_PLLON | RCC_PLLRDY | RCC_HSEON | RCC_HSERDY));
+    ClockTree &tree = ctree();
+
+    tree.sig0_ = RCC->CFGR0 & (RCC_SWS | RCC_HPRE | RCC_PPRE1 | RCC_PPRE2 | RCC_PLLSRC | RCC_PLLMULL);
+    tree.sig1_ = (RCC->CFGR2 & (RCC_SYSPLLSRC | RCC_SYSPLLDIV | RCC_SYSPLL_GATE)) |
+                 (RCC->CTLR & (RCC_PLLON | RCC_PLLRDY | RCC_HSEON | RCC_HSERDY));
 }
 
-bool sig_matches()
+bool Access::sig_matches()
 {
+    const ClockTree &tree = ctree();
     const std::uint32_t sig0 = RCC->CFGR0 & (RCC_SWS | RCC_HPRE | RCC_PPRE1 | RCC_PPRE2 | RCC_PLLSRC | RCC_PLLMULL);
     const std::uint32_t sig1 = (RCC->CFGR2 & (RCC_SYSPLLSRC | RCC_SYSPLLDIV | RCC_SYSPLL_GATE)) |
                                (RCC->CTLR & (RCC_PLLON | RCC_PLLRDY | RCC_HSEON | RCC_HSERDY));
-    return (sig0 == s_sig0) && (sig1 == s_sig1);
+    return (sig0 == tree.sig0_) && (sig1 == tree.sig1_);
 }
 
 bool state_ok()

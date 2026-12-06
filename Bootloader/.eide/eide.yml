@@ -96,7 +96,6 @@ targets:
             - name: copy bin to build root
               abortAfterFailed: false
               command: cmd /c if exist "${OutDirRoot}\${ConfigName}\${ProjectName}.bin" copy /y "${OutDirRoot}\${ConfigName}\${ProjectName}.bin" "${OutDirRoot}\${ProjectName}.bin"
-
           asm-compiler:
             ASM_FLAGS: ""
           beforeBuildTasks: []
