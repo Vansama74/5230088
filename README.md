@@ -135,8 +135,7 @@ EthMac/EthPhy/ClockTree 落地、svc::Net 全吸收、HseMonitor 状态机归一
 
 尚未实现：App 业务协议（通道骨架已备，语义/互锁等协议到达后落地）、DI/DO/ADC/
 DAC/PWM 子板接入的**板上验证**（类已落地，验证待 HSE 硬件修复）、USART1 救援通道
-（0E 只定义 UDP，另行评审）、M13 类化内化（专项全局重构七项，已排期，docs/②架构契约/①架构与总规划.md §6，
-代码侧审查后实施）。
+（0E 只定义 UDP，另行评审）。
 
 **App 工程已落地网口最小闭环（2026-10-27；2026-11-03 lwIP 2.2.1 重构并上板验证 ping 通；同日完成第一阶段深度审计与修复）**：内置 MAC+PHY 驱动
 （`Platform/Src/pl_eth.c`，逐项对齐官方 EVT `eth_driver.c`；审计修正 MMC 中断掩码值、
@@ -231,8 +230,8 @@ rtc_bkp/uart 纯减法，app_uart_test 迁 `hal::Usart`）；b `hal::EthMac`+`ha
 recovery 46,600 B 28.44%）+ 全仓 pl_* 清零 + check_sync 全绿 + clangd 零诊断
 （根 `.clangd` 三 fragment 按路径选编译数据库，LLVM clangd 23.1.7，
 四类方言差异告警抑制；gcc -Werror 仍为构建真源）。**板上验证待硬件恢复**
-（HSE 间歇停振未修）；M13 类化内化已排期（docs/②架构契约/①架构与总规划.md §6，
-代码侧审查后实施）。
+（HSE 间歇停振未修）；M13 类化内化已实施（2026-12-06，专项全局重构七项，
+docs/②架构契约/①架构与总规划.md §6）。
 
 **App 板载 LED 封装已落地（2026-11-05；已随 M9-a 上收 hal::LedBlinker 并删除 dev_led，2026-12-05）**：`Device/Common/Led/{Inc,Src}/dev_led.{h,c}`
 （App 独有，boot/recovery 维持裸机主循环直驱，共源收口待用户裁决，check_sync 白名单
