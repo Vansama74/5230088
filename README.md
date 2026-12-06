@@ -134,8 +134,8 @@ EthMac/EthPhy/ClockTree 落地、svc::Net 全吸收、HseMonitor 状态机归一
 （docs/②架构契约/①架构与总规划.md §6）。
 
 尚未实现：App 业务协议（通道骨架已备，语义/互锁等协议到达后落地）、DI/DO/ADC/
-DAC/PWM 子板接入的**板上验证**（类已落地，验证待 HSE 硬件修复）、USART1 救援通道
-（0E 只定义 UDP，另行评审）。
+DAC/PWM 子板接入的**板上验证**（类已落地，验证待 HSE 硬件修复）。USART1 救援通道
+不实施（现场无 TTL 使用场景，2026-12-06 裁决；0E 保持 UDP 单通道）。
 
 **App 工程已落地网口最小闭环（2026-10-27；2026-11-03 lwIP 2.2.1 重构并上板验证 ping 通；同日完成第一阶段深度审计与修复）**：内置 MAC+PHY 驱动
 （`Platform/Src/pl_eth.c`，逐项对齐官方 EVT `eth_driver.c`；审计修正 MMC 中断掩码值、
