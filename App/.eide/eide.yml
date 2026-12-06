@@ -37,6 +37,9 @@ virtualFolder:
         - path: ../Common/Platform/Src/hal_crc.cpp
         - path: ../Common/Platform/Src/hal_dma.cpp
         - path: ../Common/Platform/Src/hal_adc.cpp
+        - path: ../Common/Platform/Src/hal_dac.cpp
+        - path: ../Common/Platform/Src/hal_pwm.cpp
+        - path: ../Common/Platform/Src/hal_spi.cpp
         - path: ../Common/Platform/Src/hal_hse_monitor.cpp
         - path: ../Common/Platform/Src/usart_ch32v4x_impl.cpp
         - path: ../Common/Platform/Src/hal_led_blinker.cpp

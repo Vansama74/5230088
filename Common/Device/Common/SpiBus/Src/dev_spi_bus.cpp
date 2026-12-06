@@ -1,35 +1,23 @@
 /**
  * @file    dev_spi_bus.cpp
- * @brief   dev::SpiBus 实现：双 SPI 主机轮询；契约见 dev_spi_bus.hpp
+ * @brief   dev::SpiBus 实现：双 SPI 主机（DMA 编排 + 片选策略）；契约见 dev_spi_bus.hpp
  *
- * M9-b：docs/②架构契约/②接口契约.md §3.7 纸面契约类化。
- * 片选 GPIO 映射待板上验证校对；帧语义不在本层（#7）。
+ * 芯片访问已上收 hal::Spi（契约册 §2.19）——本层保留总线校验、
+ * DMA 绑定/启动与回调编排、GPIO 片选。帧语义不在本层（#7）。
  */
 
 #include "dev_spi_bus.hpp"
 
 #include "board_pins.h"
-#include "ch32v4x7.h"
-#include "ch32v4x7_rcc.h"
 #include "hal_dma.hpp"
 #include "hal_gpio.hpp"
+#include "hal_spi.hpp"
 #include "initcall.h"
 
 namespace dev
 {
 namespace
 {
-
-SPI_TypeDef *spi_of(SpiBus::Bus bus)
-{
-    switch (bus)
-    {
-    case SpiBus::Bus::Spi2:
-        return SPI2;
-    default:
-        return SPI3;
-    }
-}
 
 bool bus_ok(SpiBus::Bus bus)
 {
@@ -53,15 +41,7 @@ SpiBus &SpiBus::instance()
 
 void SpiBus::init()
 {
-    RCC->PB1PCENR |= RCC_PB1Periph_SPI2 | RCC_PB1Periph_SPI3;
-
-    /* 主机模式：主/全双工/8bit/MSB 先/模式 0（CPOL=0 CPHA=0） */
-    SPI_TypeDef *spi2 = SPI2;
-
-    spi2->CTLR1 = SPI_CTLR1_MSTR | SPI_CTLR1_SSM | SPI_CTLR1_SSI;
-    spi2->CTLR1 |= SPI_CTLR1_SPE;
-    SPI3->CTLR1 = SPI_CTLR1_MSTR | SPI_CTLR1_SSM | SPI_CTLR1_SSI;
-    SPI3->CTLR1 |= SPI_CTLR1_SPE;
+    hal::Spi::init();
 }
 
 err_t SpiBus::xfer(Bus bus, const void *tx, void *rx, std::uint16_t len)
@@ -71,25 +51,7 @@ err_t SpiBus::xfer(Bus bus, const void *tx, void *rx, std::uint16_t len)
         return ERR_PARAM;
     }
 
-    SPI_TypeDef *spi = spi_of(bus);
-    const std::uint8_t *txb = static_cast<const std::uint8_t *>(tx);
-    std::uint8_t *rxb = static_cast<std::uint8_t *>(rx);
-
-    for (std::uint16_t i = 0U; i < len; i++)
-    {
-        spi->DATAR = (txb != nullptr) ? txb[i] : 0xFFU;
-        while ((spi->STATR & SPI_STATR_RXNE) == 0U)
-        {
-        }
-        const std::uint8_t d = static_cast<std::uint8_t>(spi->DATAR);
-
-        if (rxb != nullptr)
-        {
-            rxb[i] = d;
-        }
-    }
-
-    return ERR_OK;
+    return hal::Spi::xfer(static_cast<hal::Spi::Bus>(bus), tx, rx, len);
 }
 
 err_t SpiBus::xfer_dma_async(Bus bus, const void *tx, void *rx, std::uint16_t len)
@@ -99,7 +61,6 @@ err_t SpiBus::xfer_dma_async(Bus bus, const void *tx, void *rx, std::uint16_t le
         return ERR_PARAM;
     }
 
-    SPI_TypeDef *spi = spi_of(bus);
     const bool is_spi2 = (bus == Bus::Spi2);
 
     if (rx != nullptr)
@@ -111,7 +72,7 @@ err_t SpiBus::xfer_dma_async(Bus bus, const void *tx, void *rx, std::uint16_t le
             return ERR_STATE;
         }
         (void)hal::Dma::instance().start(req);
-        spi->CTLR2 |= SPI_CTLR2_RXDMAEN;
+        hal::Spi::enable_dma(static_cast<hal::Spi::Bus>(bus), true, false);
     }
     if (tx != nullptr)
     {
@@ -122,7 +83,7 @@ err_t SpiBus::xfer_dma_async(Bus bus, const void *tx, void *rx, std::uint16_t le
             return ERR_STATE;
         }
         (void)hal::Dma::instance().start(req);
-        spi->CTLR2 |= SPI_CTLR2_TXDMAEN;
+        hal::Spi::enable_dma(static_cast<hal::Spi::Bus>(bus), false, true);
     }
 
     return ERR_OK;

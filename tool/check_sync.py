@@ -61,6 +61,9 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXPECTED_SOURCE_ONLY_APP = frozenset({"Kernel/Src/new_delete.cpp",
     "Platform/Src/hal_dma.cpp",  # M9-b：通用 DMA 首期消费者仅 App（hal::Adc）
     "Platform/Src/hal_adc.cpp",  # M9-b：ADC 扫描仅 App 使用面（docs/②架构契约/①架构与总规划.md §3.3）
+    "Platform/Src/hal_dac.cpp",  # 2026-12-06：DAC 芯片访问上收 L3（仅 App 使用面）
+    "Platform/Src/hal_pwm.cpp",  # 2026-12-06：TIM2 PWM 芯片访问上收 L3（仅 App 使用面）
+    "Platform/Src/hal_spi.cpp",  # 2026-12-06：SPI 芯片访问上收 L3（仅 App 使用面）
     "Platform/Src/usart_ch32v4x_impl.cpp",  # M9-b：ChipBackend 首件 impl（仅 App 使用面）
     "Platform/Src/hal_hse_monitor.cpp",  # M9-b：HSE 停振观测（仅 App 消费面）
 })
@@ -169,10 +172,7 @@ DEPENDENCY_RULES = [
     ("Common/Service", ("svc_net.hpp",), frozenset(
         {"Common/Service/Src/svc_net.cpp",        # 自包含（含自身公开头）
          "Common/Service/Iap/Src/svc_iap_udp.cpp"})),  # L5 同层白名单边：svc::Iap → svc::Net
-    ("Common/Device", ("ch32",), frozenset(       # B.1：Device 不 include ch32*
-        {"Common/Device/Common/Dac/Src/dev_dac.cpp",   # 技术债：dev 层芯片访问收敛
-         "Common/Device/Common/Pwm/Src/dev_pwm.cpp",   # 技术债：同上
-         "Common/Device/Common/SpiBus/Src/dev_spi_bus.cpp"})),  # 技术债：同上
+    ("Common/Device", ("ch32",), frozenset()),  # B.1：Device 不 include ch32*（白名单已清空 2026-12-06）
 ]
 
 # 角色层不得依赖另两个子工程（①§3.1 分层表）。
