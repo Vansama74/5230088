@@ -5,8 +5,9 @@
  * 契约（改错静默致现场故障）：① 多项式 0x04C11DB7、初值 0xFFFFFFFF、不反射；
  * ② 帧/镜像/记录一律用本函数，禁字节流口径；
  * ③ 只接受 4 字节对齐的 word 数组，size 非 4 倍数先补 0xFF；
- * ④ count > 0 且 words=NULL 触发 PL_ASSERT。
- * 详见 docs/②架构契约/②接口契约.md §10.2、docs/②架构契约/④远程升级协议.md §7
+ * ④ count > 0 且 words=NULL 防御性返回初值（2026-12-06 评审定案，方案 A：
+ *   原 PL_ASSERT 口径撤销，消除 Kernel→Platform 依赖；见 ①架构与总规划 §4.17.3）。
+ * 详见 docs/②架构契约/②接口契约.md §2.3（hal::Crc）、docs/②架构契约/④远程升级协议.md §7
  */
 
 #pragma once
@@ -24,7 +25,7 @@ extern "C" {
  * @param  words  待校验 word 数组；count > 0 时必须非 NULL 且 4 字节对齐。
  * @param  count  word 个数，0 返回初值 0xFFFFFFFF。
  * @return CRC 结果，不返回错误码。
- * @note   纯函数、可重入，ISR 可调用；count > 0 且 words 为 NULL 触发 PL_ASSERT。
+ * @note   纯函数、可重入，ISR 可调用；count > 0 且 words 为 NULL 防御性返回初值（契约④）。
  */
 uint32_t crc32_words_be(const uint32_t *words, uint32_t count);
 

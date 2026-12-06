@@ -166,8 +166,7 @@ LAYER_PREFIX_BASE = {
 DEPENDENCY_RULES = [
     ("Common/Platform", ("dev_", "svc_", "ao_"), frozenset()),
     ("Common/Device", ("svc_", "ao_"), frozenset()),
-    ("Common/Kernel", ("dev_", "svc_", "ao_", "hal_"), frozenset(
-        {"Common/Kernel/Src/crc_utils.cpp"})),  # 技术债：Kernel 断言依赖（PL_ASSERT 前置条件，修复批次待排）
+    ("Common/Kernel", ("dev_", "svc_", "ao_", "hal_"), frozenset()),  # 白名单已清空 2026-12-06（crc_utils 断言依赖随方案 A 销账）
     ("Common/Service", ("ao_",), frozenset()),
     ("Common/Service", ("svc_net.hpp",), frozenset(
         {"Common/Service/Src/svc_net.cpp",        # 自包含（含自身公开头）
