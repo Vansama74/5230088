@@ -24,6 +24,11 @@ static_assert(SVCNET_ERR_IO == ERR_IO, "SVCNET_ERR_IO must equal ERR_IO");
 static_assert(SVCNET_ERR_NOT_FOUND == ERR_NOT_FOUND, "SVCNET_ERR_NOT_FOUND must equal ERR_NOT_FOUND");
 static_assert(SVCNET_ERR_STATE == ERR_STATE, "SVCNET_ERR_STATE must equal ERR_STATE");
 
+/* 帧尺寸对偶（契约 §2.9 约束⑦）：svc_net_lwip.cpp 断 PBUF_POOL_BUFSIZE >= SVCNET_FRAME_BUF_SIZE，
+   本处断 SVCNET_FRAME_BUF_SIZE == hal::EthMac::k_frame_buf_size——链式成立，任一侧改动编译期拦截。 */
+static_assert(SVCNET_FRAME_BUF_SIZE == hal::EthMac::k_frame_buf_size,
+              "SVCNET_FRAME_BUF_SIZE must equal hal::EthMac::k_frame_buf_size");
+
 namespace svc
 {
 namespace

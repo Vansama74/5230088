@@ -36,10 +36,11 @@ extern "C"
 }
 
 /* 收包直接写 pbuf 池缓冲：池缓冲必须容得下一整帧，否则 pbuf_alloc 会返回链式 pbuf，
-   receive 写 p->payload 就会越界。App/Recovery 的 lwipopts 都必须是 1536。 */
-#if (PBUF_POOL_BUFSIZE) < (SVCNET_FRAME_BUF_SIZE)
-#error "PBUF_POOL_BUFSIZE must be >= SVCNET_FRAME_BUF_SIZE (zero-copy RX into pbuf pool)"
-#endif
+   receive 写 p->payload 就会越界。App/Recovery 的 lwipopts 都必须是 1536。
+   帧尺寸对偶（契约 §2.9 约束⑦）：svc_net.cpp 另断 SVCNET_FRAME_BUF_SIZE ==
+   hal::EthMac::k_frame_buf_size——链式成立，任一侧改动编译期拦截。 */
+static_assert(PBUF_POOL_BUFSIZE >= SVCNET_FRAME_BUF_SIZE,
+              "PBUF_POOL_BUFSIZE must be >= SVCNET_FRAME_BUF_SIZE (zero-copy RX into pbuf pool)");
 
 namespace
 {
